@@ -7,8 +7,8 @@
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
   window.MVP_CONFIG = {
-    SUPABASE_URL: 'https://mwqkspnsvxiagmngfwqa.supabase.co',
-    SUPABASE_ANON_KEY: 'sb_publishable_lEtWyr3AVEEC70m0Yw-4rg_r6rJaw9O',   // sb_publishable_… 키
+    SUPABASE_URL: 'https://acihivnxbottmwoyveie.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_1MFWMaetIpe_uOhAHSNfMg_a-SiIZiP',   // sb_publishable_… 키
   };
 </script>
 <style>
@@ -106,7 +106,7 @@
       <option value="2">에오스·핼리오스</option>
       <option value="3">챌린저스 등 특수 월드</option>
     </select>
-    <button class="btn" id="reload" title="새로고침">↻</button>
+    <button class="btn" id="reload" title="화면만 새로고침 (DB에서 다시 불러오기)">↻</button>
   </div>
 </header>
 
@@ -124,6 +124,7 @@
         <label class="c small"><input type="checkbox" id="useMileage"> 마일리지 가능한 건 최대 사용</label>
         <span class="spacer"></span>
         <span class="status" id="runStatus"></span>
+        <button class="btn primary" id="reqRefresh" title="켜져 있는 수집기에 지금 옥션 시세를 모아달라고 요청해요">시세 갱신하기</button>
       </div>
       <div class="tablewrap"><table id="rankTable"></table></div>
       <p class="note" id="rankNote"></p>
@@ -263,7 +264,7 @@ const saveUi = () => LS.set('ui', ui);
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
-let D = { products: [], items: [], latest: [], meso: [], runs: [], log: [] };
+let D = { products: [], items: [], latest: [], meso: [], runs: [], log: [], req: null };
 
 function restApi() {
   const base = CFG.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
@@ -285,15 +286,16 @@ function restApi() {
 
 async function loadAll() {
   const g = ui.group;
-  const [products, items, latest, mesoRows, runs, log] = await Promise.all([
+  const [products, items, latest, mesoRows, runs, log, reqs] = await Promise.all([
     api.select('products', 'select=*&order=sort_order.asc,id.asc'),
     api.select('market_items', 'select=*&order=id.asc'),
     api.select('latest_prices', 'select=*&world_group=eq.' + g),
     api.select('meso_market', 'select=*'),
     api.select('collector_runs', 'select=*&order=finished_at.desc&limit=5'),
     api.select('product_log', 'select=*&order=at.desc&limit=30'),
+    api.select('refresh_requests', 'select=*&world_group=eq.' + g + '&order=requested_at.desc&limit=1'),
   ]);
-  D = { products, items, latest, meso: mesoRows, runs, log };
+  D = { products, items, latest, meso: mesoRows, runs, log, req: reqs[0] || null };
 }
 
 // ---------------- 계산 ----------------
@@ -402,11 +404,29 @@ function renderRank() {
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
 
+const COOLDOWN_H = 6;   // 6시간 안에 갱신된 적 있으면 요청 막기 (DB 함수와 같은 값)
+function reqActive() { return D.req && (D.req.status === 'pending' || D.req.status === 'running'); }
+function cooldownUntil() {
+  const last = D.runs.find((r) => r.items_ok > 0);
+  if (!last) return null;
+  const until = new Date(last.finished_at).getTime() + COOLDOWN_H * 3600000;
+  return until > Date.now() ? until : null;
+}
 function renderRunStatus() {
+  const q = D.req, btn = $('#reqRefresh'), cd = cooldownUntil();
+  btn.disabled = reqActive() || !!cd;
+  btn.textContent = q && q.status === 'pending' ? '요청 대기 중…' : q && q.status === 'running' ? '갱신 중…'
+    : cd ? new Date(cd).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) + '부터 갱신 가능' : '시세 갱신하기';
+  btn.title = cd ? `${COOLDOWN_H}시간 안에 갱신된 적이 있어서 잠시 막아뒀어요 (옥션 검색 횟수 아끼기)` : '켜져 있는 수집기에 지금 옥션 시세를 모아달라고 요청해요';
+  let reqLine = '';
+  if (q && q.status === 'pending') reqLine = `<b>${esc(q.requested_by || '익명')}님이 ${ago(q.requested_at)} 갱신 요청 — 수집기가 켜진 PC가 있으면 몇 분 안에 반영돼요</b>`;
+  else if (q && q.status === 'running') reqLine = `<b>옥션에서 시세 모으는 중 (2~3분)</b>`;
+  else if (q && (q.status === 'expired' || q.status === 'failed') && hoursSince(q.done_at) < 3) reqLine = `<b class="err">갱신 요청 실패: ${esc(q.message || '')}</b>`;
   const r = D.runs[0];
-  if (!r) { $('#runStatus').innerHTML = '아직 자동 수집 기록이 없어요'; return; }
+  if (!r) { $('#runStatus').innerHTML = reqLine || '아직 수집 기록이 없어요'; return; }
+  if (reqLine) { $('#runStatus').innerHTML = reqLine; return; }
   const failed = r.items_ok === 0 && r.message && r.message !== 'ok';
-  $('#runStatus').innerHTML = `자동 수집 ${ago(r.finished_at)} · ` +
+  $('#runStatus').innerHTML = `마지막 수집 ${ago(r.finished_at)} · ` +
     (failed ? `<b class="err">${esc(r.message)}</b>` : `<b class="ok">${r.items_ok}개 갱신</b>${r.items_failed ? ` · 실패 ${r.items_failed}` : ''}`) +
     ` · 다음 ${nextRun()}`;
 }
@@ -608,6 +628,8 @@ function render() {
 async function refresh() {
   try { await loadAll(); render(); }
   catch (err) { $('#runStatus').innerHTML = `<b class="err">데이터를 못 불러왔어요: ${esc(err.message)}</b>`; }
+  clearTimeout(refresh.fast);
+  if (reqActive()) refresh.fast = setTimeout(refresh, 20000);   // 갱신 요청이 끝날 때까지 20초마다 확인
 }
 
 // ---------------- 이벤트 ----------------
@@ -616,6 +638,12 @@ $('#group').onchange = (e) => { ui.group = e.target.value; saveUi(); refresh(); 
 $('#basis').onchange = (e) => { ui.basis = e.target.value; saveUi(); render(); };
 $('#useMileage').onchange = (e) => { ui.useMileage = e.target.checked; saveUi(); render(); };
 $('#reload').onclick = () => refresh().then(() => toast('새로고침했어요'));
+$('#reqRefresh').onclick = async () => {
+  $('#reqRefresh').disabled = true;
+  await act(() => api.rpc('request_refresh', { p_world_group: Number(ui.group), p_by: settings.name || null }),
+    '갱신을 요청했어요. 수집기가 켜진 PC가 있으면 몇 분 안에 반영돼요');
+  renderRunStatus();
+};
 $('#rankTable').onclick = (e) => {
   const th = e.target.closest('th[data-sort]');
   if (th) { const k = th.dataset.sort; if (k === 'x') return; if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = k === 'name' ? 1 : -1; } saveUi(); renderRank(); return; }
@@ -681,7 +709,7 @@ function demoApi() {
       sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * 3) * H).toISOString() })) });
   }
   const db = { products, market_items: items, prices, meso_market: [{ world_group: 1, mepo_per_100m: 2100, updated_at: new Date(now - 5 * H).toISOString(), updated_by: '데모' }, { world_group: 2 }, { world_group: 3 }],
-    collector_runs: [{ finished_at: new Date(now - 2 * H).toISOString(), items_ok: 6, items_failed: 0, message: 'ok' }], product_log: [] };
+    collector_runs: [{ finished_at: new Date(now - 2 * H).toISOString(), items_ok: 6, items_failed: 0, message: 'ok' }], product_log: [], refresh_requests: [] };
   const latestOf = (g) => { const m = new Map(); for (const p of db.prices.filter((x) => String(x.world_group) === String(g)).sort((a, b) => a.collected_at < b.collected_at ? 1 : -1)) if (!m.has(p.market_item_id)) m.set(p.market_item_id, p); return [...m.values()]; };
   const marketId = (name) => { name = name.trim(); let it = db.market_items.find((i) => i.name === name); if (!it) { it = { id: db.market_items.length + 1, name, status: 'pending' }; db.market_items.push(it); } return it.id; };
   const log = (product_id, action, by) => db.product_log.unshift({ product_id, action, by_name: by, at: new Date().toISOString() });
@@ -697,6 +725,12 @@ function demoApi() {
       else if (fn === 'add_product') { const id = Math.max(...db.products.map((p) => p.id)) + 1; db.products.push(prod(id, a.p_name, marketId(a.p_market_name), a.p_qty, a.p_cash_price, a.p_kind, { mileage_max: a.p_mileage_max, memo: a.p_memo, added_by: a.p_by, sale_end: a.p_sale_end })); log(id, 'add', a.p_by); }
       else if (fn === 'update_product') { const p = db.products.find((x) => x.id === a.p_id); const { market_name, ...rest } = a.p_patch; Object.assign(p, rest, { cash_price: rest.cash_price ? Number(rest.cash_price) : null, sale_end: rest.sale_end || null }); if (market_name) p.market_item_id = marketId(market_name); log(a.p_id, 'edit', a.p_by); }
       else if (fn === 'add_manual_price') db.prices.push({ market_item_id: a.p_market_item_id, world_group: a.p_world_group, source: 'manual', collected_at: new Date().toISOString(), sold_median: a.p_unit_price, entered_by: a.p_by });
+      else if (fn === 'request_refresh') {
+        const q = { world_group: a.p_world_group, requested_by: a.p_by, requested_at: new Date().toISOString(), status: 'pending' };
+        db.refresh_requests.unshift(q);
+        setTimeout(() => { q.status = 'running'; }, 3000);
+        setTimeout(() => { q.status = 'done'; q.done_at = new Date().toISOString(); db.collector_runs.unshift({ finished_at: q.done_at, items_ok: 7, items_failed: 0, message: 'ok' }); }, 8000);
+      }
       else if (fn === 'set_meso_market') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { mepo_per_100m: a.p_mepo_per_100m, updated_at: new Date().toISOString(), updated_by: a.p_by }); log(null, 'meso_market', a.p_by); }
       return null;
     },
