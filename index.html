@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MVP작 효율표</title>
+<script>
+  // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
+  window.MVP_CONFIG = {
+    SUPABASE_URL: 'https://acihivnxbottmwoyveie.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_1MFWMaetIpe_uOhAHSNfMg_a-SiIZiP',   // sb_publishable_… 키
+  };
+</script>
+<style>
+  :root {
+    --bg: #f6f4f1; --card: #fff; --ink: #1f1d1a; --sub: #6b665f; --line: #e5e0d8;
+    --accent: #e8741c; --accent-soft: #fdecdc; --good: #1d8a52; --bad: #c43d2f; --warn: #b7791f;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17161a; --card: #211f24; --ink: #eeeae4; --sub: #a29c93; --line: #35323a;
+            --accent-soft: #3a2a1c; --good: #4cc286; --bad: #ef7a6b; --warn: #e0b04f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -0.3px; }
+  h1 span { color: var(--accent); }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 6px 10px; border-radius: 8px; color: var(--sub); font: inherit; cursor: pointer; }
+  nav button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .spacer { flex: 1; }
+  select, input, textarea, button.btn { font: inherit; color: inherit; background: var(--card);
+         border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+  button.btn { cursor: pointer; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .muted { color: var(--sub); }
+  .small { font-size: 12px; }
+  .status { font-size: 12px; color: var(--sub); }
+  .status b.ok { color: var(--good); } .status b.err { color: var(--bad); }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 760px; }
+  th, td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { font-size: 12px; color: var(--sub); font-weight: 500; position: sticky; top: 0; background: var(--card); cursor: pointer; user-select: none; }
+  th.sorted { color: var(--accent); }
+  td:first-child, th:first-child { text-align: left; }
+  td.l, th.l { text-align: left; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--accent-soft); }
+  tr.base td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); font-weight: 600; }
+  tr.dim td { color: var(--sub); }
+  .num { font-family: var(--mono); font-size: 13px; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--sub); margin-left: 4px; vertical-align: 1px; }
+  .tag.warn { border-color: var(--warn); color: var(--warn); }
+  .tag.bad { border-color: var(--bad); color: var(--bad); }
+  .tag.accent { border-color: var(--accent); color: var(--accent); }
+  .x { border: 0; background: none; color: var(--sub); cursor: pointer; font-size: 14px; padding: 0 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sub); }
+  label.f input, label.f select, label.f textarea { color: var(--ink); font-size: 14px; }
+  label.c { display: inline-flex; gap: 6px; align-items: center; }
+  .switch { position: relative; width: 38px; height: 22px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: .15s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::before { transform: translateX(16px); }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(760px, 96vw); background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .dlg-h { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dlg-b { padding: 14px 16px; max-height: 75vh; overflow: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .kpi .k { font-size: 11px; color: var(--sub); } .kpi .v { font-family: var(--mono); font-size: 15px; }
+  svg.chart { width: 100%; height: 180px; display: block; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: .2s; pointer-events: none; z-index: 20; }
+  .toast.on { opacity: 1; }
+  .note { font-size: 12px; color: var(--sub); line-height: 1.6; }
+  .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .demo { background: var(--accent-soft); color: var(--accent); padding: 6px 16px; font-size: 12px; text-align: center; }
+  @media (max-width: 640px) { .bar { gap: 8px; } h1 { font-size: 15px; } main { padding: 10px; } }
+</style>
+</head>
+<body>
+<div id="demo" class="demo" hidden>데모 모드: index.html 위쪽에 Supabase 주소와 공개 키를 넣으면 실제 데이터가 나와요. 지금 보이는 숫자는 예시예요.</div>
+<header>
+  <div class="bar">
+    <h1>메이플 <span>MVP작</span> 효율표</h1>
+    <nav id="nav">
+      <button data-tab="rank" class="on">효율 랭킹</button>
+      <button data-tab="manage">상품 관리</button>
+      <button data-tab="plan">목표 등급</button>
+      <button data-tab="settings">설정</button>
+    </nav>
+    <div class="spacer"></div>
+    <select id="group" title="거래 그룹">
+      <option value="1">일반 월드 (스카니아~노바)</option>
+      <option value="2">에오스·핼리오스</option>
+      <option value="3">챌린저스 등 특수 월드</option>
+    </select>
+    <button class="btn" id="reload" title="새로고침">↻</button>
+  </div>
+</header>
+
+<main>
+  <!-- 효율 랭킹 -->
+  <section id="tab-rank">
+    <div class="card">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <label class="c small">기준 시세
+          <select id="basis">
+            <option value="sold">판매완료 중앙값</option>
+            <option value="list">판매중 최저가</option>
+          </select>
+        </label>
+        <label class="c small"><input type="checkbox" id="useMileage"> 마일리지 가능한 건 최대 사용</label>
+        <span class="spacer"></span>
+        <span class="status" id="runStatus"></span>
+      </div>
+      <div class="tablewrap"><table id="rankTable"></table></div>
+      <p class="note" id="rankNote"></p>
+    </div>
+  </section>
+
+  <!-- 상품 관리 -->
+  <section id="tab-manage" hidden>
+    <div class="card">
+      <h2>상품 목록 <span class="muted small">— 끄면 랭킹에서 빠지고 수집도 쉬어요. 누구나 켜고 끌 수 있어요.</span></h2>
+      <div class="tablewrap"><table id="manageTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>상품 추가</h2>
+      <form id="addForm" class="grid" autocomplete="off">
+        <label class="f">상품 이름 (표에 보일 이름)<input name="name" required maxlength="40" placeholder="예: 로얄 20개"></label>
+        <label class="f">경매장 아이템 이름 (정확히)<input name="market" required maxlength="60" list="marketNames" placeholder="예: 위습의 원더베리"></label>
+        <label class="f">수량 (한 번 살 때 개수)<input name="qty" type="number" min="1" max="1000" value="1" required></label>
+        <label class="f">캐시가 (묶음 전체, 캐시)<input name="cash" type="number" min="1" max="10000000" placeholder="모르면 비워두기"></label>
+        <label class="f">마일리지 최대
+          <select name="mileage"><option value="0">사용 불가</option><option value="0.3">30%</option><option value="0.5">50%</option><option value="1">100%</option></select></label>
+        <label class="f">종류<select name="kind"><option>단품</option><option>뽑기</option></select></label>
+        <label class="f">판매 종료일 (선택)<input name="saleEnd" type="date"></label>
+        <label class="f">MVP 반영<select name="mvp"><option value="true">반영됨</option><option value="false">안 됨</option></select></label>
+        <label class="f" style="grid-column:1/-1">메모 (선택)<input name="memo" maxlength="200" placeholder="예: 11+1 이벤트 중"></label>
+        <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center">
+          <button class="btn primary" type="submit">추가</button>
+          <span class="note">추가한 사람: <b id="addBy"></b> (설정에서 바꿀 수 있어요). 새 아이템은 다음 자동 수집(00:10 / 12:10)에 시세가 붙어요.</span>
+        </div>
+      </form>
+      <datalist id="marketNames"></datalist>
+    </div>
+    <div class="card">
+      <h2>최근 변경 기록</h2>
+      <div class="tablewrap"><table id="logTable"></table></div>
+    </div>
+  </section>
+
+  <!-- 목표 등급 -->
+  <section id="tab-plan" hidden>
+    <div class="card">
+      <h2>목표 등급까지 얼마나 들까</h2>
+      <div class="grid">
+        <label class="f">지금 13주 누적 (캐시)<input id="planNow" type="number" min="0" step="1000" value="0"></label>
+        <label class="f">목표 등급<select id="planTarget"></select></label>
+        <label class="f">상품당 최대 개수 기준
+          <select id="planCap">
+            <option value="0.43">7일 판매량의 3/7 (약 3일치)</option>
+            <option value="1">7일 판매량 전부</option>
+            <option value="999">제한 없음</option>
+          </select></label>
+      </div>
+      <p class="note">MVP 등급은 이번 주 포함 최근 13주 넥슨캐시 사용액 기준이에요. 마일리지로 낸 부분은 빼고 계산해요 (게임 안 MVP 화면에서 꼭 확인하세요).</p>
+      <div class="tablewrap"><table id="planTable"></table></div>
+      <p class="note" id="planNote"></p>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-settings" hidden>
+    <div class="card">
+      <h2>내 설정 <span class="muted small">— 이 브라우저에만 저장돼요</span></h2>
+      <div class="grid">
+        <label class="f">내 이름 (추가·변경 기록용)<input id="sName" maxlength="20" placeholder="닉네임"></label>
+        <label class="f">경매장 수수료 (%)<input id="sFee" type="number" min="0" max="20" step="0.1"></label>
+        <label class="f">충전 실비율 (%)<input id="sRate" type="number" min="50" max="100" step="0.1" title="10만 캐시를 93,000원에 샀다면 93"></label>
+        <label class="f">마일리지 원가치 (%)<input id="sMileage" type="number" min="0" max="100" step="1" title="마일리지 1을 몇 원으로 칠지. 0이면 공짜로 침"></label>
+        <label class="f">메소 원가치 기준
+          <select id="sMesoMode"><option value="market">메소마켓 시세로</option><option value="manual">직접 입력</option></select></label>
+        <label class="f">직접 입력: 1억 메소 = 원<input id="sMesoWon" type="number" min="1" step="10"></label>
+      </div>
+      <p class="note">충전 실비율: 10만 캐시를 93,000원에 충전했다면 93. 수수료 기본값 3%는 MVP 혜택 기준이에요. 내 등급에 맞게 바꾸세요.</p>
+    </div>
+    <div class="card">
+      <h2>메소마켓 시세 <span class="muted small">— 모두가 함께 쓰는 값, 거래 그룹별</span></h2>
+      <div class="grid">
+        <label class="f">1억 메소 살 때 드는 메이플포인트<input id="mmValue" type="number" min="1" max="100000"></label>
+        <div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="mmSave">저장</button><span class="note" id="mmInfo"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>내 표에서 숨긴 상품</h2>
+      <div id="hiddenList" class="note"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h"><b id="dlgTitle"></b><span id="dlgTags"></span><span class="spacer"></span><button class="x" id="dlgClose" title="닫기">✕</button></div>
+  <div class="dlg-b" id="dlgBody"></div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+// ---------------- 상수 ----------------
+const GRADES = [
+  ['브론즈', 150000], ['실버', 300000], ['골드', 600000], ['다이아', 900000], ['레드', 1500000], ['블랙', 2500000],
+];
+const DEFAULTS = { name: '', fee: 3, rate: 100, mileage: 0, mesoMode: 'market', mesoWon: 1800 };
+const STALE_H = 24;
+const CFG = window.MVP_CONFIG || {};
+const DEMO = !CFG.SUPABASE_URL || CFG.SUPABASE_URL.includes('YOUR-PROJECT') || !CFG.SUPABASE_ANON_KEY || CFG.SUPABASE_ANON_KEY.includes('YOUR-');
+
+// ---------------- 유틸 ----------------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n0 = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleString('ko-KR');
+function meso(v) {
+  if (v == null || !isFinite(v)) return '-';
+  const a = Math.abs(v), s = v < 0 ? '-' : '';
+  if (a >= 1e8) { const eok = Math.floor(a / 1e8), man = Math.round((a % 1e8) / 1e4); return s + eok + '억' + (man ? ' ' + man.toLocaleString() + '만' : ''); }
+  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString() + '만';
+  return s + Math.round(a).toLocaleString();
+}
+const won = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleString('ko-KR') + '원';
+function ago(t) {
+  if (!t) return '-';
+  const m = (Date.now() - new Date(t).getTime()) / 60000;
+  if (m < 1) return '방금'; if (m < 60) return Math.round(m) + '분 전';
+  if (m < 60 * 24) return Math.round(m / 60) + '시간 전';
+  return Math.round(m / 1440) + '일 전';
+}
+const hoursSince = (t) => t ? (Date.now() - new Date(t).getTime()) / 3600000 : Infinity;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('mvp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mvp.' + k, JSON.stringify(v)); } catch {} },
+};
+let settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
+let hidden = new Set(LS.get('hidden', []));
+let ui = Object.assign({ tab: 'rank', group: '1', basis: 'sold', useMileage: false, sort: 'per10k', dir: -1 }, LS.get('ui', {}));
+const saveUi = () => LS.set('ui', ui);
+
+// ---------------- 데이터 접근 ----------------
+const api = DEMO ? demoApi() : restApi();
+let D = { products: [], items: [], latest: [], meso: [], runs: [], log: [] };
+
+function restApi() {
+  const base = CFG.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
+  // 새 형식 키(sb_publishable_…)는 apikey 헤더에만, 예전 anon 키(eyJ…)는 두 헤더 모두
+  const headers = { apikey: CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' };
+  if (!CFG.SUPABASE_ANON_KEY.startsWith('sb_')) headers.Authorization = 'Bearer ' + CFG.SUPABASE_ANON_KEY;
+  async function req(path, opt = {}) {
+    const res = await fetch(base + path, { headers, ...opt });
+    const text = await res.text();
+    let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+    if (!res.ok) throw new Error((body && (body.message || body.hint)) || ('요청 실패 ' + res.status));
+    return body;
+  }
+  return {
+    select: (table, q) => req(table + '?' + q),
+    rpc: (fn, args) => req('rpc/' + fn, { method: 'POST', body: JSON.stringify(args) }),
+  };
+}
+
+async function loadAll() {
+  const g = ui.group;
+  const [products, items, latest, mesoRows, runs, log] = await Promise.all([
+    api.select('products', 'select=*&order=sort_order.asc,id.asc'),
+    api.select('market_items', 'select=*&order=id.asc'),
+    api.select('latest_prices', 'select=*&world_group=eq.' + g),
+    api.select('meso_market', 'select=*'),
+    api.select('collector_runs', 'select=*&order=finished_at.desc&limit=5'),
+    api.select('product_log', 'select=*&order=at.desc&limit=30'),
+  ]);
+  D = { products, items, latest, meso: mesoRows, runs, log };
+}
+
+// ---------------- 계산 ----------------
+function mesoMarket() { return D.meso.find((m) => String(m.world_group) === ui.group) || {}; }
+function wonPer100m() {
+  if (settings.mesoMode === 'manual') return Number(settings.mesoWon) || null;
+  const mm = mesoMarket().mepo_per_100m;
+  return mm ? mm * (settings.rate / 100) : null;   // 메포 1 = 캐시 1 = 충전 실비율만큼의 원
+}
+function mesoMarketPer10k() {
+  const mm = mesoMarket().mepo_per_100m;
+  if (!mm) return null;
+  return 1e8 * (10000 / (settings.rate / 100)) / mm;
+}
+
+function compute(p) {
+  const item = D.items.find((i) => i.id === p.market_item_id) || {};
+  const pr = D.latest.find((x) => x.market_item_id === p.market_item_id) || null;
+  const fee = settings.fee / 100, r = settings.rate / 100, v = settings.mileage / 100;
+  const m = ui.useMileage ? Number(p.mileage_max) || 0 : 0;
+  const P = p.cash_price;
+  let unit = null, unitSrc = null;
+  if (pr) {
+    const s = pr.sold_median, l = pr.list_min;
+    if (ui.basis === 'sold') { unit = s ?? l; unitSrc = s != null ? 'sold' : (l != null ? 'list' : null); }
+    else { unit = l ?? s; unitSrc = l != null ? 'list' : (s != null ? 'sold' : null); }
+  }
+  const out = { p, item, pr, unit, unitSrc, m };
+  if (P) {
+    out.cost = P * (1 - m) * r + P * m * v;
+    out.mvp = p.mvp_counted ? P * (1 - m) : 0;
+  }
+  if (unit != null) out.meso = unit * p.qty * (1 - fee);
+  if (out.cost && out.meso != null) {
+    out.per10k = out.meso / out.cost * 10000;
+    const mm = mesoMarketPer10k();
+    if (mm) out.vsMarket = out.per10k / mm;
+    const w = wonPer100m();
+    if (w) { out.loss10k = 10000 - out.per10k * w / 1e8; out.recoverWon = out.meso * w / 1e8; }
+  }
+  out.stale = pr ? hoursSince(pr.collected_at) > STALE_H : true;
+  out.thin = pr && pr.sold_count_7d != null && p.qty > pr.sold_count_7d * 3 / 7;
+  return out;
+}
+
+// ---------------- 렌더: 랭킹 ----------------
+const RANK_COLS = [
+  ['name', '상품', 'l'], ['cash', '캐시가'], ['unit', '개당 시세'], ['meso', '회수 메소'],
+  ['per10k', '만원당 메소'], ['vs', '메소마켓 대비'], ['loss', '만원당 소모'], ['vol', '7일 거래'], ['at', '갱신'], ['x', '', ''],
+];
+function sortKey(c, k) {
+  switch (k) {
+    case 'name': return c.p.name; case 'cash': return c.p.cash_price ?? -1; case 'unit': return c.unit ?? -1;
+    case 'meso': return c.meso ?? -1; case 'per10k': return c.per10k ?? -1; case 'vs': return c.vsMarket ?? -1;
+    case 'loss': return c.loss10k == null ? 1e9 : c.loss10k; case 'vol': return c.pr?.sold_count_7d ?? -1;
+    case 'at': return c.pr ? -new Date(c.pr.collected_at).getTime() : 0; default: return 0;
+  }
+}
+function renderRank() {
+  const rows = D.products.filter((p) => p.enabled && !hidden.has(p.id)).map(compute);
+  const k = ui.sort, dir = ui.dir;
+  rows.sort((a, b) => {
+    const ra = a.per10k == null ? 1 : 0, rb = b.per10k == null ? 1 : 0;   // 계산 안 되는 건 항상 아래
+    if (ra !== rb) return ra - rb;
+    const x = sortKey(a, k), y = sortKey(b, k);
+    return (x < y ? -1 : x > y ? 1 : 0) * (k === 'loss' ? -dir : dir);
+  });
+  const th = RANK_COLS.map(([key, label, cls]) =>
+    `<th class="${cls ?? ''} ${ui.sort === key ? 'sorted' : ''}" data-sort="${key}">${label}${ui.sort === key ? (ui.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('');
+  const mmPer = mesoMarketPer10k();
+  const base = `<tr class="base"><td>메소마켓 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
+    <td class="num">${mmPer ? meso(mmPer) : '<span class="muted">설정에서 입력</span>'}</td><td class="num">100%</td>
+    <td class="num">${mmPer && wonPer100m() && settings.mesoMode === 'market' ? '0원' : '-'}</td><td></td>
+    <td class="muted small">${mesoMarket().updated_at ? ago(mesoMarket().updated_at) : ''}</td><td></td></tr>`;
+  const body = rows.map((c) => {
+    const p = c.p, pr = c.pr;
+    const tags = [];
+    if (p.kind === '뽑기') tags.push('<span class="tag">뽑기</span>');
+    if (c.item.status === 'no_market') tags.push('<span class="tag bad">경매장 거래 없음</span>');
+    else if (c.item.status === 'pending' && !pr) tags.push('<span class="tag warn">수집 대기</span>');
+    if (!p.cash_price) tags.push('<span class="tag warn">캐시가 입력 필요</span>');
+    else if (!p.price_checked) tags.push('<span class="tag warn">캐시가 확인 필요</span>');
+    if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
+    if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
+    if (p.sale_end) { const d = Math.ceil((new Date(p.sale_end + 'T23:59:59+09:00') - Date.now()) / 864e5); if (d >= 0 && d <= 14) tags.push(`<span class="tag">D-${d}</span>`); else if (d < 0) tags.push('<span class="tag bad">판매 종료</span>'); }
+    const vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1 ? 'good' : c.vsMarket < 0.85 ? 'bad' : '';
+    const lossCls = c.loss10k == null ? '' : c.loss10k <= 0 ? 'good' : c.loss10k > 2500 ? 'bad' : '';
+    return `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
+      <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
+      <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
+      <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
+      <td class="num">${meso(c.meso)}</td>
+      <td class="num"><b>${meso(c.per10k)}</b></td>
+      <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket * 100).toFixed(0) + '%'}</td>
+      <td class="num ${lossCls}">${c.loss10k == null ? '-' : won(c.loss10k)}</td>
+      <td class="num">${pr?.sold_count_7d ?? '-'}</td>
+      <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
+      <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
+  }).join('');
+  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${body || '<tr><td colspan="10" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
+  const hiddenCount = D.products.filter((p) => p.enabled && hidden.has(p.id)).length;
+  $('#rankNote').innerHTML =
+    `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. ` +
+    `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
+    `* 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
+    (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
+}
+
+function renderRunStatus() {
+  const r = D.runs[0];
+  if (!r) { $('#runStatus').innerHTML = '아직 자동 수집 기록이 없어요'; return; }
+  const failed = r.items_ok === 0 && r.message && r.message !== 'ok';
+  $('#runStatus').innerHTML = `자동 수집 ${ago(r.finished_at)} · ` +
+    (failed ? `<b class="err">${esc(r.message)}</b>` : `<b class="ok">${r.items_ok}개 갱신</b>${r.items_failed ? ` · 실패 ${r.items_failed}` : ''}`) +
+    ` · 다음 ${nextRun()}`;
+}
+function nextRun() {
+  const now = new Date(); const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+  const h = kst.getHours(), mi = kst.getMinutes(), cur = h * 60 + mi;
+  return (cur < 10 || cur >= 730) ? '00:10' : '12:10';
+}
+
+// ---------------- 렌더: 관리 ----------------
+function renderManage() {
+  const rows = D.products.map((p) => {
+    const it = D.items.find((i) => i.id === p.market_item_id) || {};
+    const st = it.status === 'active' ? '<span class="tag">수집 중</span>' : it.status === 'no_market' ? '<span class="tag bad">거래 없음</span>' : '<span class="tag warn">대기</span>';
+    return `<tr data-id="${p.id}">
+      <td><label class="switch"><input type="checkbox" data-toggle="${p.id}" ${p.enabled ? 'checked' : ''}><span></span></label></td>
+      <td class="l">${esc(p.name)}</td><td class="l">${esc(it.name)} ${st}</td>
+      <td class="num">${p.qty}</td><td class="num">${p.cash_price ? n0(p.cash_price) : '<span class="warn">-</span>'}${p.cash_price && !p.price_checked ? ' <span class="tag warn">확인</span>' : ''}</td>
+      <td>${Number(p.mileage_max) ? Math.round(p.mileage_max * 100) + '%' : '-'}</td><td class="l">${esc(p.kind)}</td>
+      <td class="l small muted">${esc(p.memo || '')}</td>
+      <td class="l small muted">${esc(p.added_by || '')}</td>
+      <td><div class="row-actions"><button class="btn small" data-edit="${p.id}">수정</button></div></td></tr>`;
+  }).join('');
+  $('#manageTable').innerHTML = `<thead><tr><th class="l">켜기</th><th class="l">상품</th><th class="l">경매장 아이템</th><th>수량</th><th>캐시가</th><th>마일리지</th><th class="l">종류</th><th class="l">메모</th><th class="l">추가</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+  $('#marketNames').innerHTML = [...new Set([...D.items.map((i) => i.name), ...snippetNames])].slice(0, 4000).map((n) => `<option value="${esc(n)}">`).join('');
+  $('#addBy').textContent = settings.name || '(이름 없음)';
+  const actName = { add: '추가', on: '켬', off: '끔', edit: '수정', meso_market: '메소마켓 시세' };
+  $('#logTable').innerHTML = `<thead><tr><th class="l">시각</th><th class="l">누가</th><th class="l">무엇을</th><th class="l">상품</th></tr></thead><tbody>` +
+    (D.log.map((l) => {
+      const p = D.products.find((x) => x.id === l.product_id);
+      return `<tr><td class="l small">${ago(l.at)}</td><td class="l">${esc(l.by_name || '익명')}</td><td class="l">${actName[l.action] || esc(l.action)}</td><td class="l">${esc(p?.name || (l.detail?.mepo_per_100m ? l.detail.mepo_per_100m + '메포/1억' : ''))}</td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="muted">기록 없음</td></tr>') + '</tbody>';
+}
+
+// 경매장 전체 아이템 이름 (자동완성용, 가져올 수 있을 때만)
+let snippetNames = [];
+async function loadSnippets() {
+  try {
+    const res = await fetch('https://mskr-web.dn.nexoncdn.co.kr/autocomplete/snippets.json');
+    if (!res.ok) return;
+    const j = await res.json();
+    const arr = Array.isArray(j) ? j : (j.items || j.data || Object.values(j).find(Array.isArray) || []);
+    snippetNames = arr.map((x) => typeof x === 'string' ? x : (x.name || x.itemName || x.keyword || '')).filter(Boolean);
+    if (ui.tab === 'manage') renderManage();
+  } catch { /* 다른 도메인이라 막히면 기존 이름만 */ }
+}
+
+// ---------------- 렌더: 목표 등급 ----------------
+function renderPlan() {
+  const sel = $('#planTarget');
+  if (!sel.options.length) sel.innerHTML = GRADES.map(([g, v], i) => `<option value="${v}" ${i === 4 ? 'selected' : ''}>${g} (${(v / 10000).toLocaleString()}만)</option>`).join('');
+  const need = Math.max(0, Number(sel.value) - (Number($('#planNow').value) || 0));
+  const capRatio = Number($('#planCap').value);
+  const cands = D.products.filter((p) => p.enabled && !hidden.has(p.id)).map(compute)
+    .filter((c) => c.loss10k != null && c.mvp > 0)
+    .sort((a, b) => a.loss10k / 1 - b.loss10k / 1);
+  let left = need; const picks = []; let tot = { cash: 0, cost: 0, meso: 0, won: 0, mvp: 0 };
+  const unitsLeft = new Map();   // 같은 경매장 아이템을 쓰는 상품끼리 거래량 한도를 나눠 씀
+  for (const c of cands) {
+    if (left <= 0) break;
+    const vol = c.pr?.sold_count_7d;
+    if (!unitsLeft.has(c.p.market_item_id)) unitsLeft.set(c.p.market_item_id, capRatio >= 999 || vol == null ? Infinity : Math.floor(vol * capRatio));
+    const maxPacks = Math.floor(unitsLeft.get(c.p.market_item_id) / c.p.qty);
+    const want = Math.ceil(left / c.mvp);
+    const packs = Math.min(want, maxPacks);
+    if (packs <= 0) continue;
+    picks.push({ c, packs });
+    unitsLeft.set(c.p.market_item_id, unitsLeft.get(c.p.market_item_id) - packs * c.p.qty);
+    left -= packs * c.mvp;
+    tot.cash += packs * c.p.cash_price; tot.cost += packs * c.cost; tot.meso += packs * c.meso; tot.won += packs * (c.recoverWon || 0); tot.mvp += packs * c.mvp;
+  }
+  const rows = picks.map(({ c, packs }) => `<tr><td>${esc(c.p.name)}</td><td class="num">${packs}</td><td class="num">${n0(packs * c.p.cash_price)}</td>
+    <td class="num">${won(packs * c.cost)}</td><td class="num">${meso(packs * c.meso)}</td><td class="num">${won(packs * (c.cost - (c.recoverWon || 0)))}</td></tr>`).join('');
+  $('#planTable').innerHTML = `<thead><tr><th>상품 (효율순)</th><th>몇 번 사기</th><th>캐시</th><th>실제 낼 돈</th><th>회수 메소</th><th>실손실</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="muted">${need <= 0 ? '이미 목표 이상이에요' : '계산 가능한 상품이 없어요 (캐시가·시세·메소마켓 시세 필요)'}</td></tr>`}</tbody>
+    ${picks.length ? `<tfoot><tr><td><b>합계</b></td><td></td><td class="num"><b>${n0(tot.cash)}</b></td><td class="num"><b>${won(tot.cost)}</b></td><td class="num"><b>${meso(tot.meso)}</b></td><td class="num"><b>${won(tot.cost - tot.won)}</b></td></tr></tfoot>` : ''}`;
+  $('#planNote').innerHTML = need > 0
+    ? `부족한 금액 <b>${n0(need)}캐시</b>. 손실이 적은 상품부터 채우되, 한 상품을 너무 많이 팔면 시세가 밀리니 선택한 기준만큼만 넣었어요.` +
+      (left > 0 ? ` <span class="warn">거래량 한도 때문에 ${n0(left)}캐시가 남아요. 기준을 늘리거나 상품을 더 켜보세요.</span>` : '')
+    : '';
+}
+
+// ---------------- 렌더: 설정 ----------------
+function renderSettings() {
+  $('#sName').value = settings.name; $('#sFee').value = settings.fee; $('#sRate').value = settings.rate;
+  $('#sMileage').value = settings.mileage; $('#sMesoMode').value = settings.mesoMode; $('#sMesoWon').value = settings.mesoWon;
+  const mm = mesoMarket();
+  $('#mmValue').value = mm.mepo_per_100m ?? '';
+  $('#mmInfo').textContent = mm.updated_at ? `${ago(mm.updated_at)} ${mm.updated_by || '익명'} 입력` : '아직 없음';
+  const hp = D.products.filter((p) => hidden.has(p.id));
+  $('#hiddenList').innerHTML = hp.length ? hp.map((p) => `${esc(p.name)} <button class="btn small" data-unhide="${p.id}">다시 보기</button>`).join(' &nbsp; ') : '없음';
+}
+
+// ---------------- 상세 ----------------
+async function openDetail(id) {
+  const p = D.products.find((x) => x.id === id); if (!p) return;
+  const c = compute(p);
+  $('#dlgTitle').textContent = p.name;
+  $('#dlgTags').innerHTML = `<span class="tag">${esc(c.item.name || '')}</span>`;
+  const body = $('#dlgBody');
+  body.innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="k">판매완료 중앙값 (개당)</div><div class="v">${meso(c.pr?.sold_median)}</div></div>
+      <div class="kpi"><div class="k">판매중 최저가 (개당)</div><div class="v">${meso(c.pr?.list_min)}</div></div>
+      <div class="kpi"><div class="k">7일 판매 / 판매중</div><div class="v">${c.pr?.sold_count_7d ?? '-'} / ${c.pr?.list_count ?? '-'}</div></div>
+      <div class="kpi"><div class="k">만원당 메소</div><div class="v">${meso(c.per10k)}</div></div>
+      <div class="kpi"><div class="k">실제 낼 돈</div><div class="v">${won(c.cost)}</div></div>
+      <div class="kpi"><div class="k">MVP 인정</div><div class="v">${n0(c.mvp)}</div></div>
+    </div>
+    <div id="chartBox" class="muted small">시세 기록 불러오는 중…</div>
+    <h3 style="font-size:14px;margin:14px 0 6px">최근 판매완료</h3><div id="samples" class="tablewrap"></div>
+    <h3 style="font-size:14px;margin:14px 0 6px">시세 직접 입력 <span class="muted small">— 수집이 안 되는 월드나 급할 때</span></h3>
+    <form id="manualForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input name="price" type="number" min="1" placeholder="개당 판매가 (메소)" required style="width:200px">
+      <button class="btn" type="submit">${esc(groupLabel())} 시세로 저장</button>
+    </form>
+    <h3 style="font-size:14px;margin:14px 0 6px">상품 정보 수정</h3>
+    <form id="editForm" class="grid" autocomplete="off">
+      <label class="f">상품 이름<input name="name" maxlength="40" value="${esc(p.name)}"></label>
+      <label class="f">경매장 아이템 이름<input name="market_name" maxlength="60" list="marketNames" value="${esc(c.item.name || '')}"></label>
+      <label class="f">수량<input name="qty" type="number" min="1" max="1000" value="${p.qty}"></label>
+      <label class="f">캐시가 (묶음 전체)<input name="cash_price" type="number" min="1" value="${p.cash_price ?? ''}"></label>
+      <label class="f">마일리지 최대<select name="mileage_max">${[0, 0.3, 0.5, 1].map((v) => `<option value="${v}" ${Number(p.mileage_max) === v ? 'selected' : ''}>${v ? v * 100 + '%' : '사용 불가'}</option>`).join('')}</select></label>
+      <label class="f">종류<select name="kind">${['단품', '뽑기'].map((v) => `<option ${p.kind === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="f">판매 종료일<input name="sale_end" type="date" value="${p.sale_end ?? ''}"></label>
+      <label class="f">MVP 반영<select name="mvp_counted"><option value="true" ${p.mvp_counted ? 'selected' : ''}>반영됨</option><option value="false" ${!p.mvp_counted ? 'selected' : ''}>안 됨</option></select></label>
+      <label class="f" style="grid-column:1/-1">메모<input name="memo" maxlength="200" value="${esc(p.memo || '')}"></label>
+      <label class="c small" style="grid-column:1/-1"><input type="checkbox" name="price_checked" ${p.price_checked ? 'checked' : ''}> 캐시가를 캐시샵에서 확인했어요</label>
+      <div><button class="btn primary" type="submit">저장</button></div>
+    </form>`;
+  $('#dlg').showModal();
+
+  $('#manualForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Number(e.target.price.value);
+    await act(() => api.rpc('add_manual_price', { p_market_item_id: p.market_item_id, p_world_group: Number(ui.group), p_unit_price: v, p_by: settings.name || null }), '시세를 저장했어요');
+    $('#dlg').close();
+  };
+  $('#editForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, patch = {};
+    patch.name = f.name.value; patch.qty = Number(f.qty.value); patch.cash_price = f.cash_price.value;
+    patch.mileage_max = Number(f.mileage_max.value); patch.kind = f.kind.value; patch.sale_end = f.sale_end.value;
+    patch.mvp_counted = f.mvp_counted.value === 'true'; patch.memo = f.memo.value; patch.price_checked = f.price_checked.checked && !!f.cash_price.value;
+    if (f.market_name.value.trim() && f.market_name.value.trim() !== c.item.name) patch.market_name = f.market_name.value;
+    await act(() => api.rpc('update_product', { p_id: p.id, p_patch: patch, p_by: settings.name || null }), '수정했어요');
+    $('#dlg').close();
+  };
+
+  try {
+    const hist = await api.select('prices', `select=collected_at,sold_median,list_min,source,sold_samples&market_item_id=eq.${p.market_item_id}&world_group=eq.${ui.group}&order=collected_at.desc&limit=200`);
+    $('#chartBox').innerHTML = chartSvg(hist.slice().reverse());
+    const last = hist.find((h) => Array.isArray(h.sold_samples) && h.sold_samples.length);
+    $('#samples').innerHTML = last
+      ? `<table style="min-width:0"><thead><tr><th class="l">거래 시각</th><th>개당</th><th>수량</th></tr></thead><tbody>${last.sold_samples.slice(0, 15).map((s) =>
+          `<tr><td class="l small">${s.t ? new Date(s.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}</td><td class="num">${meso(s.p)}</td><td class="num">${s.q ?? 1}</td></tr>`).join('')}</tbody></table>`
+      : '<span class="muted small">아직 없어요</span>';
+  } catch (err) { $('#chartBox').textContent = '기록을 못 불러왔어요: ' + err.message; }
+}
+
+function chartSvg(hist) {
+  const pts = hist.filter((h) => h.sold_median != null || h.list_min != null);
+  if (pts.length < 2) return '<span class="muted small">추이는 기록이 2개 이상 쌓이면 보여요</span>';
+  const W = 700, H = 180, L = 84, R = 10, T = 10, B = 24;
+  const ts = pts.map((h) => new Date(h.collected_at).getTime());
+  const vals = pts.flatMap((h) => [h.sold_median, h.list_min]).filter((v) => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi) { lo *= 0.95; hi *= 1.05; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
+  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const line = (key) => pts.map((h, i) => h[key] == null ? null : `${x(ts[i]).toFixed(1)},${y(h[key]).toFixed(1)}`).filter(Boolean).join(' ');
+  const ticks = [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1];
+  const fmtD = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="시세 추이">
+    ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--sub)">${meso(v)}</text>`).join('')}
+    <polyline points="${line('list_min')}" fill="none" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <polyline points="${line('sold_median')}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
+    <text x="${L}" y="${H - 6}" font-size="11" fill="var(--sub)">${fmtD(t0)}</text>
+    <text x="${W - R}" y="${H - 6}" font-size="11" fill="var(--sub)" text-anchor="end">${fmtD(t1)}</text>
+  </svg><div class="small muted"><span style="color:var(--accent)">━</span> 판매완료 중앙값 &nbsp; <span>┅</span> 판매중 최저가</div>`;
+}
+const groupLabel = () => ({ 1: '일반 월드', 2: '에오스·핼리오스', 3: '특수 월드' }[ui.group]);
+
+// ---------------- 공통 동작 ----------------
+async function act(fn, okMsg) {
+  try { await fn(); toast(okMsg); await refresh(); }
+  catch (err) { toast('실패: ' + err.message); }
+}
+function render() {
+  for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
+  for (const t of ['rank', 'manage', 'plan', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
+  renderRunStatus();
+  if (ui.tab === 'rank') renderRank();
+  if (ui.tab === 'manage') renderManage();
+  if (ui.tab === 'plan') renderPlan();
+  if (ui.tab === 'settings') renderSettings();
+}
+async function refresh() {
+  try { await loadAll(); render(); }
+  catch (err) { $('#runStatus').innerHTML = `<b class="err">데이터를 못 불러왔어요: ${esc(err.message)}</b>`; }
+}
+
+// ---------------- 이벤트 ----------------
+$('#nav').onclick = (e) => { const t = e.target.closest('button')?.dataset.tab; if (t) { ui.tab = t; saveUi(); render(); } };
+$('#group').onchange = (e) => { ui.group = e.target.value; saveUi(); refresh(); };
+$('#basis').onchange = (e) => { ui.basis = e.target.value; saveUi(); render(); };
+$('#useMileage').onchange = (e) => { ui.useMileage = e.target.checked; saveUi(); render(); };
+$('#reload').onclick = () => refresh().then(() => toast('새로고침했어요'));
+$('#rankTable').onclick = (e) => {
+  const th = e.target.closest('th[data-sort]');
+  if (th) { const k = th.dataset.sort; if (k === 'x') return; if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = k === 'name' ? 1 : -1; } saveUi(); renderRank(); return; }
+  const hb = e.target.closest('[data-hide]');
+  if (hb) { e.stopPropagation(); hidden.add(Number(hb.dataset.hide)); LS.set('hidden', [...hidden]); renderRank(); toast('내 표에서 숨겼어요 (설정에서 되돌리기)'); return; }
+  const tr = e.target.closest('tr.row'); if (tr) openDetail(Number(tr.dataset.id));
+};
+$('#manageTable').onchange = async (e) => {
+  const t = e.target.closest('[data-toggle]'); if (!t) return;
+  const id = Number(t.dataset.toggle), on = t.checked;
+  await act(() => api.rpc('set_product_enabled', { p_id: id, p_enabled: on, p_by: settings.name || null }), on ? '켰어요' : '껐어요 (수집도 쉬어요)');
+};
+$('#manageTable').onclick = (e) => { const b = e.target.closest('[data-edit]'); if (b) openDetail(Number(b.dataset.edit)); };
+$('#addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const args = {
+    p_name: f.name.value, p_market_name: f.market.value, p_qty: Number(f.qty.value) || 1,
+    p_cash_price: f.cash.value ? Number(f.cash.value) : null, p_mileage_max: Number(f.mileage.value),
+    p_mvp_counted: f.mvp.value === 'true', p_kind: f.kind.value, p_sale_end: f.saleEnd.value || null,
+    p_memo: f.memo.value || null, p_by: settings.name || null,
+  };
+  await act(() => api.rpc('add_product', args), '추가했어요');
+  f.reset();
+};
+$('#hiddenList').onclick = (e) => { const b = e.target.closest('[data-unhide]'); if (!b) return; hidden.delete(Number(b.dataset.unhide)); LS.set('hidden', [...hidden]); render(); };
+for (const [id, key, num] of [['sName', 'name', false], ['sFee', 'fee', true], ['sRate', 'rate', true], ['sMileage', 'mileage', true], ['sMesoMode', 'mesoMode', false], ['sMesoWon', 'mesoWon', true]]) {
+  $('#' + id).onchange = (e) => {
+    let v = e.target.value; if (num) { v = Number(v); if (!isFinite(v)) return; }
+    settings[key] = v; LS.set('settings', settings); toast('저장했어요');
+  };
+}
+$('#mmSave').onclick = async () => {
+  const v = Number($('#mmValue').value);
+  if (!v) return toast('메이플포인트 값을 넣어주세요');
+  await act(() => api.rpc('set_meso_market', { p_world_group: Number(ui.group), p_mepo_per_100m: v, p_by: settings.name || null }), '메소마켓 시세를 저장했어요');
+};
+for (const id of ['planNow', 'planTarget', 'planCap']) $('#' + id).addEventListener('input', renderPlan);
+$('#dlgClose').onclick = () => $('#dlg').close();
+$('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg').close(); });
+
+// ---------------- 데모 데이터 ----------------
+function demoApi() {
+  const now = Date.now(), H = 3600000;
+  const items = [
+    ['메이플 로얄 스타일', 'active'], ['위습의 원더베리', 'active'], ['추가옵션 전승 스크롤', 'active'], ['잠재능력 전승 스크롤', 'active'],
+    ['마스터피스', 'no_market'], ['블루 아카이브 코디 컬렉션 Vol.1', 'active'], ['블루 아카이브 굿즈 컬렉션 Vol.1', 'pending'], ['플래티넘 카르마의 가위', 'active'],
+  ].map(([name, status], i) => ({ id: i + 1, name, status, last_collected_at: new Date(now - 2 * H).toISOString() }));
+  const prod = (id, name, mi, qty, cash, kind, extra = {}) => ({ id, name, market_item_id: mi, qty, cash_price: cash, price_checked: !!cash, mileage_max: 0, mvp_counted: true, kind, sale_end: null, memo: null, enabled: true, sort_order: id * 10, added_by: '초기값', ...extra });
+  const products = [
+    prod(1, '로얄 20개', 1, 20, 44000, '뽑기'), prod(2, '로얄 10개', 1, 10, 22000, '뽑기'), prod(3, '로얄 1개', 1, 1, 2200, '뽑기'),
+    prod(4, '원더베리 11개', 2, 11, 54000, '뽑기'), prod(5, '추옵 전승 스크롤', 3, 1, null, '단품'), prod(6, '잠재 전승 스크롤', 4, 1, 50000, '단품', { price_checked: false }),
+    prod(7, '원더베리 1개', 2, 1, 5400, '뽑기'), prod(8, '마스터피스', 5, 1, 4500, '뽑기'), prod(9, '블루아카 코디', 6, 1, 4400, '뽑기', { sale_end: '2027-01-20' }),
+    prod(10, '블루아카 굿즈', 7, 1, 3300, '뽑기', { sale_end: '2027-01-20' }), prod(11, '플래티넘 가위', 8, 1, 3900, '단품', { mileage_max: 0.3 }),
+  ];
+  const base = { 1: 0.88e8, 2: 2.35e8, 3: 18e8, 4: 21e8, 6: 1.9e8, 8: 1.7e8 };
+  const vol = { 1: 140, 2: 60, 3: 4, 4: 6, 6: 35, 8: 90 };
+  const prices = []; let pid = 1;
+  for (const [mi, b] of Object.entries(base)) for (let k = 13; k >= 0; k--) {
+    const wob = 1 + Math.sin(k * 1.3 + Number(mi)) * 0.04;
+    prices.push({ id: pid++, market_item_id: Number(mi), world_group: 1, source: 'auto', collected_at: new Date(now - (k * 12 + 2) * H).toISOString(),
+      sold_median: Math.round(b * wob / 1e4) * 1e4, sold_count_7d: vol[mi], list_min: Math.round(b * wob * 0.97 / 1e4) * 1e4, list_count: vol[mi] * 2,
+      sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * 3) * H).toISOString() })) });
+  }
+  const db = { products, market_items: items, prices, meso_market: [{ world_group: 1, mepo_per_100m: 2100, updated_at: new Date(now - 5 * H).toISOString(), updated_by: '데모' }, { world_group: 2 }, { world_group: 3 }],
+    collector_runs: [{ finished_at: new Date(now - 2 * H).toISOString(), items_ok: 6, items_failed: 0, message: 'ok' }], product_log: [] };
+  const latestOf = (g) => { const m = new Map(); for (const p of db.prices.filter((x) => String(x.world_group) === String(g)).sort((a, b) => a.collected_at < b.collected_at ? 1 : -1)) if (!m.has(p.market_item_id)) m.set(p.market_item_id, p); return [...m.values()]; };
+  const marketId = (name) => { name = name.trim(); let it = db.market_items.find((i) => i.name === name); if (!it) { it = { id: db.market_items.length + 1, name, status: 'pending' }; db.market_items.push(it); } return it.id; };
+  const log = (product_id, action, by) => db.product_log.unshift({ product_id, action, by_name: by, at: new Date().toISOString() });
+  return {
+    async select(table, q) {
+      const g = (q.match(/world_group=eq\.(\d)/) || [])[1];
+      if (table === 'latest_prices') return latestOf(g || 1);
+      if (table === 'prices') { const mi = Number((q.match(/market_item_id=eq\.(\d+)/) || [])[1]); return db.prices.filter((p) => p.market_item_id === mi && String(p.world_group) === g).sort((a, b) => a.collected_at < b.collected_at ? 1 : -1); }
+      return JSON.parse(JSON.stringify(db[table] || []));
+    },
+    async rpc(fn, a) {
+      if (fn === 'set_product_enabled') { db.products.find((p) => p.id === a.p_id).enabled = a.p_enabled; log(a.p_id, a.p_enabled ? 'on' : 'off', a.p_by); }
+      else if (fn === 'add_product') { const id = Math.max(...db.products.map((p) => p.id)) + 1; db.products.push(prod(id, a.p_name, marketId(a.p_market_name), a.p_qty, a.p_cash_price, a.p_kind, { mileage_max: a.p_mileage_max, memo: a.p_memo, added_by: a.p_by, sale_end: a.p_sale_end })); log(id, 'add', a.p_by); }
+      else if (fn === 'update_product') { const p = db.products.find((x) => x.id === a.p_id); const { market_name, ...rest } = a.p_patch; Object.assign(p, rest, { cash_price: rest.cash_price ? Number(rest.cash_price) : null, sale_end: rest.sale_end || null }); if (market_name) p.market_item_id = marketId(market_name); log(a.p_id, 'edit', a.p_by); }
+      else if (fn === 'add_manual_price') db.prices.push({ market_item_id: a.p_market_item_id, world_group: a.p_world_group, source: 'manual', collected_at: new Date().toISOString(), sold_median: a.p_unit_price, entered_by: a.p_by });
+      else if (fn === 'set_meso_market') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { mepo_per_100m: a.p_mepo_per_100m, updated_at: new Date().toISOString(), updated_by: a.p_by }); log(null, 'meso_market', a.p_by); }
+      return null;
+    },
+  };
+}
+
+// ---------------- 시작 ----------------
+if (DEMO) $('#demo').hidden = false;
+refresh();
+loadSnippets();
+setInterval(refresh, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
