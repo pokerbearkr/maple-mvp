@@ -117,8 +117,8 @@
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <label class="c small">기준 시세
           <select id="basis">
-            <option value="sold">판매완료 중앙값</option>
             <option value="list">판매중 최저가</option>
+            <option value="sold">판매완료 중앙값</option>
           </select>
         </label>
         <label class="c small"><input type="checkbox" id="useMileage"> 마일리지 가능한 건 최대 사용</label>
@@ -193,7 +193,7 @@
         <label class="f">충전 실비율 (%)<input id="sRate" type="number" min="50" max="100" step="0.1" title="10만 캐시를 93,000원에 샀다면 93"></label>
         <label class="f">마일리지 원가치 (%)<input id="sMileage" type="number" min="0" max="100" step="1" title="마일리지 1을 몇 원으로 칠지. 0이면 공짜로 침"></label>
         <label class="f">메소 원가치 기준
-          <select id="sMesoMode"><option value="market">메소마켓 시세로</option><option value="manual">직접 입력</option></select></label>
+          <select id="sMesoMode"><option value="market">메소마켓 시세로</option><option value="rmt">엄거래 시세로</option><option value="manual">직접 입력</option></select></label>
         <label class="f">직접 입력: 1억 메소 = 원<input id="sMesoWon" type="number" min="1" step="10"></label>
       </div>
       <p class="note">충전 실비율: 10만 캐시를 93,000원에 충전했다면 93. 수수료 기본값 3%는 MVP 혜택 기준이에요. 내 등급에 맞게 바꾸세요.</p>
@@ -203,6 +203,13 @@
       <div class="grid">
         <label class="f">1억 메소 살 때 드는 메이플포인트<input id="mmValue" type="number" min="1" max="100000"></label>
         <div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="mmSave">저장</button><span class="note" id="mmInfo"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>엄거래 시세 <span class="muted small">— 모두가 함께 쓰는 값, 거래 그룹별</span></h2>
+      <div class="grid">
+        <label class="f">1억 메소 = 원<input id="rmtValue" type="number" min="1" max="100000"></label>
+        <div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="rmtSave">저장</button><span class="note" id="rmtInfo"></span></div>
       </div>
     </div>
     <div class="card">
@@ -259,8 +266,10 @@ const LS = {
 };
 let settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 let hidden = new Set(LS.get('hidden', []));
-let ui = Object.assign({ tab: 'rank', group: '1', basis: 'sold', useMileage: false, sort: 'per10k', dir: -1 }, LS.get('ui', {}));
+let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: false, sort: 'per10k', dir: -1 }, LS.get('ui', {}));
 const saveUi = () => LS.set('ui', ui);
+// 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
+if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
 if (!['rank', 'manage', 'plan', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 
 // ---------------- 데이터 접근 ----------------
@@ -301,8 +310,11 @@ async function loadAll() {
 
 // ---------------- 계산 ----------------
 function mesoMarket() { return D.meso.find((m) => String(m.world_group) === ui.group) || {}; }
+function rmtWon() { const v = mesoMarket().rmt_won_per_100m; return v ? Number(v) : null; }   // 엄거래: 1억 메소 = 원
+function rmtPer10k() { const v = rmtWon(); return v ? 1e8 * 10000 / v : null; }
 function wonPer100m() {
   if (settings.mesoMode === 'manual') return Number(settings.mesoWon) || null;
+  if (settings.mesoMode === 'rmt') return rmtWon();
   const mm = mesoMarket().mepo_per_100m;
   return mm ? mm * (settings.rate / 100) : null;   // 메포 1 = 캐시 1 = 충전 실비율만큼의 원
 }
@@ -373,8 +385,13 @@ function renderRank() {
   const mmPer = mesoMarketPer10k();
   const base = `<tr class="base"><td>메소마켓 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
     <td class="num">${mmPer ? meso(mmPer) : '<span class="muted">설정에서 입력</span>'}</td><td class="num">${mmPer ? n0(mmPer / 1e4) : '-'}</td><td class="num">100%</td>
-    <td class="num">${mmPer && wonPer100m() && settings.mesoMode === 'market' ? '0원' : '-'}</td><td></td>
+    <td class="num">${mmPer && wonPer100m() ? won(10000 - mmPer * wonPer100m() / 1e8) : '-'}</td><td></td>
     <td class="muted small">${mesoMarket().updated_at ? ago(mesoMarket().updated_at) : ''}</td><td></td></tr>`;
+  const rp = rmtPer10k();
+  const rmtRow = rp ? `<tr class="base"><td>엄거래 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
+    <td class="num">${meso(rp)}</td><td class="num">${n0(rp / 1e4)}</td><td class="num">${mmPer ? (rp / mmPer * 100).toFixed(0) + '%' : '-'}</td>
+    <td class="num">${wonPer100m() ? won(10000 - rp * wonPer100m() / 1e8) : '-'}</td><td></td>
+    <td class="muted small">${mesoMarket().rmt_updated_at ? ago(mesoMarket().rmt_updated_at) : ''}</td><td></td></tr>` : '';
   const body = rows.map((c) => {
     const p = c.p, pr = c.pr;
     const tags = [];
@@ -402,11 +419,11 @@ function renderRank() {
       <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
-  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${body || '<tr><td colspan="11" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
+  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${rmtRow}${body || '<tr><td colspan="11" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
   const hiddenCount = D.products.filter((p) => p.enabled && hidden.has(p.id)).length;
   $('#rankNote').innerHTML =
     `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. 메소/원 = 1원당 돌려받는 메소. ` +
-    `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
+    `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : settings.mesoMode === 'rmt' ? ' (메소 가치는 엄거래 시세 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
     `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
@@ -460,11 +477,11 @@ function renderManage() {
   $('#manageTable').innerHTML = `<thead><tr><th class="l">켜기</th><th class="l">상품</th><th class="l">경매장 아이템</th><th>수량</th><th>캐시가</th><th>마일리지</th><th class="l">종류</th><th class="l">메모</th><th class="l">추가</th><th></th></tr></thead><tbody>${rows}</tbody>`;
   $('#marketNames').innerHTML = [...new Set([...D.items.map((i) => i.name), ...snippetNames])].slice(0, 4000).map((n) => `<option value="${esc(n)}">`).join('');
   $('#addBy').textContent = settings.name || '(이름 없음)';
-  const actName = { add: '추가', on: '켬', off: '끔', edit: '수정', meso_market: '메소마켓 시세' };
+  const actName = { add: '추가', on: '켬', off: '끔', edit: '수정', meso_market: '메소마켓 시세', rmt: '엄거래 시세' };
   $('#logTable').innerHTML = `<thead><tr><th class="l">시각</th><th class="l">누가</th><th class="l">무엇을</th><th class="l">상품</th></tr></thead><tbody>` +
     (D.log.map((l) => {
       const p = D.products.find((x) => x.id === l.product_id);
-      return `<tr><td class="l small">${ago(l.at)}</td><td class="l">${esc(l.by_name || '익명')}</td><td class="l">${actName[l.action] || esc(l.action)}</td><td class="l">${esc(p?.name || (l.detail?.mepo_per_100m ? l.detail.mepo_per_100m + '메포/1억' : ''))}</td></tr>`;
+      return `<tr><td class="l small">${ago(l.at)}</td><td class="l">${esc(l.by_name || '익명')}</td><td class="l">${actName[l.action] || esc(l.action)}</td><td class="l">${esc(p?.name || (l.detail?.mepo_per_100m ? l.detail.mepo_per_100m + '메포/1억' : l.detail?.won_per_100m ? l.detail.won_per_100m + '원/1억' : ''))}</td></tr>`;
     }).join('') || '<tr><td colspan="4" class="muted">기록 없음</td></tr>') + '</tbody>';
 }
 
@@ -524,6 +541,8 @@ function renderSettings() {
   const mm = mesoMarket();
   $('#mmValue').value = mm.mepo_per_100m ?? '';
   $('#mmInfo').textContent = mm.updated_at ? `${ago(mm.updated_at)} ${mm.updated_by || '익명'} 입력` : '아직 없음';
+  $('#rmtValue').value = mm.rmt_won_per_100m ?? '';
+  $('#rmtInfo').textContent = mm.rmt_updated_at ? `${ago(mm.rmt_updated_at)} ${mm.rmt_updated_by || '익명'} 입력` : '아직 없음';
   const hp = D.products.filter((p) => hidden.has(p.id));
   $('#hiddenList').innerHTML = hp.length ? hp.map((p) => `${esc(p.name)} <button class="btn small" data-unhide="${p.id}">다시 보기</button>`).join(' &nbsp; ') : '없음';
 }
@@ -699,6 +718,11 @@ for (const [id, key, num] of [['sName', 'name', false], ['sFee', 'fee', true], [
     settings[key] = v; LS.set('settings', settings); toast('저장했어요');
   };
 }
+$('#rmtSave').onclick = async () => {
+  const v = Number($('#rmtValue').value);
+  if (!v) return toast('1억 메소당 원을 넣어주세요');
+  await act(() => api.rpc('set_rmt_rate', { p_world_group: Number(ui.group), p_won_per_100m: v, p_by: settings.name || null }), '엄거래 시세를 저장했어요');
+};
 $('#mmSave').onclick = async () => {
   const v = Number($('#mmValue').value);
   if (!v) return toast('메이플포인트 값을 넣어주세요');
@@ -733,7 +757,7 @@ function demoApi() {
       by_qty: Object.fromEntries((mi === '1' ? [[1, 1.12], [10, 1.0], [20, 0.98]] : mi === '2' ? [[1, 1.2], [11, 1.0], [21, 0.99]] : [[1, 1]]).map(([q, f]) =>
         [q, { sold_median: Math.round(b * wob * f / 1e4) * 1e4, sold_n: 20, sold_count_7d: Math.round(vol[mi] / (q === 1 ? 1 : 3)), list_min: Math.round(b * wob * f * 0.97 / 1e4) * 1e4, list_n: 15 }])) });
   }
-  const db = { products, market_items: items, prices, meso_market: [{ world_group: 1, mepo_per_100m: 2100, updated_at: new Date(now - 5 * H).toISOString(), updated_by: '데모' }, { world_group: 2 }, { world_group: 3 }],
+  const db = { products, market_items: items, prices, meso_market: [{ world_group: 1, mepo_per_100m: 2100, updated_at: new Date(now - 5 * H).toISOString(), updated_by: '데모', rmt_won_per_100m: 1900, rmt_updated_at: new Date(now - 3 * H).toISOString(), rmt_updated_by: '데모' }, { world_group: 2 }, { world_group: 3 }],
     collector_runs: [{ finished_at: new Date(now - 2 * H).toISOString(), items_ok: 6, items_failed: 0, message: 'ok' }], product_log: [], refresh_requests: [] };
   const latestOf = (g) => { const m = new Map(); for (const p of db.prices.filter((x) => String(x.world_group) === String(g)).sort((a, b) => a.collected_at < b.collected_at ? 1 : -1)) if (!m.has(p.market_item_id)) m.set(p.market_item_id, p); return [...m.values()]; };
   const marketId = (name) => { name = name.trim(); let it = db.market_items.find((i) => i.name === name); if (!it) { it = { id: db.market_items.length + 1, name, status: 'pending' }; db.market_items.push(it); } return it.id; };
@@ -756,6 +780,7 @@ function demoApi() {
         setTimeout(() => { q.status = 'running'; }, 3000);
         setTimeout(() => { q.status = 'done'; q.done_at = new Date().toISOString(); db.collector_runs.unshift({ finished_at: q.done_at, items_ok: 7, items_failed: 0, message: 'ok' }); }, 8000);
       }
+      else if (fn === 'set_rmt_rate') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { rmt_won_per_100m: a.p_won_per_100m, rmt_updated_at: new Date().toISOString(), rmt_updated_by: a.p_by }); log(null, 'rmt', a.p_by); }
       else if (fn === 'set_meso_market') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { mepo_per_100m: a.p_mepo_per_100m, updated_at: new Date().toISOString(), updated_by: a.p_by }); log(null, 'meso_market', a.p_by); }
       return null;
     },
