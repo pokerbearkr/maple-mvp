@@ -7,8 +7,8 @@
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
   window.MVP_CONFIG = {
-    SUPABASE_URL: 'https://mwqkspnsvxiagmngfwqa.supabase.co',
-    SUPABASE_ANON_KEY: 'sb_publishable_lEtWyr3AVEEC70m0Yw-4rg_r6rJaw9O',   // sb_publishable_… 키
+    SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
+    SUPABASE_ANON_KEY: 'YOUR-ANON-KEY',   // sb_publishable_… 키
   };
 </script>
 <style>
@@ -317,13 +317,16 @@ function compute(p) {
   const fee = settings.fee / 100, r = settings.rate / 100, v = settings.mileage / 100;
   const m = ui.useMileage ? Number(p.mileage_max) || 0 : 0;
   const P = p.cash_price;
-  let unit = null, unitSrc = null;
-  if (pr) {
-    const s = pr.sold_median, l = pr.list_min;
-    if (ui.basis === 'sold') { unit = s ?? l; unitSrc = s != null ? 'sold' : (l != null ? 'list' : null); }
-    else { unit = l ?? s; unitSrc = l != null ? 'list' : (s != null ? 'sold' : null); }
-  }
-  const out = { p, item, pr, unit, unitSrc, m };
+  // 상품 수량과 같은 묶음(11개면 11개 묶음 매물)의 개당 시세를 먼저 쓰고, 그 묶음 기록이 없으면 전체 시세로
+  const pick = (s, l) => ui.basis === 'sold'
+    ? (s != null ? [s, 'sold'] : l != null ? [l, 'list'] : [null, null])
+    : (l != null ? [l, 'list'] : s != null ? [s, 'sold'] : [null, null]);
+  const b = pr && pr.by_qty ? pr.by_qty[String(p.qty)] : null;
+  let [unit, unitSrc] = b ? pick(b.sold_median, b.list_min) : [null, null];
+  const bucket = unit != null;
+  if (!bucket && pr) [unit, unitSrc] = pick(pr.sold_median, pr.list_min);
+  const vol = bucket ? b.sold_count_7d : pr?.sold_count_7d;
+  const out = { p, item, pr, unit, unitSrc, m, bucket, b, vol, noBucket: !bucket && !!(pr && pr.by_qty) };
   if (P) {
     out.cost = P * (1 - m) * r + P * m * v;
     out.mvp = p.mvp_counted ? P * (1 - m) : 0;
@@ -337,7 +340,8 @@ function compute(p) {
     if (w) { out.loss10k = 10000 - out.per10k * w / 1e8; out.recoverWon = out.meso * w / 1e8; }
   }
   out.stale = pr ? hoursSince(pr.collected_at) > STALE_H : true;
-  out.thin = pr && pr.sold_count_7d != null && p.qty > pr.sold_count_7d * 3 / 7;
+  // 묶음 기준이면 한 번 사면 묶음 1개를 파는 것, 전체 기준이면 수량만큼
+  out.thin = vol != null && (bucket ? 1 : p.qty) > vol * 3 / 7;
   return out;
 }
 
@@ -350,7 +354,7 @@ function sortKey(c, k) {
   switch (k) {
     case 'name': return c.p.name; case 'cash': return c.p.cash_price ?? -1; case 'unit': return c.unit ?? -1;
     case 'meso': return c.meso ?? -1; case 'per10k': return c.per10k ?? -1; case 'vs': return c.vsMarket ?? -1;
-    case 'loss': return c.loss10k == null ? 1e9 : c.loss10k; case 'vol': return c.pr?.sold_count_7d ?? -1;
+    case 'loss': return c.loss10k == null ? 1e9 : c.loss10k; case 'vol': return c.vol ?? -1;
     case 'at': return c.pr ? -new Date(c.pr.collected_at).getTime() : 0; default: return 0;
   }
 }
@@ -378,6 +382,7 @@ function renderRank() {
     else if (c.item.status === 'pending' && !pr) tags.push('<span class="tag warn">수집 대기</span>');
     if (!p.cash_price) tags.push('<span class="tag warn">캐시가 입력 필요</span>');
     else if (!p.price_checked) tags.push('<span class="tag warn">캐시가 확인 필요</span>');
+    if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn" title="${p.qty}개 묶음 매물 기록이 없어서 모든 묶음을 섞은 시세로 계산했어요">${p.qty}개 묶음 기록 없음</span>`);
     if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
     if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
     if (p.sale_end) { const d = Math.ceil((new Date(p.sale_end + 'T23:59:59+09:00') - Date.now()) / 864e5); if (d >= 0 && d <= 14) tags.push(`<span class="tag">D-${d}</span>`); else if (d < 0) tags.push('<span class="tag bad">판매 종료</span>'); }
@@ -386,12 +391,12 @@ function renderRank() {
     return `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
       <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
-      <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
+      <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
       <td class="num">${meso(c.meso)}</td>
       <td class="num"><b>${meso(c.per10k)}</b></td>
       <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket * 100).toFixed(0) + '%'}</td>
       <td class="num ${lossCls}">${c.loss10k == null ? '-' : won(c.loss10k)}</td>
-      <td class="num">${pr?.sold_count_7d ?? '-'}</td>
+      <td class="num">${c.vol ?? '-'}</td>
       <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
@@ -400,7 +405,7 @@ function renderRank() {
   $('#rankNote').innerHTML =
     `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. ` +
     `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
-    `* 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
+    `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
 
@@ -487,14 +492,15 @@ function renderPlan() {
   const unitsLeft = new Map();   // 같은 경매장 아이템을 쓰는 상품끼리 거래량 한도를 나눠 씀
   for (const c of cands) {
     if (left <= 0) break;
-    const vol = c.pr?.sold_count_7d;
-    if (!unitsLeft.has(c.p.market_item_id)) unitsLeft.set(c.p.market_item_id, capRatio >= 999 || vol == null ? Infinity : Math.floor(vol * capRatio));
-    const maxPacks = Math.floor(unitsLeft.get(c.p.market_item_id) / c.p.qty);
+    // 묶음 기준이면 같은 묶음 크기끼리, 아니면 같은 아이템 전체끼리 거래량 한도를 나눠 씀
+    const key = c.p.market_item_id + ':' + (c.bucket ? c.p.qty : 'all'), per = c.bucket ? 1 : c.p.qty;
+    if (!unitsLeft.has(key)) unitsLeft.set(key, capRatio >= 999 || c.vol == null ? Infinity : Math.floor(c.vol * capRatio));
+    const maxPacks = Math.floor(unitsLeft.get(key) / per);
     const want = Math.ceil(left / c.mvp);
     const packs = Math.min(want, maxPacks);
     if (packs <= 0) continue;
     picks.push({ c, packs });
-    unitsLeft.set(c.p.market_item_id, unitsLeft.get(c.p.market_item_id) - packs * c.p.qty);
+    unitsLeft.set(key, unitsLeft.get(key) - packs * per);
     left -= packs * c.mvp;
     tot.cash += packs * c.p.cash_price; tot.cost += packs * c.cost; tot.meso += packs * c.meso; tot.won += packs * (c.recoverWon || 0); tot.mvp += packs * c.mvp;
   }
@@ -528,13 +534,14 @@ async function openDetail(id) {
   $('#dlgTags').innerHTML = `<span class="tag">${esc(c.item.name || '')}</span>`;
   const body = $('#dlgBody');
   body.innerHTML = `<div class="kpis">
-      <div class="kpi"><div class="k">판매완료 중앙값 (개당)</div><div class="v">${meso(c.pr?.sold_median)}</div></div>
-      <div class="kpi"><div class="k">판매중 최저가 (개당)</div><div class="v">${meso(c.pr?.list_min)}</div></div>
-      <div class="kpi"><div class="k">7일 판매 / 판매중</div><div class="v">${c.pr?.sold_count_7d ?? '-'} / ${c.pr?.list_count ?? '-'}</div></div>
+      <div class="kpi"><div class="k">판매완료 중앙값 (개당${c.bucket ? `, ${p.qty}개 묶음` : ''})</div><div class="v">${meso(c.bucket ? c.b.sold_median : c.pr?.sold_median)}</div></div>
+      <div class="kpi"><div class="k">판매중 최저가 (개당${c.bucket ? `, ${p.qty}개 묶음` : ''})</div><div class="v">${meso(c.bucket ? c.b.list_min : c.pr?.list_min)}</div></div>
+      <div class="kpi"><div class="k">7일 판매 / 판매중${c.bucket ? ' (묶음)' : ''}</div><div class="v">${c.vol ?? '-'} / ${(c.bucket ? c.b.list_n : c.pr?.list_count) ?? '-'}</div></div>
       <div class="kpi"><div class="k">만원당 메소</div><div class="v">${meso(c.per10k)}</div></div>
       <div class="kpi"><div class="k">실제 낼 돈</div><div class="v">${won(c.cost)}</div></div>
       <div class="kpi"><div class="k">MVP 인정</div><div class="v">${n0(c.mvp)}</div></div>
     </div>
+    ${byQtyTable(c)}
     <div id="chartBox" class="muted small">시세 기록 불러오는 중…</div>
     <h3 style="font-size:14px;margin:14px 0 6px">최근 판매완료</h3><div id="samples" class="tablewrap"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">시세 직접 입력 <span class="muted small">— 수집이 안 되는 월드나 급할 때</span></h3>
@@ -576,8 +583,13 @@ async function openDetail(id) {
   };
 
   try {
-    const hist = await api.select('prices', `select=collected_at,sold_median,list_min,source,sold_samples&market_item_id=eq.${p.market_item_id}&world_group=eq.${ui.group}&order=collected_at.desc&limit=200`);
-    $('#chartBox').innerHTML = chartSvg(hist.slice().reverse());
+    const hist = await api.select('prices', `select=collected_at,sold_median,list_min,source,sold_samples,by_qty&market_item_id=eq.${p.market_item_id}&world_group=eq.${ui.group}&order=collected_at.desc&limit=200`);
+    // 이 상품 묶음 기록이 있으면 추이도 그 묶음 기준으로
+    const q = String(p.qty);
+    const series = c.bucket
+      ? hist.map((h) => ({ collected_at: h.collected_at, sold_median: h.by_qty?.[q]?.sold_median ?? null, list_min: h.by_qty?.[q]?.list_min ?? null }))
+      : hist;
+    $('#chartBox').innerHTML = (c.bucket ? `<div class="small muted">${p.qty}개 묶음 기준 추이</div>` : '') + chartSvg(series.slice().reverse());
     const last = hist.find((h) => Array.isArray(h.sold_samples) && h.sold_samples.length);
     $('#samples').innerHTML = last
       ? `<table style="min-width:0"><thead><tr><th class="l">거래 시각</th><th>개당</th><th>수량</th></tr></thead><tbody>${last.sold_samples.slice(0, 15).map((s) =>
@@ -586,6 +598,15 @@ async function openDetail(id) {
   } catch (err) { $('#chartBox').textContent = '기록을 못 불러왔어요: ' + err.message; }
 }
 
+function byQtyTable(c) {
+  const bq = c.pr && c.pr.by_qty;
+  if (!bq || !Object.keys(bq).length) return '';
+  const rows = Object.entries(bq).sort((a, b) => Number(a[0]) - Number(b[0])).map(([q, v]) =>
+    `<tr${Number(q) === c.p.qty ? ' style="font-weight:600;color:var(--accent)"' : ''}><td class="l">${esc(q)}개 묶음${Number(q) === c.p.qty ? ' ← 이 상품' : ''}</td>
+     <td class="num">${meso(v.sold_median)}</td><td class="num">${v.sold_count_7d ?? v.sold_n ?? '-'}</td><td class="num">${meso(v.list_min)}</td><td class="num">${v.list_n ?? '-'}</td></tr>`).join('');
+  return `<h3 style="font-size:14px;margin:4px 0 6px">묶음 크기별 개당 시세</h3><div class="tablewrap"><table style="min-width:0;margin-bottom:12px">
+    <thead><tr><th class="l">묶음</th><th>판매완료 중앙값</th><th>7일 판매</th><th>판매중 최저</th><th>매물</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
 function chartSvg(hist) {
   const pts = hist.filter((h) => h.sold_median != null || h.list_min != null);
   if (pts.length < 2) return '<span class="muted small">추이는 기록이 2개 이상 쌓이면 보여요</span>';
@@ -706,7 +727,9 @@ function demoApi() {
     const wob = 1 + Math.sin(k * 1.3 + Number(mi)) * 0.04;
     prices.push({ id: pid++, market_item_id: Number(mi), world_group: 1, source: 'auto', collected_at: new Date(now - (k * 12 + 2) * H).toISOString(),
       sold_median: Math.round(b * wob / 1e4) * 1e4, sold_count_7d: vol[mi], list_min: Math.round(b * wob * 0.97 / 1e4) * 1e4, list_count: vol[mi] * 2,
-      sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * 3) * H).toISOString() })) });
+      sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * 3) * H).toISOString() })),
+      by_qty: Object.fromEntries((mi === '1' ? [[1, 1.12], [10, 1.0], [20, 0.98]] : mi === '2' ? [[1, 1.2], [11, 1.0], [21, 0.99]] : [[1, 1]]).map(([q, f]) =>
+        [q, { sold_median: Math.round(b * wob * f / 1e4) * 1e4, sold_n: 20, sold_count_7d: Math.round(vol[mi] / (q === 1 ? 1 : 3)), list_min: Math.round(b * wob * f * 0.97 / 1e4) * 1e4, list_n: 15 }])) });
   }
   const db = { products, market_items: items, prices, meso_market: [{ world_group: 1, mepo_per_100m: 2100, updated_at: new Date(now - 5 * H).toISOString(), updated_by: '데모' }, { world_group: 2 }, { world_group: 3 }],
     collector_runs: [{ finished_at: new Date(now - 2 * H).toISOString(), items_ok: 6, items_failed: 0, message: 'ok' }], product_log: [], refresh_requests: [] };
