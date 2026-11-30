@@ -28,6 +28,7 @@
   .bar { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   h1 { font-size: 17px; margin: 0; letter-spacing: -0.3px; }
   h1 span { color: var(--accent); }
+  .visits { font-size: 12px; color: var(--sub); white-space: nowrap; }
   nav { display: flex; gap: 4px; }
   nav button { border: 0; background: none; padding: 6px 10px; border-radius: 8px; color: var(--sub); font: inherit; cursor: pointer; }
   nav button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -94,6 +95,7 @@
 <header>
   <div class="bar">
     <h1>메이플 <span>MVP작</span> 효율표</h1>
+    <span class="visits" id="visits" title="오늘(한국 시간 0시부터) 이 사이트를 연 사람 수. 브라우저 기준이라 같은 사람이 폰·PC로 열면 2명으로 세요."></span>
     <nav id="nav">
       <button data-tab="rank" class="on">효율 랭킹</button>
       <button data-tab="manage">상품 관리</button>
@@ -783,6 +785,7 @@ function demoApi() {
         setTimeout(() => { q.status = 'running'; }, 3000);
         setTimeout(() => { q.status = 'done'; q.done_at = new Date().toISOString(); db.collector_runs.unshift({ finished_at: q.done_at, items_ok: 7, items_failed: 0, message: 'ok' }); }, 8000);
       }
+      else if (fn === 'record_visit') return { today: 7 };
       else if (fn === 'set_rmt_rate') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { rmt_won_per_100m: a.p_won_per_100m, rmt_updated_at: new Date().toISOString(), rmt_updated_by: a.p_by }); log(null, 'rmt', a.p_by); }
       else if (fn === 'set_meso_market') { Object.assign(db.meso_market.find((m) => m.world_group === a.p_world_group), { mepo_per_100m: a.p_mepo_per_100m, updated_at: new Date().toISOString(), updated_by: a.p_by }); log(null, 'meso_market', a.p_by); }
       return null;
@@ -790,11 +793,25 @@ function demoApi() {
   };
 }
 
+// ---------------- 오늘 방문자 ----------------
+function visitorId() {
+  let v = LS.get('vid', null);
+  if (!v) { v = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)); LS.set('vid', v); }
+  return v;
+}
+async function recordVisit() {
+  try {
+    const r = await api.rpc('record_visit', { p_visitor: visitorId() });
+    if (r && r.today != null) $('#visits').textContent = `오늘 방문자 ${Number(r.today).toLocaleString('ko-KR')}명`;
+  } catch { /* 방문자 수는 못 불러와도 사이트는 그대로 */ }
+}
+
 // ---------------- 시작 ----------------
 if (DEMO) $('#demo').hidden = false;
 refresh();
+recordVisit();
 loadSnippets();
-setInterval(refresh, 5 * 60 * 1000);
+setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);
 })();
 </script>
 </body>
