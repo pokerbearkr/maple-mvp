@@ -264,8 +264,9 @@ const n0 = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleStri
 function meso(v) {
   if (v == null || !isFinite(v)) return '-';
   const a = Math.abs(v), s = v < 0 ? '-' : '';
-  if (a >= 1e8) { const eok = Math.floor(a / 1e8), man = Math.round((a % 1e8) / 1e4); return s + eok + '억' + (man ? ' ' + man.toLocaleString() + '만' : ''); }
-  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString() + '만';
+  const m = Math.round(a / 1e4);   // 만 단위로 먼저 반올림해야 9,999.99만 → 1억으로 올라감
+  if (m >= 1e4) { const eok = Math.floor(m / 1e4), man = m % 1e4; return s + eok + '억' + (man ? ' ' + man.toLocaleString() + '만' : ''); }
+  if (a >= 1e4) return s + m.toLocaleString() + '만';
   return s + Math.round(a).toLocaleString();
 }
 const won = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleString('ko-KR') + '원';
