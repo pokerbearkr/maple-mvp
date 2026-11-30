@@ -7,8 +7,8 @@
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
   window.MVP_CONFIG = {
-    SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
-    SUPABASE_ANON_KEY: 'YOUR-ANON-KEY',   // sb_publishable_… 키
+    SUPABASE_URL: 'https://mwqkspnsvxiagmngfwqa.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_lEtWyr3AVEEC70m0Yw-4rg_r6rJaw9O',   // sb_publishable_… 키
   };
 </script>
 <style>
@@ -261,6 +261,7 @@ let settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 let hidden = new Set(LS.get('hidden', []));
 let ui = Object.assign({ tab: 'rank', group: '1', basis: 'sold', useMileage: false, sort: 'per10k', dir: -1 }, LS.get('ui', {}));
 const saveUi = () => LS.set('ui', ui);
+if (!['rank', 'manage', 'plan', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
@@ -348,12 +349,12 @@ function compute(p) {
 // ---------------- 렌더: 랭킹 ----------------
 const RANK_COLS = [
   ['name', '상품', 'l'], ['cash', '캐시가'], ['unit', '개당 시세'], ['meso', '회수 메소'],
-  ['per10k', '만원당 메소'], ['vs', '메소마켓 대비'], ['loss', '만원당 소모'], ['vol', '7일 거래'], ['at', '갱신'], ['x', '', ''],
+  ['per10k', '만원당 메소'], ['mpw', '메소/원'], ['vs', '메소마켓 대비'], ['loss', '만원당 소모'], ['vol', '7일 거래'], ['at', '갱신'], ['x', '', ''],
 ];
 function sortKey(c, k) {
   switch (k) {
     case 'name': return c.p.name; case 'cash': return c.p.cash_price ?? -1; case 'unit': return c.unit ?? -1;
-    case 'meso': return c.meso ?? -1; case 'per10k': return c.per10k ?? -1; case 'vs': return c.vsMarket ?? -1;
+    case 'meso': return c.meso ?? -1; case 'per10k': case 'mpw': return c.per10k ?? -1; case 'vs': return c.vsMarket ?? -1;
     case 'loss': return c.loss10k == null ? 1e9 : c.loss10k; case 'vol': return c.vol ?? -1;
     case 'at': return c.pr ? -new Date(c.pr.collected_at).getTime() : 0; default: return 0;
   }
@@ -371,7 +372,7 @@ function renderRank() {
     `<th class="${cls ?? ''} ${ui.sort === key ? 'sorted' : ''}" data-sort="${key}">${label}${ui.sort === key ? (ui.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('');
   const mmPer = mesoMarketPer10k();
   const base = `<tr class="base"><td>메소마켓 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
-    <td class="num">${mmPer ? meso(mmPer) : '<span class="muted">설정에서 입력</span>'}</td><td class="num">100%</td>
+    <td class="num">${mmPer ? meso(mmPer) : '<span class="muted">설정에서 입력</span>'}</td><td class="num">${mmPer ? n0(mmPer / 1e4) : '-'}</td><td class="num">100%</td>
     <td class="num">${mmPer && wonPer100m() && settings.mesoMode === 'market' ? '0원' : '-'}</td><td></td>
     <td class="muted small">${mesoMarket().updated_at ? ago(mesoMarket().updated_at) : ''}</td><td></td></tr>`;
   const body = rows.map((c) => {
@@ -394,16 +395,17 @@ function renderRank() {
       <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
       <td class="num">${meso(c.meso)}</td>
       <td class="num"><b>${meso(c.per10k)}</b></td>
+      <td class="num">${c.per10k == null ? '-' : n0(c.per10k / 1e4)}</td>
       <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket * 100).toFixed(0) + '%'}</td>
       <td class="num ${lossCls}">${c.loss10k == null ? '-' : won(c.loss10k)}</td>
       <td class="num">${c.vol ?? '-'}</td>
       <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
-  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${body || '<tr><td colspan="10" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
+  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${body || '<tr><td colspan="11" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
   const hiddenCount = D.products.filter((p) => p.enabled && hidden.has(p.id)).length;
   $('#rankNote').innerHTML =
-    `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. ` +
+    `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. 메소/원 = 1원당 돌려받는 메소. ` +
     `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
     `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
