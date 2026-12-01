@@ -15,11 +15,12 @@
   :root {
     --bg: #f6f4f1; --card: #fff; --ink: #1f1d1a; --sub: #6b665f; --line: #e5e0d8;
     --accent: #e8741c; --accent-soft: #fdecdc; --good: #1d8a52; --bad: #c43d2f; --warn: #b7791f;
+    --s1: #257de0; --s2: #f47230;   /* 그래프 계열 색 (판매중 최저가, 판매완료 중앙값) */
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #17161a; --card: #211f24; --ink: #eeeae4; --sub: #a29c93; --line: #35323a;
-            --accent-soft: #3a2a1c; --good: #4cc286; --bad: #ef7a6b; --warn: #e0b04f; }
+            --accent-soft: #3a2a1c; --good: #4cc286; --bad: #ef7a6b; --warn: #e0b04f; --s1: #338ced; --s2: #e76624; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -81,7 +82,22 @@
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
   .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .kpi .k { font-size: 11px; color: var(--sub); } .kpi .v { font-family: var(--mono); font-size: 15px; }
-  svg.chart { width: 100%; height: 180px; display: block; }
+  .chartwrap { position: relative; margin-top: 12px; }
+  .chart-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+  .chart-top .rng { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .chart-top .rng button { font: inherit; font-size: 12px; border: 0; background: transparent; color: var(--sub); padding: 3px 9px; cursor: pointer; }
+  .chart-top .rng button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chart-top .lg { display: inline-flex; align-items: center; gap: 5px; }
+  .chart-top .lg i { display: inline-block; width: 14px; height: 2px; border-radius: 2px; }
+  svg.chart { width: 100%; display: block; overflow: visible; }
+  .chart-tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
+               font-size: 12px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.15); z-index: 2; }
+  .chart-tip .r { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .chart-tip .r i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+  .chart-tip .r b { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+  .trend { font-size: 11px; margin-left: 4px; white-space: nowrap; }
+  .trend.up { color: var(--good); } .trend.down { color: var(--bad); }
+  .est { border-bottom: 1px dotted var(--sub); cursor: help; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: .2s; pointer-events: none; z-index: 20; }
   .toast.on { opacity: 1; }
   .note { font-size: 12px; color: var(--sub); line-height: 1.6; }
@@ -333,7 +349,7 @@ if (!['rank', 'credit', 'manage', 'plan', 'settings'].includes(ui.tab)) ui.tab =
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
-let D = { products: [], items: [], latest: [], meso: [], runs: [], log: [], req: null };
+let D = { products: [], items: [], latest: [], meso: [], runs: [], log: [], req: null, stats: [] };
 
 function restApi() {
   const base = CFG.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
@@ -355,7 +371,7 @@ function restApi() {
 
 async function loadAll() {
   const g = ui.group;
-  const [products, items, latest, mesoRows, runs, log, reqs] = await Promise.all([
+  const [products, items, latest, mesoRows, runs, log, reqs, stats] = await Promise.all([
     api.select('products', 'select=*&order=sort_order.asc,id.asc'),
     api.select('market_items', 'select=*&order=id.asc'),
     api.select('latest_prices', 'select=*&world_group=eq.' + g),
@@ -363,9 +379,37 @@ async function loadAll() {
     api.select('collector_runs', 'select=*&order=finished_at.desc&limit=5'),
     api.select('product_log', 'select=*&order=at.desc&limit=30'),
     api.select('refresh_requests', 'select=*&world_group=eq.' + g + '&order=requested_at.desc&limit=1'),
+    api.select('item_stats', 'select=*&world_group=eq.' + g).catch(() => []),
   ]);
-  D = { products, items, latest, meso: mesoRows, runs, log, req: reqs[0] || null };
+  D = { products, items, latest, meso: mesoRows, runs, log, req: reqs[0] || null, stats };
 }
+
+// ---------------- 표시 도우미 ----------------
+function volText(c) {
+  if (c.vol == null) return '-';
+  if (!c.volEst) return n0(c.vol);
+  const v = c.vol, t = v >= 1e4 ? (Math.round(v / 1e3) / 10) + '만' : n0(v >= 1000 ? Math.round(v / 10) * 10 : v);
+  return `<span class="est" title="판매완료는 최근 100건까지만 수집돼서, 최근 7일 수집 때 기록이 팔린 속도로 추정한 값이에요">약 ${t}</span>`;
+}
+function trendText(c) {
+  if (c.trend == null || Math.abs(c.trend) < 0.01) return '';
+  const d = new Date(c.trendAt), when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}시`;
+  return `<span class="trend ${c.trend > 0 ? 'up' : 'down'}" title="${when} 수집(${meso(c.trendRef)})보다">${c.trend > 0 ? '▲' : '▼'}${Math.abs(c.trend * 100).toFixed(c.trend > -0.1 && c.trend < 0.1 ? 1 : 0)}%</span>`;
+}
+const seoulToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });   // YYYY-MM-DD
+function saleInfo(p) {   // 판매 종료일까지 남은 날 (서울 날짜 기준, 종료일 당일 = 0)
+  if (!p.sale_end) return null;
+  const days = Math.round((Date.parse(p.sale_end) - Date.parse(seoulToday())) / 864e5);
+  return { days, ended: days < 0 };
+}
+function saleTag(p) {
+  const s = saleInfo(p); if (!s) return '';
+  const md = p.sale_end.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
+  if (s.ended) return `<span class="tag bad" title="${p.sale_end}에 판매 종료">판매 종료</span>`;
+  if (s.days === 0) return `<span class="tag warn" title="오늘(${md}) 판매 종료">오늘 종료</span>`;
+  return `<span class="tag ${s.days <= 7 ? 'warn' : ''}" title="${md}까지 판매">D-${s.days}</span>`;
+}
+const onSale = (p) => !(saleInfo(p)?.ended);   // 판매 종료된 상품은 랭킹·계산에서 뺌 (DB에서도 수집 때 자동으로 꺼짐)
 
 // ---------------- 계산 ----------------
 function mesoMarket() { return D.meso.find((m) => String(m.world_group) === ui.group) || {}; }
@@ -397,8 +441,25 @@ function compute(p) {
   let [unit, unitSrc] = b ? pick(b.sold_median, b.list_min) : [null, null];
   const bucket = unit != null;
   if (!bucket && pr) [unit, unitSrc] = pick(pr.sold_median, pr.list_min);
-  const vol = bucket ? b.sold_count_7d : pr?.sold_count_7d;
-  const out = { p, item, pr, unit, unitSrc, m, bucket, b, vol, noBucket: !bucket && !!(pr && pr.by_qty) };
+  let vol = bucket ? b.sold_count_7d : pr?.sold_count_7d;
+  // 수집은 판매완료 최근 100건까지라 7일 거래가 100에서 잘림 → 판매 속도로 추정한 값(item_stats.est_7d) 사용
+  const st = (D.stats || []).find((x) => x.market_item_id === p.market_item_id) || null;
+  let volEst = false;
+  if (pr && Number(pr.sold_count_7d) >= 100 && st && st.est_7d > 100) {
+    if (!bucket) { vol = Number(st.est_7d); volEst = true; }
+    else {
+      const totN = Object.values(pr.by_qty || {}).reduce((a, x) => a + (Number(x.sold_n) || 0), 0);
+      if (totN > 0 && b.sold_n != null) { vol = Math.round(Number(st.est_7d) * Number(b.sold_n) / totN); volEst = true; }
+    }
+  }
+  const out = { p, item, pr, unit, unitSrc, m, bucket, b, vol, volEst, noBucket: !bucket && !!(pr && pr.by_qty) };
+  // 시세 변화: 같은 기준(판매중/판매완료, 같은 묶음)으로 최근 7일 안 가장 오래된 수집과 비교
+  if (st && st.ref_at && unit != null) {
+    const rb = bucket ? st.ref_by_qty?.[String(p.qty)] : null;
+    const ref = bucket ? (unitSrc === 'sold' ? rb?.sold_median : rb?.list_min) : (unitSrc === 'sold' ? st.ref_sold_median : st.ref_list_min);
+    if (ref) { out.trend = unit / Number(ref) - 1; out.trendRef = Number(ref); out.trendAt = st.ref_at; }
+  }
+  out.sale = saleInfo(p);
   out.isCredit = p.shop === 'credit';
   if (P && out.isCredit) {
     const cw = Number(settings.creditWon) || 0;   // 1크레딧 = 원 (선택)
@@ -439,7 +500,7 @@ function sortKey(c, k) {
   }
 }
 function renderRank() {
-  const rows = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit').map(compute);
+  const rows = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit' && onSale(p)).map(compute);
   const k = ui.sort, dir = ui.dir;
   rows.sort((a, b) => {
     const ra = a.per10k == null ? 1 : 0, rb = b.per10k == null ? 1 : 0;   // 계산 안 되는 건 항상 아래
@@ -470,20 +531,20 @@ function renderRank() {
     if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn" title="${p.qty}개 묶음 매물 기록이 없어서 모든 묶음을 섞은 시세로 계산했어요">${p.qty}개 묶음 기록 없음</span>`);
     if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
     if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
-    if (p.sale_end) { const d = Math.ceil((new Date(p.sale_end + 'T23:59:59+09:00') - Date.now()) / 864e5); if (d >= 0 && d <= 14) tags.push(`<span class="tag">D-${d}</span>`); else if (d < 0) tags.push('<span class="tag bad">판매 종료</span>'); }
+    if (p.sale_end) tags.push(saleTag(p));
     const vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1 ? 'good' : c.vsMarket < 0.85 ? 'bad' : '';
     const lossCls = c.loss10k == null ? '' : c.loss10k <= 0 ? 'good' : c.loss10k > 2500 ? 'bad' : '';
     return `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
       <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
-      <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
+      <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
       <td class="num">${meso(c.meso)}</td>
       <td class="num"><b>${meso(c.per10k)}</b></td>
       <td class="num">${c.per10k == null ? '-' : n0(c.per10k / 1e4)}</td>
       <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket * 100).toFixed(0) + '%'}</td>
       <td class="num ${c.vsRmt == null ? '' : c.vsRmt >= 1 ? 'good' : c.vsRmt < 0.85 ? 'bad' : ''}">${c.vsRmt == null ? '-' : (c.vsRmt * 100).toFixed(0) + '%'}</td>
       <td class="num ${lossCls}">${c.loss10k == null ? '-' : won(c.loss10k)}</td>
-      <td class="num">${c.vol ?? '-'}</td>
+      <td class="num">${volText(c)}</td>
       <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
@@ -492,7 +553,7 @@ function renderRank() {
   $('#rankNote').innerHTML =
     `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. 메소/원 = 1원당 돌려받는 메소. ` +
     `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : settings.mesoMode === 'rmt' ? ' (메소 가치는 엄거래 시세 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
-    `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
+    `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. ▲▼는 최근 7일 안 가장 오래된 수집보다 오르고 내린 비율. 7일 거래의 "약"은 판매 속도로 추정한 값(수집이 최근 100건까지라서). 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
 
@@ -535,7 +596,7 @@ function renderManage() {
     const st = it.status === 'active' ? '<span class="tag">수집 중</span>' : it.status === 'no_market' ? '<span class="tag bad">거래 없음</span>' : '<span class="tag warn">대기</span>';
     return `<tr data-id="${p.id}">
       <td><label class="switch"><input type="checkbox" data-toggle="${p.id}" ${p.enabled ? 'checked' : ''}><span></span></label></td>
-      <td class="l">${esc(p.name)}${p.shop === 'credit' ? ' <span class="tag accent">크레딧</span>' : ''}</td><td class="l">${esc(it.name)} ${st}</td>
+      <td class="l">${esc(p.name)}${p.shop === 'credit' ? ' <span class="tag accent">크레딧</span>' : ''}${saleTag(p)}</td><td class="l">${esc(it.name)} ${st}</td>
       <td class="num">${p.qty}</td><td class="num">${p.cash_price ? n0(p.cash_price) : '<span class="warn">-</span>'}${p.cash_price && !p.price_checked ? ' <span class="tag warn">확인</span>' : ''}</td>
       <td>${Number(p.mileage_max) ? Math.round(p.mileage_max * 100) + '%' : '-'}</td><td class="l">${esc(p.kind)}</td>
       <td class="l small muted">${esc(p.memo || '')}</td>
@@ -545,7 +606,7 @@ function renderManage() {
   $('#manageTable').innerHTML = `<thead><tr><th class="l">켜기</th><th class="l">상품</th><th class="l">경매장 아이템</th><th>수량</th><th>가격</th><th>마일리지</th><th class="l">종류</th><th class="l">메모</th><th class="l">추가</th><th></th></tr></thead><tbody>${rows}</tbody>`;
   $('#marketNames').innerHTML = [...new Set([...D.items.map((i) => i.name), ...snippetNames])].slice(0, 4000).map((n) => `<option value="${esc(n)}">`).join('');
   $('#addBy').textContent = settings.name || '(이름 없음)';
-  const actName = { add: '추가', on: '켬', off: '끔', edit: '수정', meso_market: '메소마켓 시세', rmt: '엄거래 시세' };
+  const actName = { add: '추가', on: '켬', off: '끔', auto_off: '자동으로 끔 (판매 종료)', edit: '수정', meso_market: '메소마켓 시세', rmt: '엄거래 시세' };
   $('#logTable').innerHTML = `<thead><tr><th class="l">시각</th><th class="l">누가</th><th class="l">무엇을</th><th class="l">상품</th></tr></thead><tbody>` +
     (D.log.map((l) => {
       const p = D.products.find((x) => x.id === l.product_id);
@@ -572,7 +633,7 @@ function renderCredit() {
   if (document.activeElement !== $('#crWon')) $('#crWon').value = settings.creditWon || '';
   const have = Number(settings.creditHave) || 0, cw = Number(settings.creditWon) || 0;
   const all = D.products.filter((p) => p.shop === 'credit');
-  const rows = all.filter((p) => p.enabled && !hidden.has(p.id)).map(compute)
+  const rows = all.filter((p) => p.enabled && !hidden.has(p.id) && onSale(p)).map(compute)
     .sort((a, b) => (b.perCredit ?? -1) - (a.perCredit ?? -1));
   const cols = ['<th class="l">상품</th>', '<th>크레딧</th>', '<th>개당 시세</th>', '<th>회수 메소</th>', '<th class="sorted">1크레딧당 메소 ▼</th>', '<th>1만 크레딧당</th>']
     .concat(cw ? ['<th>메소/원</th>'] : []).concat(have ? ['<th>보유 크레딧으로</th>'] : []).concat(['<th>7일 거래</th>', '<th>갱신</th>', '<th></th>']);
@@ -585,17 +646,18 @@ function renderCredit() {
     if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn">${p.qty}개 묶음 기록 없음</span>`);
     if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
     if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
+    if (p.sale_end) tags.push(saleTag(p));
     const n = have && p.cash_price ? Math.floor(have / p.cash_price) : 0;
     return `<tr class="row ${c.perCredit == null ? 'dim' : ''}" data-id="${p.id}">
       <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
-      <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}</td>
+      <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
       <td class="num">${meso(c.meso)}</td>
       <td class="num"><b>${c.perCredit == null ? '-' : n0(c.perCredit)}</b></td>
       <td class="num">${c.perCredit == null ? '-' : meso(c.perCredit * 1e4)}</td>
       ${cw ? `<td class="num">${c.perCredit == null ? '-' : n0(c.perCredit / cw)}</td>` : ''}
       ${have ? `<td class="num">${n && c.meso != null ? `${n}개 → ${meso(n * c.meso)}` : '-'}</td>` : ''}
-      <td class="num">${c.vol ?? '-'}</td>
+      <td class="num">${volText(c)}</td>
       <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
@@ -613,7 +675,7 @@ function renderPlan() {
   if (!sel.options.length) sel.innerHTML = GRADES.map(([g, v], i) => `<option value="${v}" ${i === 4 ? 'selected' : ''}>${g} (${(v / 10000).toLocaleString()}만)</option>`).join('');
   const need = Math.max(0, Number(sel.value) - (Number($('#planNow').value) || 0));
   const capRatio = Number($('#planCap').value);
-  const cands = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit').map(compute)
+  const cands = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit' && onSale(p)).map(compute)
     .filter((c) => c.loss10k != null && c.mvp > 0)
     .sort((a, b) => a.loss10k / 1 - b.loss10k / 1);
   let left = need; const picks = []; let tot = { cash: 0, cost: 0, meso: 0, won: 0, mvp: 0 };
@@ -666,7 +728,7 @@ async function openDetail(id) {
   body.innerHTML = `<div class="kpis">
       <div class="kpi"><div class="k">판매완료 중앙값 (개당${c.bucket ? `, ${p.qty}개 묶음` : ''})</div><div class="v">${meso(c.bucket ? c.b.sold_median : c.pr?.sold_median)}</div></div>
       <div class="kpi"><div class="k">판매중 최저가 (개당${c.bucket ? `, ${p.qty}개 묶음` : ''})</div><div class="v">${meso(c.bucket ? c.b.list_min : c.pr?.list_min)}</div></div>
-      <div class="kpi"><div class="k">7일 판매 / 판매중${c.bucket ? ' (묶음)' : ''}</div><div class="v">${c.vol ?? '-'} / ${(c.bucket ? c.b.list_n : c.pr?.list_count) ?? '-'}</div></div>
+      <div class="kpi"><div class="k">7일 판매 / 판매중${c.bucket ? ' (묶음)' : ''}</div><div class="v">${volText(c)} / ${(c.bucket ? c.b.list_n : c.pr?.list_count) ?? '-'}</div></div>
       <div class="kpi"><div class="k">만원당 메소</div><div class="v">${meso(c.per10k)}</div></div>
       ${c.isCredit
         ? `<div class="kpi"><div class="k">크레딧</div><div class="v">${n0(p.cash_price)}</div></div>
@@ -675,7 +737,7 @@ async function openDetail(id) {
            <div class="kpi"><div class="k">MVP 인정</div><div class="v">${n0(c.mvp)}</div></div>`}
     </div>
     ${byQtyTable(c)}
-    <div id="chartBox" class="muted small">시세 기록 불러오는 중…</div>
+    <div id="chartBox" class="chartwrap muted small">시세 기록 불러오는 중…</div>
     <h3 style="font-size:14px;margin:14px 0 6px">최근 판매완료</h3><div id="samples" class="tablewrap"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">시세 직접 입력 <span class="muted small">— 수집이 안 되는 월드나 급할 때</span></h3>
     <form id="manualForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -724,7 +786,8 @@ async function openDetail(id) {
     const series = c.bucket
       ? hist.map((h) => ({ collected_at: h.collected_at, sold_median: h.by_qty?.[q]?.sold_median ?? null, list_min: h.by_qty?.[q]?.list_min ?? null }))
       : hist;
-    $('#chartBox').innerHTML = (c.bucket ? `<div class="small muted">${p.qty}개 묶음 기준 추이</div>` : '') + chartSvg(series.slice().reverse());
+    $('#chartBox').classList.remove('muted', 'small');
+    drawTrend($('#chartBox'), series.slice().reverse(), c.bucket ? `${p.qty}개 묶음 기준` : '');
     const last = hist.find((h) => Array.isArray(h.sold_samples) && h.sold_samples.length);
     $('#samples').innerHTML = last
       ? `<table style="min-width:0"><thead><tr><th class="l">거래 시각</th><th>개당</th><th>수량</th></tr></thead><tbody>${last.sold_samples.slice(0, 15).map((s) =>
@@ -742,27 +805,91 @@ function byQtyTable(c) {
   return `<h3 style="font-size:14px;margin:4px 0 6px">묶음 크기별 개당 시세</h3><div class="tablewrap"><table style="min-width:0;margin-bottom:12px">
     <thead><tr><th class="l">묶음</th><th>판매완료 중앙값</th><th>7일 판매</th><th>판매중 최저</th><th>매물</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
-function chartSvg(hist) {
-  const pts = hist.filter((h) => h.sold_median != null || h.list_min != null);
-  if (pts.length < 2) return '<span class="muted small">추이는 기록이 2개 이상 쌓이면 보여요</span>';
-  const W = 700, H = 180, L = 84, R = 10, T = 10, B = 24;
+// ---------------- 시세 추이 그래프 (상세 창) ----------------
+const TREND_RANGES = [['7', '7일'], ['30', '30일'], ['all', '전체']];
+const TREND_SERIES = [['list_min', '판매중 최저가', 'var(--s1)'], ['sold_median', '판매완료 중앙값', 'var(--s2)']];
+function niceTicks(lo, hi, n = 4) {
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
+  for (let v = a; v <= b + step * 1e-6; v += step) ticks.push(v);
+  return { ticks, lo: a, hi: b };
+}
+function drawTrend(box, all, note) {
+  const range = TREND_RANGES.some(([r]) => r === ui.chartRange) ? ui.chartRange : '30';
+  const since = range === 'all' ? 0 : Date.now() - Number(range) * 864e5;
+  const pts = all.filter((h) => (h.sold_median != null || h.list_min != null) && new Date(h.collected_at).getTime() >= since);
+  const fmtWhen = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const change = (k) => {
+    const v = pts.filter((h) => h[k] != null); if (v.length < 2) return null;
+    return v[v.length - 1][k] / v[0][k] - 1;
+  };
+  const chgTxt = (r) => r == null ? '-' : Math.abs(r) < 0.0005 ? '변화 없음' : `<span class="trend ${r > 0 ? 'up' : 'down'}" style="margin:0">${r > 0 ? '▲' : '▼'}${Math.abs(r * 100).toFixed(1)}%</span>`;
+  const top = `<div class="chart-top"><b style="color:var(--ink)">시세 추이</b>
+      <span class="rng">${TREND_RANGES.map(([r, t]) => `<button data-r="${r}" class="${r === range ? 'on' : ''}">${t}</button>`).join('')}</span>
+      ${TREND_SERIES.map(([, name, col]) => `<span class="lg"><i style="background:${col}"></i>${name}</span>`).join('')}
+      ${note ? `<span>· ${esc(note)}</span>` : ''}</div>`;
+  const bind = () => box.querySelectorAll('.rng button').forEach((b) => { b.onclick = () => { ui.chartRange = b.dataset.r; saveUi(); drawTrend(box, all, note); }; });
+  if (pts.length < 2) {
+    box.innerHTML = top + `<div class="muted small" style="padding:18px 0">이 기간에는 기록이 2개 이상 쌓여야 추이가 보여요${pts.length ? ` (지금 ${pts.length}개)` : ''}</div>`;
+    return bind();
+  }
+  const W = Math.max(360, box.clientWidth || 680), H = 210, L = 76, R = 88, T = 10, B = 24;
   const ts = pts.map((h) => new Date(h.collected_at).getTime());
-  const vals = pts.flatMap((h) => [h.sold_median, h.list_min]).filter((v) => v != null);
-  let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi) { lo *= 0.95; hi *= 1.05; }
-  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const t0 = ts[0], t1 = ts[ts.length - 1];
+  const vals = pts.flatMap((h) => [h.list_min, h.sold_median]).filter((v) => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < hi * 0.02) { lo -= hi * 0.02; hi += hi * 0.02; }   // 거의 평평하면 위아래 여유
+  const yt = niceTicks(lo, hi);
   const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
-  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-  const line = (key) => pts.map((h, i) => h[key] == null ? null : `${x(ts[i]).toFixed(1)},${y(h[key]).toFixed(1)}`).filter(Boolean).join(' ');
-  const ticks = [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1];
-  const fmtD = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="시세 추이">
-    ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--sub)">${meso(v)}</text>`).join('')}
-    <polyline points="${line('list_min')}" fill="none" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <polyline points="${line('sold_median')}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
-    <text x="${L}" y="${H - 6}" font-size="11" fill="var(--sub)">${fmtD(t0)}</text>
-    <text x="${W - R}" y="${H - 6}" font-size="11" fill="var(--sub)" text-anchor="end">${fmtD(t1)}</text>
-  </svg><div class="small muted"><span style="color:var(--accent)">━</span> 판매완료 중앙값 &nbsp; <span>┅</span> 판매중 최저가</div>`;
+  const y = (v) => T + (H - T - B) * (1 - (v - yt.lo) / (yt.hi - yt.lo));
+  // x축: 서울 자정마다 (최대 6개), 하루가 안 되면 처음·끝 시각
+  const KST = 9 * 3600e3, days = (t1 - t0) / 864e5, stepD = Math.max(1, Math.ceil(days / 6));
+  let xt = [];
+  for (let m = Math.ceil((t0 + KST) / 864e5) * 864e5 - KST; m <= t1; m += stepD * 864e5) xt.push([m, (() => { const d = new Date(m + KST); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; })()]);
+  if (xt.length < 2) xt = [[t0, fmtWhen(t0)], [t1, fmtWhen(t1)]];
+  const svg = [];
+  svg.push(...yt.ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+    <text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--sub)">${meso(v)}</text>`));
+  svg.push(...xt.map(([t, lab], k) => `<text x="${x(t).toFixed(1)}" y="${H - 6}" text-anchor="${xt.length === 2 && k === 1 && t === t1 ? 'end' : k === 0 && t === t0 ? 'start' : 'middle'}" font-size="11" fill="var(--sub)">${lab}</text>`));
+  const ends = [];
+  for (const [k, , col] of TREND_SERIES) {
+    let d = '', pen = false;
+    pts.forEach((h, i) => { if (h[k] == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(ts[i]).toFixed(1)},${y(h[k]).toFixed(1)}`; pen = true; });
+    if (d) svg.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+    if (pts.length <= 60) pts.forEach((h, i) => { if (h[k] != null) svg.push(`<circle cx="${x(ts[i]).toFixed(1)}" cy="${y(h[k]).toFixed(1)}" r="4" fill="${col}" stroke="var(--card)" stroke-width="2"/>`); });
+    const last = [...pts].reverse().find((h) => h[k] != null);
+    if (last) ends.push({ col, v: last[k], y: y(last[k]) });
+  }
+  // 끝 값 라벨 (겹치면 위아래로 벌림)
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+  svg.push(...ends.map((e) => `<line x1="${W - R + 4}" x2="${W - R + 12}" y1="${e.y.toFixed(1)}" y2="${e.y.toFixed(1)}" stroke="${e.col}" stroke-width="2" stroke-linecap="round"/>
+    <text x="${W - R + 16}" y="${(e.y + 4).toFixed(1)}" font-size="11" fill="var(--ink)">${meso(e.v)}</text>`));
+  svg.push(`<line class="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--sub)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`);
+  svg.push(`<g class="hl"></g><rect class="hit" x="${L - 6}" y="${T}" width="${W - L - R + 12}" height="${H - T - B}" fill="transparent"/>`);
+  const label = `시세 추이: 판매중 최저가 ${meso(ends.find((e) => e.col === TREND_SERIES[0][2])?.v)}, 판매완료 중앙값 ${meso(ends.find((e) => e.col === TREND_SERIES[1][2])?.v)}`;
+  box.innerHTML = top + `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${svg.join('')}</svg>
+    <div class="small muted">이 기간 첫 기록(${fmtWhen(t0)})보다 — 판매중 최저가 ${chgTxt(change('list_min'))} · 판매완료 중앙값 ${chgTxt(change('sold_median'))} · 기록 ${pts.length}개</div>
+    <div class="chart-tip" hidden></div>`;
+  bind();
+  // 마우스를 올리면 가장 가까운 수집 시점의 두 값
+  const svgEl = box.querySelector('svg'), tip = box.querySelector('.chart-tip'), xh = svgEl.querySelector('.xh'), hl = svgEl.querySelector('.hl');
+  const hit = svgEl.querySelector('.hit');
+  hit.onmousemove = (ev) => {
+    const r = svgEl.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width);
+    let bi = 0; ts.forEach((t, i) => { if (Math.abs(x(t) - mx) < Math.abs(x(ts[bi]) - mx)) bi = i; });
+    const h = pts[bi], px = x(ts[bi]);
+    xh.setAttribute('x1', px); xh.setAttribute('x2', px); xh.setAttribute('visibility', 'visible');
+    hl.innerHTML = TREND_SERIES.filter(([k]) => h[k] != null).map(([k, , col]) => `<circle cx="${px}" cy="${y(h[k])}" r="5.5" fill="${col}" stroke="var(--card)" stroke-width="2"/>`).join('');
+    tip.innerHTML = `<div class="muted">${fmtWhen(ts[bi])}${h.source === 'manual' ? ' · 직접 입력' : ''}</div>` +
+      TREND_SERIES.map(([k, name, col]) => `<div class="r"><i style="background:${col}"></i>${name}<b>${h[k] == null ? '-' : meso(h[k])}</b></div>`).join('');
+    tip.hidden = false;
+    const bx = box.getBoundingClientRect(), tw = tip.offsetWidth, left = r.left - bx.left + px * (r.width / W);
+    tip.style.left = (left + 12 + tw > bx.width ? left - tw - 12 : left + 12) + 'px';
+    tip.style.top = (r.top - bx.top + T + 4) + 'px';
+  };
+  hit.onmouseleave = () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); hl.innerHTML = ''; };
 }
 const groupLabel = () => ({ 1: '일반 월드', 2: '에오스·핼리오스', 3: '특수 월드' }[ui.group]);
 
@@ -868,10 +995,11 @@ function demoApi() {
     prod(1, '로얄 20개', 1, 20, 44000, '뽑기'), prod(2, '로얄 10개', 1, 10, 22000, '뽑기'), prod(3, '로얄 1개', 1, 1, 2200, '뽑기'),
     prod(4, '원더베리 11개', 2, 11, 54000, '뽑기'), prod(5, '추옵 전승 스크롤', 3, 1, null, '단품'), prod(6, '잠재 전승 스크롤', 4, 1, 50000, '단품', { price_checked: false }),
     prod(7, '원더베리 1개', 2, 1, 5400, '뽑기'), prod(8, '마스터피스', 5, 1, 4500, '뽑기'), prod(9, '블루아카 코디', 6, 1, 4400, '뽑기', { sale_end: '2027-01-20' }),
-    prod(10, '블루아카 굿즈', 7, 1, 3300, '뽑기', { sale_end: '2027-01-20' }), prod(11, '플래티넘 가위', 8, 1, 3900, '단품', { mileage_max: 0.3 }),
+    prod(10, '블루아카 굿즈', 7, 1, 3300, '뽑기', { sale_end: new Date(now + 3 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) }), prod(11, '플래티넘 가위', 8, 1, 3900, '단품', { mileage_max: 0.3 }),
     prod(12, '플가', 8, 1, 5900, '단품', { shop: 'credit', mvp_counted: false }), prod(13, '원더베리', 2, 1, 5400, '뽑기', { shop: 'credit', mvp_counted: false }),
     prod(14, '로얄', 1, 1, 2200, '뽑기', { shop: 'credit', mvp_counted: false }), prod(15, '마스터피스', 5, 1, 1900, '뽑기', { shop: 'credit', mvp_counted: false }),
     prod(16, '프라임 큐브', 9, 1, 10000, '단품', { shop: 'credit', mvp_counted: false, enabled: false }),
+    prod(17, '지난 이벤트 상자', 3, 1, 3000, '뽑기', { sale_end: new Date(now - 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) }),
   ];
   const base = { 1: 0.88e8, 2: 2.35e8, 3: 18e8, 4: 21e8, 6: 1.9e8, 8: 1.7e8 };
   const vol = { 1: 140, 2: 60, 3: 4, 4: 6, 6: 35, 8: 90 };
@@ -880,7 +1008,7 @@ function demoApi() {
     const wob = 1 + Math.sin(k * 1.3 + Number(mi)) * 0.04;
     prices.push({ id: pid++, market_item_id: Number(mi), world_group: 1, source: 'auto', collected_at: new Date(now - (k * 12 + 2) * H).toISOString(),
       sold_median: Math.round(b * wob / 1e4) * 1e4, sold_count_7d: vol[mi], list_min: Math.round(b * wob * 0.97 / 1e4) * 1e4, list_count: vol[mi] * 2,
-      sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * 3) * H).toISOString() })),
+      sold_samples: Array.from({ length: 12 }, (_, j) => ({ p: Math.round(b * (1 + (j % 4 - 1.5) * 0.01) / 1e4) * 1e4, q: 1, t: new Date(now - (k * 12 + 2 + j * (mi === '1' ? 0.1 : 3)) * H).toISOString() })),
       by_qty: Object.fromEntries((mi === '1' ? [[1, 1.12], [10, 1.0], [20, 0.98]] : mi === '2' ? [[1, 1.2], [11, 1.0], [21, 0.99]] : [[1, 1]]).map(([q, f]) =>
         [q, { sold_median: Math.round(b * wob * f / 1e4) * 1e4, sold_n: 20, sold_count_7d: Math.round(vol[mi] / (q === 1 ? 1 : 3)), list_min: Math.round(b * wob * f * 0.97 / 1e4) * 1e4, list_n: 15 }])) });
   }
@@ -893,6 +1021,18 @@ function demoApi() {
     async select(table, q) {
       const g = (q.match(/world_group=eq\.(\d)/) || [])[1];
       if (table === 'latest_prices') return latestOf(g || 1);
+      if (table === 'item_stats') {   // DB 뷰 item_stats와 같은 계산 (데모용)
+        const out = new Map();
+        for (const pr of db.prices.filter((x) => x.source === 'auto' && String(x.world_group) === String(g || 1) && Date.now() - Date.parse(x.collected_at) < 7 * 864e5)) {
+          const o = out.get(pr.market_item_id) || { market_item_id: pr.market_item_id, world_group: pr.world_group, windows: 0, n: 0, span: 0, ref: null };
+          const tt = (pr.sold_samples || []).map((x) => Date.parse(x.t)).filter(isFinite);
+          if (tt.length >= 5) { o.windows++; o.n += tt.length - 1; o.span += (Math.max(...tt) - Math.min(...tt)) / 1000; }
+          if (Date.now() - Date.parse(pr.collected_at) > 20 * 3600e3 && (!o.ref || pr.collected_at < o.ref.collected_at)) o.ref = pr;
+          out.set(pr.market_item_id, o);
+        }
+        return [...out.values()].map((o) => ({ market_item_id: o.market_item_id, world_group: o.world_group, windows: o.windows, est_7d: o.span ? Math.round(o.n / o.span * 7 * 86400) : null,
+          ref_at: o.ref?.collected_at ?? null, ref_list_min: o.ref?.list_min ?? null, ref_sold_median: o.ref?.sold_median ?? null, ref_by_qty: o.ref?.by_qty ?? null }));
+      }
       if (table === 'prices') { const mi = Number((q.match(/market_item_id=eq\.(\d+)/) || [])[1]); return db.prices.filter((p) => p.market_item_id === mi && String(p.world_group) === g).sort((a, b) => a.collected_at < b.collected_at ? 1 : -1); }
       return JSON.parse(JSON.stringify(db[table] || []));
     },
@@ -968,7 +1108,7 @@ const calcExpr = () => (calc.exprs || {})[calc.mode] || '';   // 메소/원/크�
 const saveCalc = () => LS.set('calc', calc);
 const CALC_HINT = { meso: '예: 2억 8480만 × 11', won: '예: 5만 (원)', credit: '예: 50000 (크레딧)' };
 function calcTop(credit, n) {   // 효율 상위 상품 (크레딧 탭 / 효율 랭킹과 같은 기준)
-  return D.products.filter((p) => p.enabled && !hidden.has(p.id) && (p.shop === 'credit') === credit).map(compute)
+  return D.products.filter((p) => p.enabled && !hidden.has(p.id) && onSale(p) && (p.shop === 'credit') === credit).map(compute)
     .filter((c) => c.meso != null && (credit ? c.perCredit != null : c.per10k != null))
     .sort((a, b) => credit ? b.perCredit - a.perCredit : b.per10k - a.per10k).slice(0, n);
 }
