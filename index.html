@@ -409,7 +409,7 @@
       </div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
-      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 복구 메소이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 KMS 30성 표 기준이에요(직업 스탯만, 16~22성 스탯·23성부터 공격력/마력만, 무기 1~15성은 기본 공격력/50 반올림+1 — 주문서는 반영 안 함, 방어력·이동속도는 생략). 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값이에요. 아이템 이름은 전사 기준이에요.</p>
+      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 복구 메소이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 KMS 30성 표 기준이에요(직업 스탯만, 16~22성 스탯·23성부터 공격력/마력만, 무기 1~15성은 (기본 + 주문서 + 앞 별까지 공격력)/50 내림 + 1 — 제네시스·데스티니 22성 툴팁과 일치, 250제 무기 23성 이상은 자료가 없어 빠짐, 방어력·이동속도는 생략). 제네시스·데스티니 1차는 22성·8작 완작 고정(추옵·잠재만 가능), 데스티니 2차는 9작에 25성까지 직접 강화(파괴 시 스페어 100억으로 12성, 또는 773억 더 내고 22성 복구), 아스트라 보조무기는 3차 성장 기준(30성, 200제 방어구와 같은 스타포스 능력치, 전용 주문서는 반영 안 함). 잠재·에디 기본 등급은 유니크·에픽이에요. 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값이에요. 아이템 이름은 전사 기준이에요.</p>
     </div>
   </section>
 
@@ -1360,9 +1360,16 @@ const NO_SF = new Set([2, 3, 99]);          // 엠블렘·보조무기·포켓�
 const NO_POT = new Set([99]);               // 포켓 아이템은 잠재·에디 없음
 // 기본 능력치 키: S D I L(스탯) H M(최대 HP/MP) P A(공/마) F(방어력) Sp J(이동속도·점프) B(보공%) Ig(방무%) Hr(HP%)
 const ICON_BLOOD = 'data:image/png;base64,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';   // 굶주리는 핏빛 원혼 (2026 벨로나, 아직 maplestory.io에 없음)
-const fgJob = (name) => /나이트|투핸드소드|: 전사/.test(name) ? '전사' : /스태프/.test(name) ? '마법사' : /보우/.test(name) ? '궁수' : null;   // null = 공용
-const fgIt = (set, name, part, lv, icon, st) => ({ id: name, set, name, part, lv, icon, st: st || null, job: fgJob(name), flame: !NO_FLAME.has(part), sf: !NO_SF.has(part), pot: !NO_POT.has(part), weapon: part === 1 });
-const FG_SETS = ['여명', '칠흑', '광휘', '아케인셰이드', '에테르넬'];
+const sfMax = (L) => L < 95 ? 5 : L < 108 ? 8 : L < 118 ? 10 : L < 128 ? 15 : L < 138 ? 20 : 30;
+const fgJob = (name) => /나이트|투핸드소드|: 전사|메달/.test(name) ? '전사' : /스태프|아케인 실드/.test(name) ? '마법사' : /보우|페더/.test(name) ? '궁수' : null;   // null = 공용
+// ex: sfFix(스타포스 고정 성급, 강화 불가) · sfStart/sfCap(시작·최대 성급) · sfOn(보조무기인데 스타포스 가능) · scroll(완작된 주문서 횟수) · pot0([잠재, 에디] 기본 등급) · destiny2
+const fgIt = (set, name, part, lv, icon, st, ex = {}) => {
+  const it = { id: name, set, name, part, lv, icon, st: st || null, job: fgJob(name), flame: !NO_FLAME.has(part), sf: ex.sfOn || (!NO_SF.has(part) && !ex.sfFix), pot: !NO_POT.has(part), weapon: part === 1, ...ex };
+  it.star0 = ex.sfFix || ex.sfStart || 0;
+  it.maxStar = ex.sfFix || ex.sfCap || (it.sf ? sfMax(lv) : 0);
+  return it;
+};
+const FG_SETS = ['여명', '칠흑', '광휘', '아케인셰이드', '에테르넬', '제네시스', '데스티니', '보조·엠블렘'];
 const ITEMS = [
   fgIt('여명', '데이브레이크 펜던트', 19, 140, 1122443, { S: 8, D: 8, I: 8, L: 8, P: 2, A: 2, F: 100 }),
   fgIt('여명', '트와일라이트 마크', 15, 140, 1012757, { S: 5, D: 5, I: 5, L: 5, P: 5, A: 5, F: 100 }),
@@ -1397,6 +1404,19 @@ const ITEMS = [
   fgIt('에테르넬', '에테르넬 나이트글러브', 11, 250, 'g1082760', { S: 55, D: 55, P: 12, F: 325 }),
   fgIt('에테르넬', '에테르넬 나이트케이프', 12, 250, 'g1103433', { S: 50, D: 50, I: 50, L: 50, P: 9, A: 9, F: 600 }),
   fgIt('에테르넬', '에테르넬 나이트숄더', 14, 250, 1152212, { S: 51, D: 51, I: 51, L: 51, P: 28, A: 28, F: 450 }),
+  fgIt('제네시스', '제네시스 투핸드소드', 1, 200, 1402268, { S: 150, D: 150, P: 340, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('제네시스', '제네시스 스태프', 1, 200, 1382274, { I: 150, L: 150, P: 251, A: 406, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('제네시스', '제네시스 보우', 1, 200, 1452266, { S: 150, D: 150, P: 318, Sp: 19, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 투핸드소드 (1차)', 1, 250, 'g1402290', { S: 190, D: 190, P: 373, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 스태프 (1차)', 1, 250, 'g1382287', { I: 190, L: 190, P: 275, A: 445, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 보우 (1차)', 1, 250, 'g1452285', { S: 190, D: 190, P: 349, Sp: 19, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 투핸드소드 (2차)', 1, 250, 'g1402295', { S: 190, D: 190, P: 373, B: 30, Ig: 20 }, { sfStart: 22, sfCap: 25, scroll: 9, destiny2: true, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 스태프 (2차)', 1, 250, 'g1382289', { I: 190, L: 190, P: 275, A: 445, B: 30, Ig: 20 }, { sfStart: 22, sfCap: 25, scroll: 9, destiny2: true, pot0: [3, 2] }),
+  fgIt('데스티니', '데스티니 보우 (2차)', 1, 250, 'g1452287', { S: 190, D: 190, P: 349, Sp: 19, B: 30, Ig: 20 }, { sfStart: 22, sfCap: 25, scroll: 9, destiny2: true, pot0: [3, 2] }),
+  fgIt('보조·엠블렘', '아스트라 메달', 3, 200, 'g1720002', { S: 20, D: 20, P: 7 }, { sfOn: true, pot0: [3, 2] }),
+  fgIt('보조·엠블렘', '아스트라 아케인 실드', 3, 200, 'g1092128', { I: 20, L: 20, A: 7 }, { sfOn: true, pot0: [3, 2] }),
+  fgIt('보조·엠블렘', '아스트라 페더', 3, 200, 'g1720602', { D: 20, S: 20, P: 7 }, { sfOn: true, pot0: [3, 2] }),
+  fgIt('보조·엠블렘', '골드 메이플리프 엠블렘', 2, 100, 1190301, { S: 10, D: 10, I: 10, L: 10, P: 2, A: 2 }),
 ];
 const fgIconUrl = (ic) => typeof ic === 'string' ? (ic[0] === 'g' ? `https://maplestory.io/api/GMS/270/item/${ic.slice(1)}/icon` : ic) : `https://maplestory.io/api/KMS/389/item/${ic}/icon`;
 const fgIcon = (x, cls) => x.icon ? `<img class="${cls}" src="${fgIconUrl(x.icon)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} noicon',textContent:'${PART_NAME[x.part].slice(0, 1)}'}))">`
@@ -1605,14 +1625,13 @@ function fgRun(label, step, onEnd) {   // step() → true면 목표 달성
 const SF_P = [[95, 0], [90, 0], [85, 0], [85, 0], [80, 0], [75, 0], [70, 0], [65, 0], [60, 0], [55, 0], [50, 0], [45, 0], [40, 0], [35, 0], [30, 0],
   [30, 2.1], [30, 2.1], [15, 6.8], [15, 6.8], [15, 8.5], [30, 10.5], [15, 12.75], [15, 17], [10, 18], [10, 18], [10, 18], [7, 18.6], [5, 19], [3, 19.4], [1, 19.8]];   // [성공%, 파괴%] 스타캐치 없이
 const SF_DIV = { 10: 571, 11: 314, 12: 214, 13: 157, 14: 107, 17: 150, 18: 70, 19: 45, 21: 125 };
-const sfMax = (L) => L < 95 ? 5 : L < 108 ? 8 : L < 118 ? 10 : L < 128 ? 15 : L < 138 ? 20 : 30;
 function sfBaseCost(L, s) {
   const l = Math.floor(L / 10) * 10;
   const raw = s < 10 ? 1000 + l ** 3 * (s + 1) / 36 : 1000 + l ** 3 * Math.pow(s + 1, 2.7) / (SF_DIV[s] || 200);
   return Math.round(raw / 100) * 100;
 }
-function sfOpts(L) {
-  return { L, catch: true, restore: $('#fgRestore').value, rsale: $('#fgRsale').checked, guard: $('#fgGuard').checked, pc: $('#fgPc').checked, sale: $('#fgSale').checked, down: $('#fgDown').checked,
+function sfOpts(L, item) {
+  return { L, max: item ? item.maxStar : sfMax(L), dest: !!(item && item.destiny2), catch: true, restore: $('#fgRestore').value, rsale: $('#fgRsale').checked, guard: $('#fgGuard').checked, pc: $('#fgPc').checked, sale: $('#fgSale').checked, down: $('#fgDown').checked,
     e100: $('#fgE100').checked, one: $('#fgOne').checked, mvp: Number($('#fgMvp').value) || 0 };
 }
 function sfOdds(s, o) {
@@ -1631,6 +1650,9 @@ function sfCost(s, o, guard) {
 // 흔적 복구 (2026-03-19 개편): 흔적은 파괴 직전 성급(23성 이상은 22성). 메소 + 같은 장비 n개로 그 성급 복구, 또는 장비 1개로 12성 복구
 const RESTORE_200 = { 15: 4.33e8, 16: 10.5e8, 17: 17.7e8, 18: 40.1e8, 19: 66.5e8, 20: 118e8, 21: 148e8, 22: 242e8 };   // 200제 복구 메소
 const restoreItems = (t) => t <= 18 ? 1 : t <= 20 ? 2 : t === 21 ? 3 : 4;
+// 데스티니 2차: 파괴되면 스페어(100억 구매) 1개로 12성, 또는 773억을 더 내고 22성으로 복구 (나무위키)
+const rsItems = (o, t) => o.dest ? 1 : restoreItems(t);
+const rsMeso = (o, t) => o.dest ? Math.round(773e8 * (o.rsale ? 0.8 : 1)) : restoreMeso(o.L, t, o);
 function restoreMeso(L, t, o) {   // 200제 × (레벨/200)³ — 나무위키 140·160·200·250제 복구표와 같음
   const l = Math.floor(L / 10) * 10, base = RESTORE_200[t] || 0;
   return Math.round(base * Math.pow(l / 200, 3) * (o.rsale ? 0.8 : 1) / 1e4) * 1e4;
@@ -1639,11 +1661,11 @@ function sfStep(st, o) {   // → 'success' | 'fail' | 'destroy'
   const s = st.star, { ps, pd, guard } = sfOdds(s, o);
   st.meso += sfCost(s, o, guard); st.tries++;
   const r = rnd();
-  if (r < ps) { st.star = Math.min(sfMax(o.L), s + (o.one && s <= 10 ? 2 : 1)); return 'success'; }
+  if (r < ps) { st.star = Math.min(o.max, s + (o.one && s <= 10 ? 2 : 1)); return 'success'; }
   if (r < ps + pd) {
     st.destroys++;
     const trace = Math.min(s, 22);
-    if (o.restore === 'keep' && trace > 12) { st.rMeso = (st.rMeso || 0) + restoreMeso(o.L, trace, o); st.spares = (st.spares ?? 0) + restoreItems(trace); st.star = trace; }
+    if (o.restore === 'keep' && trace > 12) { st.rMeso = (st.rMeso || 0) + rsMeso(o, trace); st.spares = (st.spares ?? 0) + rsItems(o, trace); st.star = trace; }
     else { st.spares = (st.spares ?? 0) + 1; st.star = 12; }
     return 'destroy';
   }
@@ -1656,9 +1678,9 @@ const sfTotal = (st, spare) => st.meso + (st.rMeso || 0) + sfSpares(st) * spare;
 const FG = { data: {}, loading: false, set: '', q: '', sel: null, st: Object.assign({}, LS.get('forge', {})) };
 const fgSave = () => LS.set('forge', FG.st);
 const fgItem = () => ITEMS.find((x) => x.id === FG.sel) || null;
-const newCube = () => ({ grade: 1, lines: null, fails: [0, 0, 0], used: 0, prime: 0 });
+const newCube = (g = 1) => ({ grade: g, lines: null, fails: [0, 0, 0], used: 0, prime: 0 });
 function fgState(item) {
-  if (!FG.st[item.id]) FG.st[item.id] = { star: 0, meso: 0, tries: 0, destroys: 0, flame: null, fl: {}, flTotal: 0, pot: newCube(), addi: newCube(), base: 0 };
+  if (!FG.st[item.id]) FG.st[item.id] = { star: item.star0 || 0, meso: 0, tries: 0, destroys: 0, flame: null, fl: {}, flTotal: 0, pot: newCube((item.pot0 || [])[0]), addi: newCube((item.pot0 || [])[1]), base: 0, ...(item.destiny2 ? { spare: 100 } : {}) };
   return FG.st[item.id];
 }
 let fgPend = null;   // 검은 환생의 불꽃 결과 대기
@@ -1691,13 +1713,20 @@ const sfBracket = (L) => L >= 250 ? 250 : L >= 200 ? 200 : L >= 160 ? 160 : L >=
 const SF_STAT16 = { 130: 7, 140: 9, 150: 11, 160: 13, 200: 15, 250: 17 };   // 16~22성 별당 스탯
 const SF_ARMOR_ATK140 = [8, 9, 10, 11, 12, 13, 15, 17, 19, 21, 22, 23, 24, 25, 26];   // 16~30성 방어구·장신구 공·마 (140제)
 const SF_ARMOR_ADD = { 130: -1, 140: 0, 150: 1, 160: 2, 200: 4, 250: 6 };            // 레벨 구간별 더하는 값
-const SF_WEAPON_ATK = { 200: [13, 13, 14, 14, 15, 16, 17, 34, 35, 36, 37, 38, 39, 40, 41] };   // 16~30성 무기 공격력(마력) — 목록의 무기는 모두 200제
+const SF_WEAPON_ATK = { 200: [13, 13, 14, 14, 15, 16, 17, 34, 35, 36, 37, 38, 39, 40, 41], 250: [16, 16, 17, 17, 18, 19, 20] };   // 16성~ 무기 공격력(마력). 250제 23성 이상은 자료가 없어 빠짐
 const SF_HP_ARMOR = [5, 5, 10, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];
 const SF_HP_WEAPON = [5, 5, 5, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];
+function scrollStats(item) {   // 제네시스·데스티니: 1작당 주스탯 +4, 공격력(마법사는 마력) +9
+  const o = {}; if (!item.scroll) return o;
+  const main = { 전사: 'S', 마법사: 'I', 궁수: 'D' }[item.job] || 'S';
+  o[main] = 4 * item.scroll; o[item.job === '마법사' ? 'A' : 'P'] = 9 * item.scroll;
+  return o;
+}
 function sfStats(item, star) {
-  const o = {}; if (!item.sf || !star) return o;
+  const o = {}; if (!item.maxStar || !star) return o;
   const add = (k, v) => { if (v) o[k] = (o[k] || 0) + v; };
   const b = sfBracket(item.lv), keys = SF_JOBSTAT[item.job] || ['S', 'D', 'I', 'L'], base = item.st || {};
+  const sc = scrollStats(item), wP = (base.P || 0) + (sc.P || 0), wA = (base.A || 0) + (sc.A || 0);
   const hpOk = item.weapon || ![10, 11, 15, 16].includes(item.part);   // 신발·장갑·얼굴·눈장식은 HP 없음
   for (let i = 1; i <= star; i++) {
     const st = i <= 5 ? 2 : i <= 15 ? 3 : i <= 22 ? SF_STAT16[b] : 0;
@@ -1706,11 +1735,12 @@ function sfStats(item, star) {
       if (hpOk) add('H', (item.weapon ? SF_HP_WEAPON : SF_HP_ARMOR)[i - 1]);
       if (item.weapon) {
         add('M', SF_HP_WEAPON[i - 1]);
-        if (base.P) add('P', Math.round(base.P / 50) + 1);   // (순수 공격력)/50 반올림 + 1 (주문서 미반영)
-        if (base.A) add('A', Math.round(base.A / 50) + 1);
+        // 1~15성 무기: (지금 공격력 = 기본 + 주문서 + 앞 별들)/50 내림 + 1 — 제네시스·데스티니 실제 툴팁(22성 +249, +280)과 일치
+        if (base.P) { const v = Math.floor((wP + (o.P || 0)) / 50) + 1; add('P', v); }
+        if (base.A) { const v = Math.floor((wA + (o.A || 0)) / 50) + 1; add('A', v); }
       } else if (item.part === 11 && [5, 7, 9, 11, 13, 14, 15].includes(i)) { add('P', 1); add('A', 1); }
     } else {
-      if (item.weapon) { const v = (SF_WEAPON_ATK[b] || SF_WEAPON_ATK[200])[i - 16]; if (base.P) add('P', v); if (base.A) add('A', v); }
+      if (item.weapon) { const v = (SF_WEAPON_ATK[b] || SF_WEAPON_ATK[200])[i - 16] || 0; if (base.P) add('P', v); if (base.A) add('A', v); }
       else { const v = SF_ARMOR_ATK140[i - 16] + SF_ARMOR_ADD[b]; add('P', v); add('A', v); }
     }
   }
@@ -1735,14 +1765,15 @@ function flameStats(item, lines) {   // 추가옵션 → 능력치 키별 합계
 }
 const GRADE_LETTER = ['', 'R', 'E', 'U', 'L'];
 function cubeSec(c, title, empty, plus) {
+  if (!c.lines && c.grade > 1) return `<div class="tt-sep"></div><div class="tt-pot"><div class="tt-ph tg${c.grade}"><span class="tt-badge bg${c.grade}">${plus ? '+' : ''}${GRADE_LETTER[c.grade]}</span>${title} : ${CUBE_GRADE[c.grade]}</div><div class="tt-pl dim">(기본 등급 — 큐브를 돌리면 옵션이 나와요)</div></div>`;
   if (!c.lines) return `<div class="tt-sep"></div><div class="tt-pot"><div class="tt-ph off">${plus ? '<span class="tt-badge off">+</span>' : '<span class="tt-badge off">-</span>'}${title} : ${empty}</div></div>`;
   return `<div class="tt-sep"></div><div class="tt-pot"><div class="tt-ph tg${c.grade}"><span class="tt-badge bg${c.grade}">${plus ? '+' : ''}${GRADE_LETTER[c.grade]}</span>${title}</div>` +
     c.lines.map((l) => `<div class="tt-pl">${esc(l.name)}</div>`).join('') + '</div>';
 }
 function tipHtml(item, s) {
   let stars = '';
-  if (item.sf) {
-    const max = sfMax(item.lv), rows = [];
+  if (item.maxStar) {
+    const max = item.maxStar, rows = [];
     for (let r = 0; r < max; r += 15) {
       let row = '';
       for (let i = r; i < Math.min(max, r + 15); i++) { row += `<span class="${i < s.star ? 'on' : 'off'}">★</span>`; if ((i + 1) % 5 === 0 && i + 1 < Math.min(max, r + 15)) row += '<i></i>'; }
@@ -1755,7 +1786,8 @@ function tipHtml(item, s) {
   const { f, lvl } = flameStats(item, item.flame ? s.flame : null);
   const base = item.st || {};
   const jobs = ['초보자', '전사', '마법사', '궁수', '도적', '해적'].map((j) => `<span class="${!item.job || item.job === j ? '' : 'dim'}">${j}</span>`).join(' ');
-  const sfv = sfStats(item, s.star);
+  const sfv = sfStats(item, s.star), scv = scrollStats(item);
+  for (const [k, v] of Object.entries(scv)) sfv[k] = (sfv[k] || 0) + v;
   const statLines = STAT_ROWS.map(([k, label, pct]) => {
     const b = base[k] || 0, fv = f[k] || 0, sv = sfv[k] || 0; if (!b && !fv && !sv) return '';
     const u = pct || '';
@@ -1769,7 +1801,7 @@ function tipHtml(item, s) {
       <div class="tt-req"><div>REQ LEV : <b>${reqLv}</b></div><div class="small">착용 직업</div><div class="tt-jobs">${jobs}</div></div></div>
     <div class="tt-sep"></div>
     <div class="tt-stats"><div class="tt-st">장비분류 : ${PART_NAME[item.part]}</div>${statLines}${item.st ? '' : '<div class="tt-st dim">(기본 옵션 정보 없음)</div>'}
-      ${item.flame ? '' : '<div class="tt-st dim">추가옵션 : 부여 불가</div>'}${item.sf ? '' : '<div class="tt-st dim">스타포스 강화 불가</div>'}</div>
+      ${item.flame ? '' : '<div class="tt-st dim">추가옵션 : 부여 불가</div>'}${item.sfFix ? `<div class="tt-st dim">스타포스 : ${item.sfFix}성 (추가 강화 불가)</div>` : item.sf ? '' : '<div class="tt-st dim">스타포스 강화 불가</div>'}${item.scroll ? `<div class="tt-st dim">주문서 : ${item.scroll}회 (추가 강화 불가)</div>` : ''}</div>
     ${item.pot ? cubeSec(s.pot, '잠재옵션', '없음') + cubeSec(s.addi, '에디셔널 잠재옵션', '없음', true) : '<div class="tt-sep"></div><div class="tt-pot"><div class="tt-ph off">잠재능력 · 에디셔널 잠재능력 : 설정 불가</div></div>'}
   </div>`;
 }
@@ -1779,7 +1811,8 @@ function tipSubHtml(item, s) {   // 툴팁 밑 요약 (게임 툴팁에는 없�
     if (s.flame) { const sc = flameScore(s.flame, main); out.push(`추옵 ${item.weapon ? (sc.chu ? `${main === 'INT' ? '마력' : '공격력'} ${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음') : `<b>${sc.grade}급</b>`} <span class="muted">(${s.flame.map((l) => l.tier).join('·')}단계)</span>`); }
     else out.push('<span class="muted">추옵 없음</span>');
   }
-  if (item.sf) out.push(`스타포스 <b>${s.star}성</b> / ${sfMax(item.lv)}성`);
+  if (item.sfFix) out.push(`스타포스 <b>${item.sfFix}성</b> 고정`);
+  else if (item.sf) out.push(`스타포스 <b>${s.star}성</b> / ${item.maxStar}성${item.weapon && item.lv >= 250 && s.star > 22 ? ' <span class="muted">(250제 무기 23성 이상 능력치는 자료가 없어 빠짐)</span>' : ''}`);
   return out.join(' · ');
 }
 function famOptions(sel, D, item, prefer) {
@@ -1835,9 +1868,10 @@ function fgRender(fx) {
   // 스타포스
   if (document.activeElement !== $('#fgSpare')) $('#fgSpare').value = s.spare || '';
   $('#fgSfNa').hidden = item.sf;
+  $('#fgSfNa').textContent = item.sfFix ? `스타포스 ${item.sfFix}성으로 고정돼 있어서 더 강화할 수 없어요` : '이 아이템은 스타포스 강화가 안 돼요';
   for (const el of $('#fgSfBox').querySelectorAll('.fg-row, details')) el.hidden = !item.sf;
   if (item.sf) {
-    const o = sfOpts(item.lv), max = sfMax(item.lv);
+    const o = sfOpts(item.lv, item), max = item.maxStar;
     if (s.star >= max) $('#fgSfOdds').innerHTML = `<b>최대 ${max}성</b>이에요`;
     else { const { ps, pd, guard } = sfOdds(s.star, o); $('#fgSfOdds').innerHTML = `${s.star}→${s.star + 1}성 · 성공 <b>${(ps * 100).toFixed(2)}%</b> · 파괴 <b style="color:var(--bad)">${(pd * 100).toFixed(2)}%</b> · ${meso(sfCost(s.star, o, guard))}`; }
   }
@@ -1912,13 +1946,13 @@ function fgAct(act) {
       return;
     }
     case 'sf1': {
-      const o = sfOpts(item.lv); if (s.star >= sfMax(item.lv)) return toast('이미 최대 성급이에요');
+      const o = sfOpts(item.lv, item); if (s.star >= item.maxStar) return toast('이미 최대 성급이에요');
       const from = s.star, r = sfStep(s, o);
-      fgLog(`${esc(item.name)} · ${from}→${from + 1}성 ${r === 'success' ? '<b class="g4">성공</b>' : r === 'destroy' ? `<b style="color:var(--bad)">파괴!</b> ${s.star === 12 ? '노작 1개로 12성 복구' : `${s.star}성으로 복구 (메소 ${meso(restoreMeso(item.lv, s.star, sfOpts(item.lv)))} + 노작 ${restoreItems(s.star)}개)`}` : '실패 (유지)'}`);
+      fgLog(`${esc(item.name)} · ${from}→${from + 1}성 ${r === 'success' ? '<b class="g4">성공</b>' : r === 'destroy' ? `<b style="color:var(--bad)">파괴!</b> ${s.star === 12 ? '노작 1개로 12성 복구' : `${s.star}성으로 복구 (메소 ${meso(rsMeso(sfOpts(item.lv, item), s.star))} + ${item.destiny2 ? '스페어' : '노작'} ${rsItems(sfOpts(item.lv, item), s.star)}개)`}` : '실패 (유지)'}`);
       fx = r === 'success' ? 'up' : r === 'destroy' ? 'boom' : null; break;
     }
     case 'sfAuto': {
-      const o = sfOpts(item.lv), goal = Math.min(Number($('#fgSfGoal').value) || 0, sfMax(item.lv));
+      const o = sfOpts(item.lv, item), goal = Math.min(Number($('#fgSfGoal').value) || 0, item.maxStar);
       if (s.star >= goal) return toast('이미 목표 성급이에요');
       const t0 = s.tries, m0 = s.meso, d0 = s.destroys, r0 = s.rMeso || 0, p0 = sfSpares(s); let n = 0;
       while (s.star < goal && n < 3000000) { sfStep(s, o); n++; }
@@ -1927,7 +1961,7 @@ function fgAct(act) {
       fx = s.star >= goal ? 'up' : null; break;
     }
     case 'sfSim': {
-      const o = sfOpts(item.lv), start = s.star, goal = Math.min(Number($('#fgSfGoal').value) || 0, sfMax(item.lv));
+      const o = sfOpts(item.lv, item), start = s.star, goal = Math.min(Number($('#fgSfGoal').value) || 0, item.maxStar);
       if (goal <= start) return toast('목표 성급을 지금보다 높게 넣어주세요');
       const res = []; let budget = 4000000, cut = false;
       for (let k = 0; k < 1000; k++) {
