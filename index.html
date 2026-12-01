@@ -400,7 +400,7 @@
       </div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
-      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 메소(200제 기준표, 다른 레벨은 레벨³ 비율로 추정)이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io, KMS 1.2.389)에서 가져왔고, 그 뒤에 나온 아이템(광휘 일부, 에테르넬 신발·장갑·망토)은 아이콘·기본 옵션이 없어요. 스타포스로 오르는 능력치는 표시하지 않아요. 아이템 이름은 전사 기준이에요.</p>
+      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 메소(200제 기준표, 다른 레벨은 레벨³ 비율로 추정)이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 표시하지 않아요. 아이템 이름은 전사 기준이에요.</p>
     </div>
   </section>
 
@@ -1347,6 +1347,7 @@ const NO_FLAME = new Set([2, 3, 14, 18]);   // 엠블렘·보조무기·어깨�
 const NO_SF = new Set([2, 3, 99]);          // 엠블렘·보조무기·포켓은 스타포스 없음 (업그레이드 횟수 0)
 const NO_POT = new Set([99]);               // 포켓 아이템은 잠재·에디 없음
 // 기본 능력치 키: S D I L(스탯) H M(최대 HP/MP) P A(공/마) F(방어력) Sp J(이동속도·점프) B(보공%) Ig(방무%) Hr(HP%)
+const ICON_BLOOD = 'data:image/png;base64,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';   // 굶주리는 핏빛 원혼 (2026 벨로나, 아직 maplestory.io에 없음)
 const fgJob = (name) => /나이트|투핸드소드|: 전사/.test(name) ? '전사' : /스태프/.test(name) ? '마법사' : /보우/.test(name) ? '궁수' : null;   // null = 공용
 const fgIt = (set, name, part, lv, icon, st) => ({ id: name, set, name, part, lv, icon, st: st || null, job: fgJob(name), flame: !NO_FLAME.has(part), sf: !NO_SF.has(part), pot: !NO_POT.has(part), weapon: part === 1 });
 const FG_SETS = ['여명', '칠흑', '광휘', '아케인셰이드', '에테르넬'];
@@ -1363,11 +1364,11 @@ const ITEMS = [
   fgIt('칠흑', '거대한 공포', 18, 200, 1113306, { S: 5, D: 5, I: 5, L: 5, H: 250, M: 250, P: 4, A: 4 }),
   fgIt('칠흑', '미트라의 분노 : 전사', 2, 200, 1190555, { S: 40, D: 40, H: 700, P: 5, A: 5 }),
   fgIt('칠흑', '저주받은 적의 마도서', 99, 160, 1162080, { S: 20, D: 10, I: 10, L: 10, H: 100, M: 100, P: 10, A: 10 }),
-  fgIt('광휘', '근원의 속삭임', 18, 250, null, { S: 10, D: 10, I: 10, L: 10, H: 500, M: 500, P: 5, A: 5 }),
-  fgIt('광휘', '황홀한 악몽', 18, 250, null),
-  fgIt('광휘', '죽음의 맹세', 19, 250, null, { S: 15, D: 15, I: 15, L: 15, Hr: 5, P: 5, A: 5, F: 200 }),
-  fgIt('광휘', '오만의 원죄', 15, 250, null),
-  fgIt('광휘', '굶주리는 핏빛 원혼', 16, 250, null),
+  fgIt('광휘', '근원의 속삭임', 18, 250, 'g1113341', { S: 10, D: 10, I: 10, L: 10, H: 500, M: 500, P: 5, A: 5 }),
+  fgIt('광휘', '황홀한 악몽', 18, 250, 'g1113360', { S: 10, D: 10, I: 10, L: 10, H: 500, M: 500, P: 5, A: 5 }),
+  fgIt('광휘', '죽음의 맹세', 19, 250, 'g1122447', { S: 15, D: 15, I: 15, L: 15, Hr: 5, P: 5, A: 5, F: 200 }),
+  fgIt('광휘', '오만의 원죄', 15, 250, 'g1012911', { S: 15, D: 15, I: 15, L: 15, P: 15, A: 15, F: 300 }),
+  fgIt('광휘', '굶주리는 핏빛 원혼', 16, 250, ICON_BLOOD, { S: 20, D: 20, I: 20, L: 20, P: 5, A: 5, F: 450 }),
   fgIt('아케인셰이드', '아케인셰이드 투핸드소드', 1, 200, 1402259, { S: 100, D: 100, P: 295, B: 30, Ig: 20 }),
   fgIt('아케인셰이드', '아케인셰이드 스태프', 1, 200, 1382265, { I: 100, L: 100, P: 218, A: 353, B: 30, Ig: 20 }),
   fgIt('아케인셰이드', '아케인셰이드 보우', 1, 200, 1452257, { S: 100, D: 100, P: 276, Sp: 19, B: 30, Ig: 20 }),
@@ -1380,12 +1381,13 @@ const ITEMS = [
   fgIt('에테르넬', '에테르넬 나이트헬름', 6, 250, 1005980, { S: 80, D: 80, P: 10, F: 750, Ig: 15 }),
   fgIt('에테르넬', '에테르넬 나이트아머', 7, 250, 1042433, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
   fgIt('에테르넬', '에테르넬 나이트팬츠', 9, 250, 1062285, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
-  fgIt('에테르넬', '에테르넬 나이트슈즈', 10, 250, null),
-  fgIt('에테르넬', '에테르넬 나이트글러브', 11, 250, null),
-  fgIt('에테르넬', '에테르넬 나이트케이프', 12, 250, null),
+  fgIt('에테르넬', '에테르넬 나이트슈즈', 10, 250, 'g1073629', { S: 55, D: 55, P: 12, F: 325, Sp: 10, J: 7 }),
+  fgIt('에테르넬', '에테르넬 나이트글러브', 11, 250, 'g1082760', { S: 55, D: 55, P: 12, F: 325 }),
+  fgIt('에테르넬', '에테르넬 나이트케이프', 12, 250, 'g1103433', { S: 50, D: 50, I: 50, L: 50, P: 9, A: 9, F: 600 }),
   fgIt('에테르넬', '에테르넬 나이트숄더', 14, 250, 1152212, { S: 51, D: 51, I: 51, L: 51, P: 28, A: 28, F: 450 }),
 ];
-const fgIcon = (x, cls) => x.icon ? `<img class="${cls}" src="https://maplestory.io/api/KMS/389/item/${x.icon}/icon" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} noicon',textContent:'${PART_NAME[x.part].slice(0, 1)}'}))">`
+const fgIconUrl = (ic) => typeof ic === 'string' ? (ic[0] === 'g' ? `https://maplestory.io/api/GMS/270/item/${ic.slice(1)}/icon` : ic) : `https://maplestory.io/api/KMS/389/item/${ic}/icon`;
+const fgIcon = (x, cls) => x.icon ? `<img class="${cls}" src="${fgIconUrl(x.icon)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} noicon',textContent:'${PART_NAME[x.part].slice(0, 1)}'}))">`
   : `<span class="${cls} noicon">${PART_NAME[x.part].slice(0, 1)}</span>`;
 const lvKey = (L) => L >= 201 ? '250' : L >= 120 ? '160' : L >= 110 ? '110' : '100';   // 공식 옵션표 레벨 구간
 
