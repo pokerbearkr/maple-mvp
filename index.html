@@ -131,6 +131,29 @@
   .calc-hist button { font: inherit; font-size: 11px; border: 1px solid var(--line); background: transparent; color: var(--sub);
                       border-radius: 6px; padding: 2px 7px; cursor: pointer; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 1023px), (hover: none) { .calc { display: none !important; } }
+
+  /* 장난감 */
+  .toy-sub { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .toy-sub button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); background: transparent; color: var(--sub); border-radius: 999px; cursor: pointer; }
+  .toy-sub button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .toy-stage { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin: 14px 0 10px; }
+  .toy-item { flex: 1 1 300px; min-height: 150px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--bg) 60%, var(--card)); }
+  .toy-item .ttl { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 8px; }
+  .toy-item .ln { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .toy-item .ln:last-child { border-bottom: 0; }
+  .toy-item .ln .tg { font-size: 11px; color: var(--sub); white-space: nowrap; }
+  .toy-item .sum { margin-top: 8px; font-size: 13px; color: var(--sub); }
+  .toy-item .big { font-size: 34px; font-weight: 700; letter-spacing: 1px; }
+  .toy-ctrl { flex: 1 1 280px; display: flex; flex-direction: column; gap: 10px; }
+  .toy-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .toy-auto { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .toy-count { font-size: 13px; line-height: 1.7; }
+  .toy-opts { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-top: 10px; }
+  .toy-log { font-size: 12px; color: var(--sub); max-height: 160px; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+  .toy-log div { padding: 2px 0; }
+  .g1 { color: #3a8ee6; } .g2 { color: #9b59d0; } .g3 { color: #d39a00; } .g4 { color: #2fae5a; } .g0 { color: var(--sub); }
+  .pick-row { display: flex; gap: 6px; margin-top: 8px; }
+  .flash-up { animation: flashUp .6s ease; } @keyframes flashUp { from { background: var(--accent-soft); } to { background: transparent; } }
 </style>
 </head>
 <body>
@@ -144,6 +167,7 @@
       <button data-tab="credit">크레딧</button>
       <button data-tab="manage">상품 관리</button>
       <button data-tab="plan">목표 등급</button>
+      <button data-tab="toy">장난감</button>
       <button data-tab="settings">설정</button>
     </nav>
     <div class="spacer"></div>
@@ -242,6 +266,92 @@
       <p class="note">MVP 등급은 이번 주 포함 최근 13주 넥슨캐시 사용액 기준이에요. 마일리지로 낸 부분은 빼고 계산해요 (게임 안 MVP 화면에서 꼭 확인하세요).</p>
       <div class="tablewrap"><table id="planTable"></table></div>
       <p class="note" id="planNote"></p>
+    </div>
+  </section>
+
+  <!-- 장난감 -->
+  <section id="tab-toy" hidden>
+    <div class="card">
+      <div class="toy-sub" id="toySub">
+        <button data-sub="flame">환생의 불꽃 (추가옵션)</button><button data-sub="addi">에디셔널 큐브</button><button data-sub="sf">스타포스</button>
+      </div>
+
+      <div id="toy-flame" class="toy-panel">
+        <div class="grid">
+          <label class="f">장비 종류<select id="flWeapon"><option value="0">방어구·장신구</option><option value="1">무기</option></select></label>
+          <label class="f">장비 레벨<input id="flLv" type="number" min="0" max="300" value="200"></label>
+          <label class="f">보스 장비<select id="flBoss"><option value="1">예 (4줄, 3~7단계)</option><option value="0">아니오 (1~4줄, 1~5단계)</option></select></label>
+          <label class="f">환생의 불꽃<select id="flType"></select></label>
+          <label class="f">내 주스탯<select id="flMain"><option>STR</option><option>DEX</option><option>INT</option><option>LUK</option></select></label>
+          <label class="f" id="flAttWrap">무기 기본 공격력(마력)<input id="flBase" type="number" min="0" max="2000" placeholder="예: 295"></label>
+        </div>
+        <div class="toy-stage">
+          <div class="toy-item" id="flItem"></div>
+          <div class="toy-ctrl">
+            <div class="toy-btns"><button class="btn primary" id="flOne">1번 돌리기</button><button class="btn" id="flTen">10번</button><button class="btn" id="flReset">초기화</button></div>
+            <div class="toy-auto">
+              <span class="small muted">목표까지 자동</span>
+              <span id="flTargetArmor">추옵급 ≥ <input id="flTarget" type="number" min="1" value="150" style="width:70px"></span>
+              <span id="flTargetWeapon" hidden><input id="flChu" type="number" min="1" max="5" value="2" style="width:48px">추 이내 · 보공+뎀 ≥ <input id="flBd" type="number" min="0" value="0" style="width:56px">%</span>
+              <button class="btn" id="flAuto">자동</button>
+            </div>
+            <div class="toy-count" id="flCount"></div>
+          </div>
+        </div>
+        <div class="toy-log" id="flLog"></div>
+        <p class="note">공식 확률(메이플스토리 홈페이지 > 확률형 아이템 > 추가 옵션) 기준: 단계 확률 강력한 20/30/36/14/0%, 영원한·검은 0/29/45/25/1%, 심연 0/0/63/34/3% (보스 장비는 +2단계). 옵션 종류는 균등 확률이고, 일반 장비 줄 수는 1~4줄 40/40/16/4%. 단계별 수치는 장비 레벨별 표(단일 스탯·이중 스탯·HP 등), 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3, 일반 장비는 −1) %. 추옵급 = 주스탯 + 공(마)×4 + 올스탯%×10.</p>
+      </div>
+
+      <div id="toy-addi" class="toy-panel" hidden>
+        <div class="grid">
+          <label class="f">부위<select id="adPart"></select></label>
+          <label class="f">장비 레벨<select id="adLv"></select></label>
+          <label class="f">큐브<select id="adCube"><option value="addi">에디셔널 큐브</option><option value="prime">프라임 에디셔널 큐브 (레전드리, 첫 줄 고정)</option></select></label>
+          <label class="f">시작 등급<select id="adStart"><option value="1">레어</option><option value="2">에픽</option><option value="3">유니크</option><option value="4">레전드리</option></select></label>
+        </div>
+        <div class="toy-stage">
+          <div class="toy-item" id="adItem"></div>
+          <div class="toy-ctrl">
+            <div class="toy-btns"><button class="btn primary" id="adOne">1번 돌리기</button><button class="btn" id="adTen">10번</button><button class="btn" id="adReset">초기화</button></div>
+            <div class="toy-auto">
+              <span class="small muted">목표까지 자동</span>
+              <select id="adFam" style="max-width:220px"></select> 합계 ≥ <input id="adSum" type="number" min="0" value="21" style="width:64px">
+              <button class="btn" id="adAuto">자동</button>
+            </div>
+            <div class="toy-count" id="adCount"></div>
+          </div>
+        </div>
+        <div class="toy-log" id="adLog"></div>
+        <p class="note" id="adNote"></p>
+      </div>
+
+      <div id="toy-sf" class="toy-panel" hidden>
+        <div class="grid">
+          <label class="f">장비 레벨<input id="sfLv" type="number" min="0" max="300" value="200"></label>
+          <label class="f">시작 성<input id="sfStart" type="number" min="0" max="29" value="12"></label>
+          <label class="f">목표 성 (자동)<input id="sfGoal" type="number" min="1" max="30" value="22"></label>
+          <label class="f">MVP 할인 (17성 미만)<select id="sfMvp"><option value="0">없음</option><option value="0.03">실버 3%</option><option value="0.05">골드 5%</option><option value="0.1">다이아·레드 10%</option></select></label>
+        </div>
+        <div class="toy-opts">
+          <label class="c small"><input type="checkbox" id="sfCatch" checked> 스타캐치 성공 (성공 확률 ×1.05)</label>
+          <label class="c small"><input type="checkbox" id="sfGuard"> 파괴 방지 15~17성 (비용 +200%)</label>
+          <label class="c small"><input type="checkbox" id="sfPc"> PC방 5%</label>
+          <label class="c small"><input type="checkbox" id="sfSale"> 이벤트: 비용 30% 할인</label>
+          <label class="c small"><input type="checkbox" id="sfDown"> 이벤트: 21성 이하 파괴 30% 감소</label>
+          <label class="c small"><input type="checkbox" id="sfE100"> 이벤트: 5·10·15성 100%</label>
+          <label class="c small"><input type="checkbox" id="sfOne"> 이벤트: 10성 이하 1+1</label>
+        </div>
+        <div class="toy-stage">
+          <div class="toy-item" id="sfItem"></div>
+          <div class="toy-ctrl">
+            <div class="toy-btns"><button class="btn primary" id="sfTry">강화</button><button class="btn" id="sfAuto">목표까지 자동</button><button class="btn" id="sfReset">초기화</button></div>
+            <div class="toy-btns"><button class="btn" id="sfSim">목표까지 1,000번 돌려보기</button></div>
+            <div class="toy-count" id="sfCount"></div>
+          </div>
+        </div>
+        <div class="toy-log" id="sfLog"></div>
+        <p class="note">2025년 3월 개편 기준(하락 없음, 138레벨 이상 최대 30성). 비용 = 1000 + L³×(S+1)/36 (10성 미만), 1000 + L³×(S+1)^2.7/제수 (10성 이상, L은 레벨을 10단위로 내림, 100메소 단위 반올림). 파괴되면 12성으로 복구(스페어 1개)하는 걸로 쳐요 — 실제로는 흔적 복구로 그 단계에서 이어 하는 방법도 있어요.</p>
+      </div>
     </div>
   </section>
 
@@ -345,7 +455,7 @@ let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: fal
 const saveUi = () => LS.set('ui', ui);
 // 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
 if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
-if (!['rank', 'credit', 'manage', 'plan', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (!['rank', 'credit', 'manage', 'plan', 'toy', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
@@ -900,7 +1010,7 @@ async function act(fn, okMsg) {
 }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
-  for (const t of ['rank', 'credit', 'manage', 'plan', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  for (const t of ['rank', 'credit', 'manage', 'plan', 'toy', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
   $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
   renderRunStatus();
   if (ui.tab === 'rank') renderRank();
@@ -908,6 +1018,7 @@ function render() {
   if (ui.tab === 'manage') renderManage();
   if (ui.tab === 'plan') renderPlan();
   if (ui.tab === 'settings') renderSettings();
+  if (ui.tab === 'toy') renderToy();
   calcUpdate();
 }
 async function refresh() {
@@ -1171,6 +1282,363 @@ $('#calcIn').onkeydown = (e) => {
   }
 };
 $('#calcHist').onclick = (e) => { const i = e.target.closest('button')?.dataset.h; if (i != null) { calc.exprs = Object.assign({}, calc.exprs, { [calc.mode]: calc.hist[i] }); saveCalc(); calcUpdate(); $('#calcIn').focus(); } };
+
+// ---------------- 장난감: 환생의 불꽃(추가옵션) · 에디셔널 큐브 · 스타포스 ----------------
+const rnd = () => Math.random();
+function pickW(items, w) {
+  let tot = 0; for (const x of w) tot += x;
+  let r = rnd() * tot;
+  for (let i = 0; i < items.length; i++) { r -= w[i]; if (r < 0) return items[i]; }
+  return items[items.length - 1];
+}
+let toy = Object.assign({ sub: 'flame' }, LS.get('toy', {}));
+const saveToy = () => LS.set('toy', { sub: toy.sub });
+const toyLog = (id, html) => { const el = $(id); el.insertAdjacentHTML('afterbegin', `<div>${html}</div>`); while (el.children.length > 40) el.lastChild.remove(); };
+function renderToy() {
+  for (const b of document.querySelectorAll('#toySub button')) b.classList.toggle('on', b.dataset.sub === toy.sub);
+  for (const k of ['flame', 'addi', 'sf']) $('#toy-' + k).hidden = toy.sub !== k;
+  if (toy.sub === 'flame') flameView();
+  if (toy.sub === 'addi') addiInit();
+  if (toy.sub === 'sf') sfView();
+}
+$('#toySub').onclick = (e) => { const s = e.target.closest('button')?.dataset.sub; if (s) { toy.sub = s; saveToy(); renderToy(); } };
+
+// ===== 환생의 불꽃 =====
+const FLAMES = {
+  powerful: { name: '강력한 환생의 불꽃', p: [20, 30, 36, 14, 0] },
+  eternal: { name: '영원한 환생의 불꽃', p: [0, 29, 45, 25, 1] },
+  black: { name: '검은 환생의 불꽃 (전/후 선택)', p: [0, 29, 45, 25, 1], choose: true },
+  abyss: { name: '심연의 환생의 불꽃', p: [0, 0, 63, 34, 3] },
+};
+$('#flType').innerHTML = Object.entries(FLAMES).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('');
+const FL_STATS = ['STR', 'DEX', 'INT', 'LUK'];
+const FL_DOUBLES = [['STR', 'DEX'], ['STR', 'INT'], ['STR', 'LUK'], ['DEX', 'INT'], ['DEX', 'LUK'], ['INT', 'LUK']];
+const fSingle = (L) => L < 200 ? Math.floor(L / 20) + 1 : L < 230 ? 11 : 12;           // 단일 스탯·방어력 1단계 수치
+const fDouble = (L) => L < 200 ? Math.floor(L / 40) + 1 : L < 250 ? 6 : 7;             // 이중 스탯 1단계 수치
+const fHp = (L) => L < 10 ? 3 : L < 200 ? Math.floor(L / 10) * 30 : Math.min(700, 600 + Math.floor((L - 200) / 10) * 20);
+function flamePool(weapon, L) {   // 공식: 장비분류별 옵션 종류 (균등 확률)
+  const pool = [...FL_STATS.map((s) => ({ t: 'single', s: [s] })), ...FL_DOUBLES.map((d) => ({ t: 'double', s: d })),
+    { t: 'hp' }, { t: 'mp' }, { t: 'lvl' }, { t: 'def' }];
+  if (weapon) { pool.push({ t: 'watt' }, { t: 'wmatt' }, { t: 'dmg' }, { t: 'all' }); if (L >= 90) pool.push({ t: 'boss' }); }
+  else { if (L >= 60) pool.push({ t: 'att' }, { t: 'matt' }); pool.push({ t: 'speed' }, { t: 'jump' }); if (L >= 70) pool.push({ t: 'all' }); }
+  return pool;
+}
+function flameVal(o, tier, c) {
+  switch (o.t) {
+    case 'single': case 'def': return fSingle(c.L) * tier;
+    case 'double': return fDouble(c.L) * tier;
+    case 'hp': case 'mp': return fHp(c.L) * tier;
+    case 'lvl': return 5 * tier;
+    case 'boss': return 2 * tier;
+    case 'watt': case 'wmatt': return (Math.floor(c.L / 40) + 1) * tier * Math.pow(1.1, tier - (c.boss ? 3 : 1));   // 기본 공격력의 %
+    default: return tier;   // 공격력·마력(방어구), 이동속도, 점프력, 올스탯%, 데미지%
+  }
+}
+function flameText(l, c) {
+  const { o, v } = l;
+  switch (o.t) {
+    case 'single': return `${o.s[0]} +${v}`;
+    case 'double': return `${o.s[0]} +${v} · ${o.s[1]} +${v}`;
+    case 'hp': return `최대 HP +${v.toLocaleString()}`;
+    case 'mp': return `최대 MP +${v.toLocaleString()}`;
+    case 'lvl': return `착용 레벨 감소 -${v}`;
+    case 'def': return `방어력 +${v}`;
+    case 'att': return `공격력 +${v}`;
+    case 'matt': return `마력 +${v}`;
+    case 'speed': return `이동속도 +${v}`;
+    case 'jump': return `점프력 +${v}`;
+    case 'all': return `올스탯 +${v}%`;
+    case 'boss': return `보스 몬스터 데미지 +${v}%`;
+    case 'dmg': return `데미지 +${v}%`;
+    case 'watt': case 'wmatt': return `${o.t === 'watt' ? '공격력' : '마력'} +${c.base ? Math.ceil(c.base * v / 100) : '?'} <span class="muted small">(기본의 ${v.toFixed(1)}%)</span>`;
+  }
+}
+function flameCfg() {
+  const weapon = $('#flWeapon').value === '1';
+  return { weapon, L: Math.max(0, Math.min(300, Number($('#flLv').value) || 0)), boss: $('#flBoss').value === '1', type: $('#flType').value,
+    main: $('#flMain').value, base: Number($('#flBase').value) || 0 };
+}
+function flameRoll(c) {
+  const pool = flamePool(c.weapon, c.L);
+  const n = c.boss ? 4 : pickW([1, 2, 3, 4], [40, 40, 16, 4]);
+  const left = pool.slice(), lines = [];
+  for (let i = 0; i < n && left.length; i++) {
+    const o = left.splice(Math.floor(rnd() * left.length), 1)[0];
+    const tier = pickW([1, 2, 3, 4, 5], FLAMES[c.type].p) + (c.boss ? 2 : 0);
+    lines.push({ o, tier, v: flameVal(o, tier, c) });
+  }
+  return lines;
+}
+const flameKey = (ls) => ls.map((l) => l.o.t + (l.o.s || []).join('') + l.tier).sort().join('|');
+function flameScore(ls, c) {
+  const mag = c.main === 'INT';
+  let stat = 0, att = 0, all = 0, boss = 0, dmg = 0, w = null;
+  for (const l of ls) {
+    if ((l.o.t === 'single' || l.o.t === 'double') && l.o.s.includes(c.main)) stat += l.v;
+    if (l.o.t === (mag ? 'matt' : 'att')) att += l.v;
+    if (l.o.t === 'all') all += l.v;
+    if (l.o.t === 'boss') boss += l.v;
+    if (l.o.t === 'dmg') dmg += l.v;
+    if (l.o.t === (mag ? 'wmatt' : 'watt')) w = l;
+  }
+  const chu = w ? (c.boss ? 8 - w.tier : 6 - w.tier) : null;   // 공격력 단계: 보스 7단계 = 1추
+  return { grade: stat + att * 4 + all * 10, stat, att, all, bd: boss + dmg, chu };
+}
+let fl = { lines: null, pending: null, used: {}, total: 0 };
+function flameItemHtml(ls, c, title) {
+  if (!ls) return '<div class="muted small">아직 안 돌렸어요. 불꽃을 골라 돌려보세요.</div>';
+  const sc = flameScore(ls, c);
+  const rows = ls.map((l) => {
+    const isAtk = l.o.t === 'watt' || l.o.t === 'wmatt';
+    const tg = isAtk ? `${c.boss ? 8 - l.tier : 6 - l.tier}추 · ${l.tier}단계` : `${l.tier}단계`;
+    return `<div class="ln"><span>${flameText(l, c)}</span><span class="tg">${tg}</span></div>`;
+  }).join('');
+  const sum = c.weapon
+    ? `${c.main === 'INT' ? '마력' : '공격력'} ${sc.chu ? `<b>${sc.chu}추</b>` : '없음'} · 보공+뎀 <b>${sc.bd}%</b> · 주스탯 ${sc.stat} · 올스탯 ${sc.all}%`
+    : `추옵급 <b>${sc.grade}급</b> <span class="muted">(주스탯 ${sc.stat} + 공 ${sc.att}×4 + 올스탯 ${sc.all}%×10)</span>`;
+  return `<div class="ttl">${title}</div>${rows}<div class="sum">${sum}</div>`;
+}
+function flameView() {
+  const c = flameCfg();
+  $('#flAttWrap').hidden = !c.weapon;
+  $('#flTargetArmor').hidden = c.weapon; $('#flTargetWeapon').hidden = !c.weapon;
+  let html = flameItemHtml(fl.lines, c, '지금 추가옵션');
+  if (fl.pending) html += `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">${flameItemHtml(fl.pending, c, '새로 나온 옵션')}
+    <div class="pick-row"><button class="btn primary" id="flTake">새 옵션으로</button><button class="btn" id="flKeep">원래대로</button></div></div>`;
+  $('#flItem').innerHTML = html;
+  if (fl.pending) {
+    $('#flTake').onclick = () => { fl.lines = fl.pending; fl.pending = null; flameView(); };
+    $('#flKeep').onclick = () => { fl.pending = null; flameView(); };
+  }
+  $('#flCount').innerHTML = fl.total
+    ? `쓴 불꽃 <b>${fl.total.toLocaleString()}개</b> · ` + Object.entries(fl.used).map(([k, n]) => `${FLAMES[k].name.split(' (')[0]} ${n.toLocaleString()}`).join(' · ')
+    : '<span class="muted">쓴 불꽃 0개</span>';
+}
+function flameOnce(c, silent) {
+  let ls; for (let k = 0; k < 20; k++) { ls = flameRoll(c); if (!fl.lines || flameKey(ls) !== flameKey(fl.lines)) break; }   // 기존과 완전히 같으면 다시
+  fl.used[c.type] = (fl.used[c.type] || 0) + 1; fl.total++;
+  if (FLAMES[c.type].choose && !silent) fl.pending = ls; else fl.lines = ls;
+  if (!silent) { const sc = flameScore(ls, c); toyLog('#flLog', `${fl.total}번째 · ${c.weapon ? (sc.chu ? sc.chu + '추' : '공 없음') + ` · 보공+뎀 ${sc.bd}%` : sc.grade + '급'}`); }
+  return ls;
+}
+$('#flOne').onclick = () => { if (fl.pending) return toast('검은 환생의 불꽃: 먼저 새 옵션/원래대로를 골라주세요'); flameOnce(flameCfg()); flameView(); };
+$('#flTen').onclick = () => { if (fl.pending) return toast('먼저 새 옵션/원래대로를 골라주세요'); const c = flameCfg(); for (let i = 0; i < 10; i++) { fl.pending = null; flameOnce(c, i < 9 && FLAMES[c.type].choose); } flameView(); };
+$('#flReset').onclick = () => { fl = { lines: null, pending: null, used: {}, total: 0 }; $('#flLog').innerHTML = ''; flameView(); };
+$('#flAuto').onclick = () => {
+  if (fl.pending) fl.pending = null;
+  const c = flameCfg(), start = fl.total;
+  const ok = (ls) => { const sc = flameScore(ls, c); return c.weapon ? (sc.chu != null && sc.chu <= Number($('#flChu').value) && sc.bd >= Number($('#flBd').value)) : sc.grade >= Number($('#flTarget').value); };
+  let hit = false;
+  for (let i = 0; i < 200000; i++) { const ls = flameOnce(c, true); if (ok(ls)) { fl.lines = ls; hit = true; break; } }
+  const n = fl.total - start;
+  toyLog('#flLog', hit ? `<b>목표 달성!</b> 불꽃 ${n.toLocaleString()}개 사용` : `불꽃 ${n.toLocaleString()}개를 써도 못 띄웠어요 (목표를 낮춰보세요)`);
+  flameView();
+};
+for (const id of ['#flWeapon', '#flLv', '#flBoss', '#flType', '#flMain', '#flBase']) $(id).addEventListener('change', () => { if (id !== '#flType' && id !== '#flMain' && id !== '#flBase') { fl.lines = null; fl.pending = null; } flameView(); });
+
+// ===== 에디셔널 큐브 (공식 확률 데이터는 DB toy_data 'addi'에서 불러옴) =====
+const AD_GRADE = ['노멀', '레어', '에픽', '유니크', '레전드리'];
+let ADDI = null, adLoading = false;
+let ad = null;   // { part, lv, grade, lines, used, fails[3], ups }
+const adTbl = (part, lv, g) => { const i = ADDI.map[`${part}|${lv}|${g}`]; return i == null ? null : ADDI.tables[i]; };
+const adFam = (name) => name.replace(/\d+(\.\d+)?(?!\d|레벨)/g, 'N');   // 숫자를 N으로 ("9레벨 당"은 그대로)
+const adNum = (name) => { const m = name.match(/([+-]?\d+(\.\d+)?)(?!.*\d)/); return m ? Math.abs(Number(m[1])) : 0; };
+const AD_LIMITS = [{ re: /쓸만한|피격 후 무적시간/, max: 1 }, { re: /피격 시 일정 확률로/, max: 2 }];
+async function addiInit() {
+  if (!ADDI && !adLoading) {
+    adLoading = true;
+    $('#adItem').innerHTML = '<div class="muted small">공식 확률 데이터를 불러오는 중…</div>';
+    try { const r = await api.select('toy_data', 'select=data&key=eq.addi'); ADDI = r && r[0] ? r[0].data : null; } catch { ADDI = null; }
+    adLoading = false;
+    if (!ADDI) { $('#adItem').innerHTML = '<div class="muted small">확률 데이터를 못 불러왔어요' + (DEMO ? ' (데모 모드에서는 DB가 없어서 못 써요)' : '') + '.</div>'; return; }
+    $('#adPart').innerHTML = Object.entries(ADDI.parts).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    $('#adPart').value = '1';
+    adLvOptions();
+    $('#adNote').innerHTML = `${esc(ADDI.src)}. 등급 상승 레어→에픽 ${ADDI.up[0]}%, 에픽→유니크 ${ADDI.up[1]}%, 유니크→레전드리 ${ADDI.up[2]}% (등급 상승 보장 ${ADDI.ceil.join('/')}회). ` +
+      `두·세 번째 줄이 같은 등급 옵션으로 나올 확률 레어 ${ADDI.prime[0]}% · 에픽 ${ADDI.prime[1]}% · 유니크 ${ADDI.prime[2]}% · 레전드리 ${ADDI.prime[3]}%, 나머지는 한 등급 아래 옵션. 레벨은 공식 구간(100 / 110 / 120~200 / 201~250)별 표를 써요.`;
+    adReset();
+  }
+  if (ADDI) adView();
+}
+function adLvOptions() {
+  const part = $('#adPart').value, cur = $('#adLv').value;
+  const lvs = Object.keys(ADDI.levels).filter((lv) => adTbl(part, lv, 4));
+  $('#adLv').innerHTML = lvs.map((lv) => `<option value="${lv}">${ADDI.levels[lv]}</option>`).join('');
+  $('#adLv').value = lvs.includes(cur) ? cur : (lvs.includes('160') ? '160' : lvs[lvs.length - 1]);
+  adFamOptions();
+}
+function adFamOptions() {
+  const part = $('#adPart').value, lv = $('#adLv').value, cur = $('#adFam').value;
+  const seen = new Map();
+  for (const g of [4, 3]) for (const [ni] of adTbl(part, lv, g) || []) { const f = adFam(ADDI.names[ni]); if (!seen.has(f)) seen.set(f, true); }
+  const fams = [...seen.keys()];
+  $('#adFam').innerHTML = fams.map((f) => `<option value="${esc(f)}">${esc(f.replace(/N/g, '?'))}</option>`).join('');
+  const pref = ['공격력 +N%', '마력 +N%', 'STR +N%'].find((f) => fams.includes(f));
+  $('#adFam').value = fams.includes(cur) ? cur : (pref || fams[0]);
+}
+function adReset() {
+  ad = { part: $('#adPart').value, lv: $('#adLv').value, grade: Number($('#adStart').value), lines: null, used: 0, fails: [0, 0, 0], ups: [] };
+  if ($('#adCube').value === 'prime') ad.grade = 4;
+  $('#adLog').innerHTML = '';
+  adView();
+}
+function adSample(rows, chosen) {
+  const ok = rows.filter(([ni]) => { const nm = ADDI.names[ni]; return AD_LIMITS.every((l) => !l.re.test(nm) || chosen.filter((x) => l.re.test(x)).length < l.max); });
+  return ADDI.names[pickW(ok.map((r) => r[0]), ok.map((r) => r[1]))];
+}
+function adRoll(prime) {
+  let g = ad.grade, up = false;
+  if (!prime && g < 4) {
+    const p = ADDI.up[g - 1] / 100, need = ADDI.ceil[g - 1];
+    if (rnd() < p || ad.fails[g - 1] + 1 >= need) { ad.fails[g - 1] = 0; g++; up = true; } else ad.fails[g - 1]++;
+  }
+  let lines;
+  for (let k = 0; k < 20; k++) {   // 기존과 완전히 같은 결과면 다시
+    lines = [];
+    for (let i = 0; i < 3; i++) {
+      if (prime && i === 0 && ad.lines) { lines.push(ad.lines[0]); continue; }
+      const lg = i === 0 ? g : (rnd() < ADDI.prime[g - 1] / 100 ? g : g - 1);
+      lines.push({ g: lg, name: adSample(adTbl(ad.part, ad.lv, lg), lines.map((l) => l.name)) });
+    }
+    if (up || !ad.lines || lines.map((l) => l.g + l.name).join('|') !== ad.lines.map((l) => l.g + l.name).join('|')) break;
+  }
+  ad.grade = g; ad.lines = lines; ad.used++;
+  if (up) ad.ups.push({ g, at: ad.used });
+  return up;
+}
+function adSum(fam) { return (ad.lines || []).filter((l) => adFam(l.name) === fam).reduce((a, l) => a + adNum(l.name), 0); }
+function adView() {
+  if (!ad) return;
+  const g = ad.grade;
+  $('#adItem').innerHTML = `<div class="ttl"><span class="g${g}">${AD_GRADE[g]}</span><span class="muted small">에디셔널 잠재능력 · ${esc(ADDI.parts[ad.part])} · ${esc(ADDI.levels[ad.lv])}</span></div>` +
+    (ad.lines ? ad.lines.map((l) => `<div class="ln"><span class="g${l.g}">${esc(l.name)}</span><span class="tg">${AD_GRADE[l.g]}</span></div>`).join('')
+      : '<div class="muted small">아직 안 돌렸어요. 큐브를 돌려보세요.</div>') +
+    (ad.lines ? `<div class="sum">${esc($('#adFam').value.replace(/N/g, '?'))} 합계 <b>${adSum($('#adFam').value)}</b></div>` : '');
+  const ceilTxt = g < 4 && $('#adCube').value !== 'prime' ? ` · 다음 등급 보장까지 ${ADDI.ceil[g - 1] - ad.fails[g - 1]}번` : '';
+  $('#adCount').innerHTML = `쓴 큐브 <b>${ad.used.toLocaleString()}개</b>${ceilTxt}` +
+    (ad.ups.length ? '<br>' + ad.ups.map((u) => `<span class="g${u.g}">${AD_GRADE[u.g]}</span> ${u.at.toLocaleString()}번째`).join(' · ') : '');
+}
+function adGo(n) {
+  if (!ADDI || !ad) return;
+  const prime = $('#adCube').value === 'prime';
+  if (prime && ad.grade < 4) return toast('프라임 에디셔널 큐브는 레전드리에서만 쓸 수 있어요');
+  for (let i = 0; i < n; i++) {
+    const up = adRoll(prime);
+    if (n === 1 || up || i === n - 1) toyLog('#adLog', `${ad.used.toLocaleString()}번째 · ${up ? `<b class="g${ad.grade}">${AD_GRADE[ad.grade]} 등급 상승!</b> · ` : ''}${ad.lines.map((l) => `<span class="g${l.g}">${esc(l.name)}</span>`).join(' / ')}`);
+  }
+  adView();
+}
+$('#adOne').onclick = () => adGo(1);
+$('#adTen').onclick = () => adGo(10);
+$('#adReset').onclick = () => adReset();
+$('#adAuto').onclick = () => {
+  if (!ADDI || !ad) return;
+  const prime = $('#adCube').value === 'prime';
+  if (prime && ad.grade < 4) return toast('프라임 에디셔널 큐브는 레전드리에서만 쓸 수 있어요');
+  const fam = $('#adFam').value, goal = Number($('#adSum').value) || 0, start = ad.used;
+  let hit = false;
+  for (let i = 0; i < 300000; i++) { adRoll(prime); if (adSum(fam) >= goal) { hit = true; break; } }
+  toyLog('#adLog', hit ? `<b>목표 달성!</b> 큐브 ${(ad.used - start).toLocaleString()}개 · ${ad.lines.map((l) => `<span class="g${l.g}">${esc(l.name)}</span>`).join(' / ')}`
+    : `큐브 ${(ad.used - start).toLocaleString()}개를 써도 못 띄웠어요 (목표를 낮춰보세요)`);
+  adView();
+};
+$('#adPart').onchange = () => { adLvOptions(); adReset(); };
+$('#adLv').onchange = () => { adFamOptions(); adReset(); };
+$('#adStart').onchange = () => adReset();
+$('#adCube').onchange = () => { if ($('#adCube').value === 'prime' && ad && ad.grade < 4) adReset(); adView(); };
+$('#adFam').onchange = () => adView();
+
+// ===== 스타포스 (2025-03 개편 기준) =====
+const SF_P = [[95, 0], [90, 0], [85, 0], [85, 0], [80, 0], [75, 0], [70, 0], [65, 0], [60, 0], [55, 0], [50, 0], [45, 0], [40, 0], [35, 0], [30, 0],
+  [30, 2.1], [30, 2.1], [15, 6.8], [15, 6.8], [15, 8.5], [30, 10.5], [15, 12.75], [15, 17], [10, 18], [10, 18], [10, 18], [7, 18.6], [5, 19], [3, 19.4], [1, 19.8]];   // [성공%, 파괴%] (스타캐치 없이)
+const SF_DIV = { 10: 571, 11: 314, 12: 214, 13: 157, 14: 107, 17: 150, 18: 70, 19: 45, 21: 125 };
+const sfMax = (L) => L < 95 ? 5 : L < 108 ? 8 : L < 118 ? 10 : L < 128 ? 15 : L < 138 ? 20 : 30;
+function sfBaseCost(L, s) {
+  const l = Math.floor(L / 10) * 10;
+  const raw = s < 10 ? 1000 + l ** 3 * (s + 1) / 36 : 1000 + l ** 3 * Math.pow(s + 1, 2.7) / (SF_DIV[s] || 200);
+  return Math.round(raw / 100) * 100;
+}
+function sfOpts() {
+  return { L: Math.max(0, Math.min(300, Number($('#sfLv').value) || 0)), catch: $('#sfCatch').checked, guard: $('#sfGuard').checked, pc: $('#sfPc').checked,
+    sale: $('#sfSale').checked, down: $('#sfDown').checked, e100: $('#sfE100').checked, one: $('#sfOne').checked, mvp: Number($('#sfMvp').value) || 0 };
+}
+function sfOdds(s, o) {
+  let [ps, pd] = SF_P[s]; ps /= 100; pd /= 100;
+  if (o.e100 && (s === 5 || s === 10 || s === 15)) return { ps: 1, pd: 0, guard: false };
+  if (o.down && s <= 21) pd *= 0.7;
+  const guard = o.guard && s >= 15 && s <= 17;
+  if (guard) pd = 0;
+  if (o.catch) { const ns = Math.min(1, ps * 1.05); pd = ps < 1 ? pd * (1 - ns) / (1 - ps) : 0; ps = ns; }
+  return { ps, pd, guard };
+}
+function sfCost(s, o, guard) {
+  const base = sfBaseCost(o.L, s);
+  const disc = s < 17 ? o.mvp + (o.pc ? 0.05 : 0) : 0;
+  return Math.round((base * (1 - disc) * (o.sale ? 0.7 : 1) + (guard ? base * 2 : 0)) / 100) * 100;
+}
+function sfStep(st, o) {   // 1회 강화 → 'success' | 'fail' | 'destroy'
+  const s = st.star, { ps, pd, guard } = sfOdds(s, o);
+  st.meso += sfCost(s, o, guard); st.tries++;
+  const r = rnd();
+  if (r < ps) { st.star = Math.min(sfMax(o.L), s + (o.one && s <= 10 ? 2 : 1)); return 'success'; }
+  if (r < ps + pd) { st.destroys++; st.star = 12; return 'destroy'; }
+  return 'fail';
+}
+let sf = null;
+function sfReset() {
+  const o = sfOpts();
+  const start = Math.min(Number($('#sfStart').value) || 0, sfMax(o.L) - 1);
+  sf = { star: Math.max(0, start), meso: 0, tries: 0, destroys: 0, best: start };
+  $('#sfLog').innerHTML = '';
+  sfView();
+}
+function sfView(flash) {
+  if (!sf) return sfReset();
+  const o = sfOpts(), max = sfMax(o.L), s = sf.star;
+  let next = '';
+  if (s < max) { const { ps, pd, guard } = sfOdds(s, o); next = `${s}→${s + 1}성 · 성공 ${(ps * 100).toFixed(2)}% · 실패 ${((1 - ps - pd) * 100).toFixed(2)}% · 파괴 ${(pd * 100).toFixed(2)}% · 비용 ${meso(sfCost(s, o, guard))}`; }
+  $('#sfItem').innerHTML = `<div class="ttl">${o.L}레벨 장비 <span class="muted small">최대 ${max}성</span></div>
+    <div class="big ${flash ? 'flash-up' : ''}">${s}<span style="font-size:18px">성</span> <span style="font-size:16px;color:var(--accent)">${'★'.repeat(Math.min(s, 30))}</span></div>
+    <div class="sum">${s >= max ? '최대 성급이에요' : next}</div>`;
+  $('#sfCount').innerHTML = `강화 <b>${sf.tries.toLocaleString()}번</b> · 쓴 메소 <b>${meso(sf.meso)}</b> · 파괴 <b>${sf.destroys}번</b> (스페어 ${sf.destroys}개) · 최고 ${sf.best}성`;
+}
+$('#sfTry').onclick = () => {
+  if (!sf) sfReset();
+  const o = sfOpts(); if (sf.star >= sfMax(o.L)) return toast('이미 최대 성급이에요');
+  const from = sf.star, r = sfStep(sf, o); sf.best = Math.max(sf.best, sf.star);
+  toyLog('#sfLog', `${sf.tries}번째 · ${from}→${from + 1}성 ${r === 'success' ? '<b class="g4">성공</b>' : r === 'destroy' ? '<b style="color:var(--bad)">파괴!</b> → 12성으로 복구' : '실패 (유지)'}`);
+  sfView(r === 'success');
+};
+$('#sfAuto').onclick = () => {
+  if (!sf) sfReset();
+  const o = sfOpts(), goal = Math.min(Number($('#sfGoal').value) || 0, sfMax(o.L));
+  if (sf.star >= goal) return toast('이미 목표 성급이에요');
+  const t0 = sf.tries, m0 = sf.meso, d0 = sf.destroys;
+  let n = 0;
+  while (sf.star < goal && n < 3000000) { sfStep(sf, o); sf.best = Math.max(sf.best, sf.star); n++; }
+  toyLog('#sfLog', sf.star >= goal ? `<b>${goal}성 달성!</b> 강화 ${(sf.tries - t0).toLocaleString()}번 · ${meso(sf.meso - m0)} · 파괴 ${sf.destroys - d0}번`
+    : `강화 ${n.toLocaleString()}번을 해도 ${goal}성을 못 갔어요 (지금 ${sf.star}성)`);
+  sfView(true);
+};
+$('#sfReset').onclick = () => sfReset();
+$('#sfSim').onclick = () => {
+  const o = sfOpts(), start = Math.min(Number($('#sfStart').value) || 0, sfMax(o.L) - 1), goal = Math.min(Number($('#sfGoal').value) || 0, sfMax(o.L));
+  if (goal <= start) return toast('목표 성급을 시작보다 높게 넣어주세요');
+  const res = []; let budget = 4000000, cut = false;
+  for (let k = 0; k < 1000; k++) {
+    const st = { star: start, meso: 0, tries: 0, destroys: 0 };
+    while (st.star < goal && budget > 0) { sfStep(st, o); budget--; }
+    if (st.star < goal) { cut = true; break; }
+    res.push(st);
+  }
+  if (!res.length) return toyLog('#sfLog', `${start}→${goal}성은 너무 오래 걸려서 계산을 멈췄어요 (목표를 낮춰보세요)`);
+  const ms = res.map((r) => r.meso).sort((a, b) => a - b), q = (p) => ms[Math.min(ms.length - 1, Math.floor(ms.length * p))];
+  const avg = (k) => res.reduce((a, r) => a + r[k], 0) / res.length;
+  toyLog('#sfLog', `<b>${start}→${goal}성 ${res.length.toLocaleString()}번 시뮬</b>${cut ? ' (너무 오래 걸려 중간에 멈춤)' : ''} · 평균 ${meso(avg('meso'))} · 중앙값 ${meso(q(0.5))} · 운 좋은 10% ${meso(q(0.1))} 이하 · 운 나쁜 10% ${meso(q(0.9))} 이상 · 평균 파괴 ${avg('destroys').toFixed(2)}번 · 평균 강화 ${Math.round(avg('tries')).toLocaleString()}번`);
+};
+for (const id of ['#sfLv', '#sfStart']) $(id).addEventListener('change', () => sfReset());
+for (const id of ['#sfCatch', '#sfGuard', '#sfPc', '#sfSale', '#sfDown', '#sfE100', '#sfOne', '#sfMvp', '#sfGoal']) $(id).addEventListener('change', () => sfView());
+
 
 // ---------------- 시작 ----------------
 if (DEMO) $('#demo').hidden = false;
