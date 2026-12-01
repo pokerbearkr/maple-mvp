@@ -343,6 +343,7 @@
           <h3>스타포스 <span class="small muted">2025-03 개편 기준</span></h3>
           <div class="fg-row small" id="fgSfOdds"></div>
           <div class="fg-row"><button class="btn primary" data-act="sf1">강화</button><input id="fgSfGoal" type="number" min="1" max="30" value="22" style="width:52px"><span class="small">성까지</span><button class="btn" data-act="sfAuto">자동</button><button class="btn" data-act="sfSim" title="이 아이템 지금 성급부터 목표까지 1,000번 시뮬">기댓값</button></div>
+          <div class="fg-row small">노작값 <input id="fgSpare" type="number" min="0" step="0.1" placeholder="0" style="width:72px"> 억 <span class="muted">(파괴되면 스페어 1개 소모)</span></div>
           <details class="small"><summary>강화 옵션</summary>
             <div class="toy-opts">
               <label class="c"><input type="checkbox" id="fgCatch" checked> 스타캐치 (×1.05)</label>
@@ -1566,6 +1567,7 @@ function fgRender(fx) {
   if (hasB) famOptions($('#fgPotFam'), B, item, wlike ? [mag ? '마력 +#%' : '공격력 +#%', '보스 몬스터 데미지 +#%'] : [`${main} +#%`]);
   if (hasA) famOptions($('#fgAddiFam'), A, item, wlike ? [mag ? '마력 +#%' : '공격력 +#%'] : [`${main} +#%`]);
   // 스타포스
+  if (document.activeElement !== $('#fgSpare')) $('#fgSpare').value = s.spare || '';
   $('#fgSfNa').hidden = item.sf;
   for (const el of $('#fgSfBox').querySelectorAll('.fg-row, details')) el.hidden = !item.sf;
   if (item.sf) {
@@ -1579,7 +1581,9 @@ function fgRender(fx) {
     (item.flame ? `환생의 불꽃 <b>${s.flTotal.toLocaleString()}개</b>${fl ? ` <span class="muted">(${fl})</span>` : ''}<br>` : '') +
     (hasB ? `블랙 큐브 <b>${(s.pot.used - s.pot.prime).toLocaleString()}개</b>${s.pot.prime ? ` · 프라임 큐브 ${s.pot.prime.toLocaleString()}개` : ''}${s.pot.grade < 4 && s.pot.lines ? ` <span class="muted">(다음 등급 보장까지 ${B.ceil[s.pot.grade - 1] - s.pot.fails[s.pot.grade - 1]}번)</span>` : ''}<br>` : '') +
     (hasA ? `에디셔널 큐브 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b>${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
-    (item.sf ? `스타포스 <b>${meso(s.meso)} 메소</b> · 강화 ${s.tries.toLocaleString()}번 · 파괴 <b>${s.destroys}번</b> (스페어 ${s.destroys}개)<br>` : '') +
+    (item.sf ? `스타포스 강화비 <b>${meso(s.meso)}</b> · 강화 ${s.tries.toLocaleString()}번 · 파괴 <b>${s.destroys}번</b><br>` +
+      (s.destroys ? `노작 ${s.destroys}개 × ${s.spare ? meso(s.spare * 1e8) : '<span class="muted">노작값 미입력</span>'}${s.spare ? ` = ${meso(s.destroys * s.spare * 1e8)}` : ''}<br>` : '') +
+      `<b>스타포스 총비용 ${meso(s.meso + s.destroys * (s.spare || 0) * 1e8)} 메소</b>${s.star ? ` <span class="muted">(${s.star}성까지)</span>` : ''}<br>` : '') +
     '<button class="btn small" data-act="itemReset" style="margin-top:6px">이 아이템 처음부터</button>';
 }
 
@@ -1635,7 +1639,7 @@ function fgAct(act) {
     case 'sf1': {
       const o = sfOpts(item.lv); if (s.star >= sfMax(item.lv)) return toast('이미 최대 성급이에요');
       const from = s.star, r = sfStep(s, o);
-      fgLog(`${esc(item.name)} · ${from}→${from + 1}성 ${r === 'success' ? '<b class="g4">성공</b>' : r === 'destroy' ? '<b style="color:var(--bad)">파괴!</b> 스페어로 12성 복구' : '실패 (유지)'}`);
+      fgLog(`${esc(item.name)} · ${from}→${from + 1}성 ${r === 'success' ? '<b class="g4">성공</b>' : r === 'destroy' ? `<b style="color:var(--bad)">파괴!</b> 노작 1개${s.spare ? ` (${meso(s.spare * 1e8)})` : ''}로 12성 복구` : '실패 (유지)'}`);
       fx = r === 'success' ? 'up' : r === 'destroy' ? 'boom' : null; break;
     }
     case 'sfAuto': {
@@ -1643,7 +1647,8 @@ function fgAct(act) {
       if (s.star >= goal) return toast('이미 목표 성급이에요');
       const t0 = s.tries, m0 = s.meso, d0 = s.destroys; let n = 0;
       while (s.star < goal && n < 3000000) { sfStep(s, o); n++; }
-      fgLog(s.star >= goal ? `<b>${esc(item.name)} ${goal}성 달성!</b> 강화 ${(s.tries - t0).toLocaleString()}번 · ${meso(s.meso - m0)} 메소 · 파괴 ${s.destroys - d0}번` : `강화 ${n.toLocaleString()}번을 해도 ${goal}성을 못 갔어요 (지금 ${s.star}성)`);
+      const dd = s.destroys - d0, sp = (s.spare || 0) * 1e8;
+      fgLog(s.star >= goal ? `<b>${esc(item.name)} ${goal}성 달성!</b> 강화 ${(s.tries - t0).toLocaleString()}번 · 강화비 ${meso(s.meso - m0)} · 파괴 ${dd}번${dd ? ` (노작 ${dd}개${sp ? ' ' + meso(dd * sp) : ''})` : ''} → <b>총 ${meso(s.meso - m0 + dd * sp)} 메소</b>` : `강화 ${n.toLocaleString()}번을 해도 ${goal}성을 못 갔어요 (지금 ${s.star}성)`);
       fx = s.star >= goal ? 'up' : null; break;
     }
     case 'sfSim': {
@@ -1657,9 +1662,10 @@ function fgAct(act) {
         res.push(st);
       }
       if (!res.length) { fgLog(`${start}→${goal}성은 너무 오래 걸려서 계산을 멈췄어요`); break; }
-      const ms = res.map((r) => r.meso).sort((a, b) => a - b), q = (p) => ms[Math.min(ms.length - 1, Math.floor(ms.length * p))];
+      const sp = (s.spare || 0) * 1e8;
+      const ms = res.map((r) => r.meso + r.destroys * sp).sort((a, b) => a - b), q = (p) => ms[Math.min(ms.length - 1, Math.floor(ms.length * p))];
       const avg = (k) => res.reduce((a, r) => a + r[k], 0) / res.length;
-      fgLog(`<b>${esc(item.name)} ${start}→${goal}성 기댓값</b> (${res.length.toLocaleString()}번 시뮬${cut ? ', 중간에 멈춤' : ''}) · 평균 ${meso(avg('meso'))} · 중앙값 ${meso(q(0.5))} · 운 좋은 10% ${meso(q(0.1))} · 운 나쁜 10% ${meso(q(0.9))} · 평균 파괴 ${avg('destroys').toFixed(2)}번`);
+      fgLog(`<b>${esc(item.name)} ${start}→${goal}성 기댓값</b> (${res.length.toLocaleString()}번 시뮬${cut ? ', 중간에 멈춤' : ''}, ${sp ? `노작값 ${meso(sp)} 포함` : '노작값 0'}) · 평균 총 <b>${meso(avg('meso') + avg('destroys') * sp)}</b> (강화비 ${meso(avg('meso'))} + 노작 ${avg('destroys').toFixed(2)}개) · 중앙값 ${meso(q(0.5))} · 운 좋은 10% ${meso(q(0.1))} · 운 나쁜 10% ${meso(q(0.9))}`);
       break;
     }
     case 'itemReset': delete FG.st[item.id]; if (fgPend && fgPend.id === item.id) fgPend = null; fgLog(`${esc(item.name)} 처음부터 다시`); break;
@@ -1672,6 +1678,7 @@ document.querySelector('#tab-toy').addEventListener('click', (e) => {
   const st = e.target.closest('#fgSets button'); if (st) { FG.set = st.dataset.set; fgRender(); }
 });
 $('#fgSearch').addEventListener('input', (e) => { FG.q = e.target.value; $('#fgItems').innerHTML = fgListHtml(); });
+$('#fgSpare').addEventListener('change', (e) => { const item = fgItem(); if (item) { fgState(item).spare = Math.max(0, Number(e.target.value) || 0); fgSave(); fgRender(); } });
 $('#fgBase').addEventListener('change', (e) => { const item = fgItem(); if (item) { fgState(item).base = Number(e.target.value) || 0; fgSave(); fgRender(); } });
 for (const id of ['#fgMain', '#fgCatch', '#fgGuard', '#fgPc', '#fgSale', '#fgDown', '#fgE100', '#fgOne', '#fgMvp']) $(id).addEventListener('change', () => fgRender());
 
