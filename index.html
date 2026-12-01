@@ -204,7 +204,7 @@
   .tt .noicon { width: 44px; height: 44px; background: #2c2e38; color: #c9cad3; font-size: 18px; border-radius: 6px; }
   .tt-req { font-size: 11px; color: #d6d7de; } .tt-req b { color: #fff; font-weight: 400; }
   .tt-jobs span { margin-right: 2px; } .tt-jobs .dim { color: #5e616d; }
-  .tt-st { padding: 0; } .tt-st .tot { color: #66ffff; } .tt-st .brk { color: #fff; } .tt-fl { color: #ccff00; } .tt-st.dim, .tt .dim { color: #7c7f8b; }
+  .tt-st { padding: 0; } .tt-st .tot { color: #66ffff; } .tt-st .brk { color: #fff; } .tt-fl { color: #ccff00; } .tt-sf { color: #aaaaff; } .tt-st.dim, .tt .dim { color: #7c7f8b; }
   .tt-ph { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; } .tt-ph.off { color: #7c7f8b; }
   .tt-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 2px; font-size: 9px; font-weight: 700; color: #1a1a1a; }
   .tt-badge.off { background: #4d4f58; color: #aaa; }
@@ -212,6 +212,7 @@
   .tg1 { color: #66ccff; } .tg2 { color: #b580ff; } .tg3 { color: #ffcc00; } .tg4 { color: #ccff00; }
   .bd1 { border-color: #66ccff; } .bd2 { border-color: #b580ff; } .bd3 { border-color: #ffcc00; } .bd4 { border-color: #ccff00; }
   .tt-pl { color: #fff; }
+  .fg-odds { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg2, rgba(127,127,127,.08)); line-height: 1.7; }
   .tip.boom .tt { animation: fgBoom .6s ease; } .tip.up .tt { animation: fgUp .7s ease; }
   .tip.boom, .tip.up { animation: none; }
 
@@ -363,6 +364,7 @@
             <span id="fgFlameTargetW" hidden><input id="fgFlChu" type="number" min="1" max="5" value="2" style="width:44px">추 이내 · 보공+뎀 ≥ <input id="fgFlBd" type="number" min="0" value="0" style="width:50px">%</span>
             <button class="btn" data-act="flameAuto">목표까지</button></div>
           <div class="fg-pick" id="fgFlamePick" hidden></div>
+          <div class="small fg-odds" id="fgFlameOdds" hidden></div>
           <div class="small muted" id="fgFlameNa" hidden>이 부위는 추가옵션이 없어요</div>
         </div>
         <div class="card fg-box" id="fgPotBox">
@@ -400,7 +402,7 @@
       </div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
-      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 메소(200제 기준표, 다른 레벨은 레벨³ 비율로 추정)이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 표시하지 않아요. 아이템 이름은 전사 기준이에요.</p>
+      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 복구 메소이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 KMS 30성 표 기준이에요(직업 스탯만, 16~22성 스탯·23성부터 공격력/마력만, 무기 1~15성은 기본 공격력/50 반올림+1 — 주문서는 반영 안 함, 방어력·이동속도는 생략). 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값이에요. 아이템 이름은 전사 기준이에요.</p>
     </div>
   </section>
 
@@ -478,10 +480,13 @@ const n0 = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleStri
 function meso(v) {
   if (v == null || !isFinite(v)) return '-';
   const a = Math.abs(v), s = v < 0 ? '-' : '';
-  const m = Math.round(a / 1e4);   // 만 단위로 먼저 반올림해야 9,999.99만 → 1억으로 올라감
-  if (m >= 1e4) { const eok = Math.floor(m / 1e4), man = m % 1e4; return s + eok + '억' + (man ? ' ' + man.toLocaleString() + '만' : ''); }
-  if (a >= 1e4) return s + m.toLocaleString() + '만';
-  return s + Math.round(a).toLocaleString();
+  if (a < 1e4) return s + Math.round(a).toLocaleString();
+  let m = Math.round(a / 1e4);   // 만 단위로 먼저 반올림해야 9,999.99만 → 1억으로 올라감
+  const parts = [];
+  for (const [u, d] of [['경', 1e12], ['조', 1e8], ['억', 1e4], ['만', 1]]) {   // 만 단위 기준 자릿수
+    const q = Math.floor(m / d); if (q) { parts.push(q.toLocaleString() + u); m -= q * d; }
+  }
+  return s + parts.slice(0, 3).join(' ');   // 큰 단위 3개까지 (예: 1조 2,345억 6,789만)
 }
 const won = (v) => (v == null || !isFinite(v)) ? '-' : Math.round(v).toLocaleString('ko-KR') + '원';
 function ago(t) {
@@ -1230,7 +1235,7 @@ async function recordVisit() {
 
 // ---------------- 계산기 위젯 (PC 화면에서만 보임) ----------------
 // "2억 8480만 × 11", "(1억+5000만)/3", "100억*3%" 같은 식을 계산. eval 안 씀
-const CALC_UNITS = { '억': 1e8, '만': 1e4, '천': 1e3 };
+const CALC_UNITS = { '경': 1e16, '조': 1e12, '억': 1e8, '만': 1e4, '천': 1e3 };
 function calcEval(src) {
   const s = String(src || '').replace(/[\s,]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
   if (!s) return null;
@@ -1464,6 +1469,51 @@ function flameScore(ls, main) {
   return { grade: stat + att * 4 + all * 10, stat, att, all, bd, chu: w ? 8 - w.tier : null };   // 보스 무기 7단계 = 1추
 }
 
+// 이 추옵 이상이 나올 확률 (정확 계산): 보스 장비는 옵션 4개를 겹치지 않게 고르고(모든 조합 같은 확률) 줄마다 단계를 따로 뽑음
+const FL_ODDS_KINDS = [['powerful', '강력한·타오르는'], ['eternal', '영원한·검은·재설정'], ['abyss', '심연']];
+const flKindOf = (type) => ({ burning: 'powerful', black: 'eternal', reset: 'eternal' }[type] || type);
+const _flDist = {};
+function flameTail(item, main, kind) {   // 방어구·장신구: 추옵급 g 이상 확률 함수
+  const key = item.id + '|' + main + '|' + kind; if (_flDist[key]) return _flDist[key];
+  const pool = flamePool(item.weapon, item.lv), L = item.lv, mag = main === 'INT';
+  const pt = FLAMES[kind].p.map((x) => x / 100);   // 단계 3~7
+  const val = (o, t) => (o.t === 'single' && o.s[0] === main) ? fSingle(L) * t : (o.t === 'double' && o.s.includes(main)) ? fDouble(L) * t
+    : o.t === (mag ? 'matt' : 'att') ? t * 4 : o.t === 'all' ? t * 10 : 0;
+  const dp = [new Map([[0, 1]]), new Map(), new Map(), new Map(), new Map()];
+  for (const o of pool) {
+    for (let k = 3; k >= 0; k--) {
+      for (const [sc, w] of dp[k]) {
+        for (let i = 0; i < 5; i++) { if (!pt[i]) continue; const ns = sc + val(o, i + 3); dp[k + 1].set(ns, (dp[k + 1].get(ns) || 0) + w * pt[i]); }
+      }
+    }
+  }
+  const n = pool.length, comb = n * (n - 1) * (n - 2) * (n - 3) / 24;
+  const pts = [...dp[4].entries()].sort((a, b) => b[0] - a[0]); let acc = 0; const tail = [];
+  for (const [sc, w] of pts) { acc += w / comb; tail.push([sc, acc]); }
+  return (_flDist[key] = (g) => { let r = 0; for (const [sc, a] of tail) { if (sc >= g) r = a; else break; } return r; });
+}
+function flameChance(item, main, kind, ls) {   // 이 결과 이상(방어구: 추옵급, 무기: 공격력 단계)이 나올 확률
+  const sc = flameScore(ls, main);
+  if (item.weapon) {
+    if (!sc.chu) return null;
+    const n = flamePool(true, item.lv).length, tier = 8 - sc.chu, pt = FLAMES[kind].p;
+    let q = 0; for (let t = tier; t <= 7; t++) q += pt[t - 3] / 100;
+    return 4 / n * q;   // 공격력 줄이 4줄 안에 있을 확률 × 그 단계 이상
+  }
+  return flameTail(item, main, kind)(sc.grade);
+}
+const flCount = (p) => !p ? '나올 수 없음' : p >= 0.5 ? '거의 매번' : `평균 ${Math.round(1 / p).toLocaleString()}개`;
+function flameOddsHtml(item, main, ls, type) {
+  const sc = flameScore(ls, main);
+  const what = item.weapon ? (sc.chu ? `${sc.chu}추` : null) : `${sc.grade}급`;
+  if (!what) return '<span class="muted">공격력 줄이 없어서 기댓값은 계산 안 해요</span>';
+  const cur = flKindOf(type);
+  return `<b>${what}</b>${item.weapon ? ' 이상(공격력 단계 기준)' : ' 이상'}이 나올 확률<br>` + FL_ODDS_KINDS.map(([k, label]) => {
+    const p = flameChance(item, main, k, ls);
+    return `<span${k === cur ? ' style="font-weight:700"' : ''}>${label} ${p ? (p * 100 < 0.01 ? (p * 100).toFixed(4) : (p * 100).toFixed(2)) + '%' : '0%'} · ${flCount(p)}</span>`;
+  }).join('<br>');
+}
+
 // ===== 큐브 (공식 옵션표: DB toy_data 'black', 'addi') =====
 const CUBE_GRADE = ['노멀', '레어', '에픽', '유니크', '레전드리'];
 const famOf = (name) => name.replace(/\d+(\.\d+)?(?!\d|레벨)/g, '#');
@@ -1525,7 +1575,7 @@ function sfCost(s, o, guard) {
 // 흔적 복구 (2026-03-19 개편): 흔적은 파괴 직전 성급(23성 이상은 22성). 메소 + 같은 장비 n개로 그 성급 복구, 또는 장비 1개로 12성 복구
 const RESTORE_200 = { 15: 4.33e8, 16: 10.5e8, 17: 17.7e8, 18: 40.1e8, 19: 66.5e8, 20: 118e8, 21: 148e8, 22: 242e8 };   // 200제 복구 메소
 const restoreItems = (t) => t <= 18 ? 1 : t <= 20 ? 2 : t === 21 ? 3 : 4;
-function restoreMeso(L, t, o) {   // 200제 외 레벨은 200제 × (레벨/200)³로 추정
+function restoreMeso(L, t, o) {   // 200제 × (레벨/200)³ — 나무위키 140·160·200·250제 복구표와 같음
   const l = Math.floor(L / 10) * 10, base = RESTORE_200[t] || 0;
   return Math.round(base * Math.pow(l / 200, 3) * (o.rsale ? 0.8 : 1) / 1e4) * 1e4;
 }
@@ -1578,6 +1628,38 @@ function fgListHtml() {
     return `<button class="fg-it ${x.id === FG.sel ? 'on' : ''}" data-id="${esc(x.id)}">${fgIcon(x, 'fg-ic')}<span>${esc(x.name)}${badge}<small>${x.set} · Lv.${x.lv} · ${PART_NAME[x.part]}</small></span></button>`;
   }).join('') || '<div class="muted small">검색 결과가 없어요</div>';
 }
+// ===== 스타포스로 오르는 능력치 (KMS 2025-03 개편 30성 기준, 나무위키·maplestorywiki 표) =====
+// 직업 스탯만 오름(전사 STR·DEX, 마법사 INT·LUK, 궁수 DEX·STR, 공용은 4개 모두). 23성부터는 공격력·마력만.
+const SF_JOBSTAT = { 전사: ['S', 'D'], 마법사: ['I', 'L'], 궁수: ['D', 'S'], 도적: ['L', 'D'], 해적: ['S', 'D'] };
+const sfBracket = (L) => L >= 250 ? 250 : L >= 200 ? 200 : L >= 160 ? 160 : L >= 150 ? 150 : L >= 138 ? 140 : 130;
+const SF_STAT16 = { 130: 7, 140: 9, 150: 11, 160: 13, 200: 15, 250: 17 };   // 16~22성 별당 스탯
+const SF_ARMOR_ATK140 = [8, 9, 10, 11, 12, 13, 15, 17, 19, 21, 22, 23, 24, 25, 26];   // 16~30성 방어구·장신구 공·마 (140제)
+const SF_ARMOR_ADD = { 130: -1, 140: 0, 150: 1, 160: 2, 200: 4, 250: 6 };            // 레벨 구간별 더하는 값
+const SF_WEAPON_ATK = { 200: [13, 13, 14, 14, 15, 16, 17, 34, 35, 36, 37, 38, 39, 40, 41] };   // 16~30성 무기 공격력(마력) — 목록의 무기는 모두 200제
+const SF_HP_ARMOR = [5, 5, 10, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];
+const SF_HP_WEAPON = [5, 5, 5, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];
+function sfStats(item, star) {
+  const o = {}; if (!item.sf || !star) return o;
+  const add = (k, v) => { if (v) o[k] = (o[k] || 0) + v; };
+  const b = sfBracket(item.lv), keys = SF_JOBSTAT[item.job] || ['S', 'D', 'I', 'L'], base = item.st || {};
+  const hpOk = item.weapon || ![10, 11, 15, 16].includes(item.part);   // 신발·장갑·얼굴·눈장식은 HP 없음
+  for (let i = 1; i <= star; i++) {
+    const st = i <= 5 ? 2 : i <= 15 ? 3 : i <= 22 ? SF_STAT16[b] : 0;
+    for (const k of keys) add(k, st);
+    if (i <= 15) {
+      if (hpOk) add('H', (item.weapon ? SF_HP_WEAPON : SF_HP_ARMOR)[i - 1]);
+      if (item.weapon) {
+        add('M', SF_HP_WEAPON[i - 1]);
+        if (base.P) add('P', Math.round(base.P / 50) + 1);   // (순수 공격력)/50 반올림 + 1 (주문서 미반영)
+        if (base.A) add('A', Math.round(base.A / 50) + 1);
+      } else if (item.part === 11 && [5, 7, 9, 11, 13, 14, 15].includes(i)) { add('P', 1); add('A', 1); }
+    } else {
+      if (item.weapon) { const v = (SF_WEAPON_ATK[b] || SF_WEAPON_ATK[200])[i - 16]; if (base.P) add('P', v); if (base.A) add('A', v); }
+      else { const v = SF_ARMOR_ATK140[i - 16] + SF_ARMOR_ADD[b]; add('P', v); add('A', v); }
+    }
+  }
+  return o;
+}
 const STAT_ROWS = [['S', 'STR'], ['D', 'DEX'], ['I', 'INT'], ['L', 'LUK'], ['H', '최대 HP'], ['Hr', '최대 HP', '%'], ['M', '최대 MP'], ['P', '공격력'], ['A', '마력'], ['F', '방어력'], ['Sp', '이동속도'], ['J', '점프력'], ['B', '보스 몬스터 공격 시 데미지', '%'], ['Ig', '몬스터 방어율 무시', '%'], ['Dm', '데미지', '%'], ['All', '올스탯', '%']];
 function flameStats(item, lines) {   // 추가옵션 → 능력치 키별 합계
   const f = {}, add = (k, v) => { f[k] = (f[k] || 0) + v; };
@@ -1617,10 +1699,11 @@ function tipHtml(item, s) {
   const { f, lvl } = flameStats(item, item.flame ? s.flame : null);
   const base = item.st || {};
   const jobs = ['초보자', '전사', '마법사', '궁수', '도적', '해적'].map((j) => `<span class="${!item.job || item.job === j ? '' : 'dim'}">${j}</span>`).join(' ');
+  const sfv = sfStats(item, s.star);
   const statLines = STAT_ROWS.map(([k, label, pct]) => {
-    const b = base[k] || 0, fv = f[k] || 0; if (!b && !fv) return '';
+    const b = base[k] || 0, fv = f[k] || 0, sv = sfv[k] || 0; if (!b && !fv && !sv) return '';
     const u = pct || '';
-    return fv ? `<div class="tt-st"><span class="tot">${label} : +${(b + fv).toLocaleString()}${u}</span> <span class="brk">(${b.toLocaleString()}${u} <span class="tt-fl">+${fv.toLocaleString()}${u}</span>)</span></div>`
+    return fv || sv ? `<div class="tt-st"><span class="tot">${label} : +${(b + fv + sv).toLocaleString()}${u}</span> <span class="brk">(${b.toLocaleString()}${u}${fv ? ` <span class="tt-fl">+${fv.toLocaleString()}${u}</span>` : ''}${sv ? ` <span class="tt-sf">+${sv.toLocaleString()}${u}</span>` : ''})</span></div>`
       : `<div class="tt-st">${label} : +${b.toLocaleString()}${u}</div>`;
   }).join('');
   const reqLv = lvl ? `${Math.max(0, item.lv - lvl)} <span class="tt-fl">(-${lvl})</span>` : item.lv;
@@ -1640,7 +1723,7 @@ function tipSubHtml(item, s) {   // 툴팁 밑 요약 (게임 툴팁에는 없�
     if (s.flame) { const sc = flameScore(s.flame, main); out.push(`추옵 ${item.weapon ? (sc.chu ? `${main === 'INT' ? '마력' : '공격력'} ${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음') : `<b>${sc.grade}급</b>`} <span class="muted">(${s.flame.map((l) => l.tier).join('·')}단계)</span>`); }
     else out.push('<span class="muted">추옵 없음</span>');
   }
-  if (item.sf) out.push(`스타포스 <b>${s.star}성</b> / ${sfMax(item.lv)}성 <span class="muted">(별로 오르는 능력치는 미포함)</span>`);
+  if (item.sf) out.push(`스타포스 <b>${s.star}성</b> / ${sfMax(item.lv)}성`);
   return out.join(' · ');
 }
 function famOptions(sel, D, item, prefer) {
@@ -1674,10 +1757,12 @@ function fgRender(fx) {
     $('#fgWeaponBase').hidden = true;
     $('#fgFlameTargetA').hidden = item.weapon; $('#fgFlameTargetW').hidden = !item.weapon;
   }
+  $('#fgFlameOdds').hidden = !item.flame || !s.flame;
+  if (item.flame && s.flame) $('#fgFlameOdds').innerHTML = '지금 추옵 · ' + flameOddsHtml(item, main, s.flame, $('#fgFlame').value);
   $('#fgFlamePick').hidden = !fgPend || fgPend.id !== item.id;
   if (fgPend && fgPend.id === item.id) {
     $('#fgFlamePick').innerHTML = `<div class="small muted">검은 환생의 불꽃 결과 — 바꿀까요?</div>` + fgPend.lines.map((l) => `<div class="fl-new">${flameText(l, item.st)} <span class="muted small">(${l.tier}단계)</span></div>`).join('') +
-      `<div class="small" style="margin:4px 0">${item.weapon ? (() => { const sc = flameScore(fgPend.lines, main); return sc.chu ? `${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음'; })() : flameScore(fgPend.lines, main).grade + '급'}</div>` +
+      `<div class="small" style="margin:4px 0">${item.weapon ? (() => { const sc = flameScore(fgPend.lines, main); return sc.chu ? `${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음'; })() : flameScore(fgPend.lines, main).grade + '급'}${(() => { const p = flameChance(item, main, flKindOf($('#fgFlame').value), fgPend.lines); return p ? ` <span class="muted">(${flCount(p)}짜리)</span>` : ''; })()}</div>` +
       '<div class="fg-row"><button class="btn primary" data-act="flameTake">새 옵션으로</button><button class="btn" data-act="flameKeep">원래대로</button></div>';
   }
   // 큐브
@@ -1707,7 +1792,7 @@ function fgRender(fx) {
     (hasB ? `블랙 큐브 <b>${(s.pot.used - s.pot.prime).toLocaleString()}개</b>${s.pot.prime ? ` · 프라임 큐브 ${s.pot.prime.toLocaleString()}개` : ''}${s.pot.grade < 4 && s.pot.lines ? ` <span class="muted">(다음 등급 보장까지 ${B.ceil[s.pot.grade - 1] - s.pot.fails[s.pot.grade - 1]}번)</span>` : ''}<br>` : '') +
     (hasA ? `에디셔널 큐브 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b>${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
     (item.sf ? `스타포스 강화비 <b>${meso(s.meso)}</b> · 강화 ${s.tries.toLocaleString()}번 · 파괴 <b>${s.destroys}번</b><br>` +
-      (s.rMeso ? `흔적 복구 메소 ${meso(s.rMeso)}${Math.floor(item.lv / 10) * 10 !== 200 ? ' <span class="muted">(200제 기준 추정)</span>' : ''}<br>` : '') +
+      (s.rMeso ? `흔적 복구 메소 ${meso(s.rMeso)}<br>` : '') +
       (sfSpares(s) ? `노작 ${sfSpares(s)}개 × ${s.spare ? meso(s.spare * 1e8) : '<span class="muted">노작값 미입력</span>'}${s.spare ? ` = ${meso(sfSpares(s) * s.spare * 1e8)}` : ''}<br>` : '') +
       `<b>스타포스 총비용 ${meso(sfTotal(s, (s.spare || 0) * 1e8))} 메소</b>${s.star ? ` <span class="muted">(${s.star}성까지)</span>` : ''}<br>` : '') +
     '<button class="btn small" data-act="itemReset" style="margin-top:6px">이 아이템 처음부터</button>';
@@ -1726,7 +1811,7 @@ function fgAct(act) {
   const s = fgState(item), main = $('#fgMain').value;
   const type = $('#fgFlame').value, choose = FLAMES[type].choose;
   const B = FG.data.black, A = FG.data.addi, lv = lvKey(item.lv);
-  const flLabel = (ls) => { const sc = flameScore(ls, main); return item.weapon ? (sc.chu ? `${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음') : `${sc.grade}급`; };
+  const flLabel = (ls) => { const sc = flameScore(ls, main), p = flameChance(item, main, flKindOf(type), ls); return (item.weapon ? (sc.chu ? `${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음') : `${sc.grade}급`) + (p ? ` <span class="muted">(${flCount(p)}짜리)</span>` : ''); };
   const cubeLabel = (c) => c.lines.map((l) => `<span class="g${l.g}">${esc(l.name)}</span>`).join(' / ');
   let fx = null;
   if (act.startsWith('flame') && act !== 'flameTake' && act !== 'flameKeep' && fgPend) return toast('검은 환생의 불꽃: 먼저 새 옵션/원래대로를 골라주세요');
