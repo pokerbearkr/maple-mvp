@@ -88,6 +88,33 @@
   .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
   .demo { background: var(--accent-soft); color: var(--accent); padding: 6px 16px; font-size: 12px; text-align: center; }
   @media (max-width: 640px) { .bar { gap: 8px; } h1 { font-size: 15px; } main { padding: 10px; } }
+
+  /* 계산기 위젯: PC 화면(넓은 화면 + 마우스)에서만 보임 */
+  .calc { position: fixed; right: 18px; bottom: 18px; z-index: 15; }
+  .calc-fab { font: inherit; font-size: 13px; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 999px;
+              padding: 9px 15px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .calc-panel { width: 330px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .calc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .calc-head b { font-size: 14px; }
+  .calc-head .x { margin-left: auto; }
+  .calc-modes { display: flex; gap: 4px; margin-bottom: 8px; }
+  .calc-modes button { flex: 1; font: inherit; font-size: 12px; padding: 5px 0; border: 1px solid var(--line); background: transparent;
+                       color: var(--sub); border-radius: 7px; cursor: pointer; }
+  .calc-modes button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  #calcIn { width: 100%; box-sizing: border-box; font-size: 15px; padding: 8px 10px; }
+  .calc-res { font-size: 20px; font-weight: 700; margin: 8px 2px 0; font-variant-numeric: tabular-nums; }
+  .calc-res.err { font-size: 13px; font-weight: 500; color: var(--bad); }
+  .calc-raw { font-size: 12px; color: var(--sub); margin: 2px 2px 8px; min-height: 15px; }
+  .calc-rows { border-top: 1px solid var(--line); padding-top: 6px; }
+  .calc-rows div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 3px 2px; }
+  .calc-rows span { color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .calc-rows b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .calc-rows .h { font-size: 11px; color: var(--sub); padding-top: 6px; }
+  .calc-hist { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .calc-hist button { font: inherit; font-size: 11px; border: 1px solid var(--line); background: transparent; color: var(--sub);
+                      border-radius: 6px; padding: 2px 7px; cursor: pointer; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 1023px), (hover: none) { .calc { display: none !important; } }
 </style>
 </head>
 <body>
@@ -242,6 +269,18 @@
   <div class="dlg-h"><b id="dlgTitle"></b><span id="dlgTags"></span><span class="spacer"></span><button class="x" id="dlgClose" title="닫기">✕</button></div>
   <div class="dlg-b" id="dlgBody"></div>
 </dialog>
+<aside class="calc" id="calc">
+  <button class="calc-fab" id="calcFab" title="계산기 열기">🧮 계산기</button>
+  <div class="calc-panel" id="calcPanel" hidden>
+    <div class="calc-head"><b>계산기</b><span class="small muted">억·만 단위로 써도 돼요</span><button class="x" id="calcClose" title="접기 (Esc)">✕</button></div>
+    <div class="calc-modes" id="calcModes"><button data-mode="meso">메소</button><button data-mode="won">원</button><button data-mode="credit">크레딧</button></div>
+    <input id="calcIn" autocomplete="off" spellcheck="false">
+    <div class="calc-res" id="calcRes">-</div>
+    <div class="calc-raw" id="calcRaw"></div>
+    <div class="calc-rows" id="calcRows"></div>
+    <div class="calc-hist" id="calcHist"></div>
+  </div>
+</aside>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -742,6 +781,7 @@ function render() {
   if (ui.tab === 'manage') renderManage();
   if (ui.tab === 'plan') renderPlan();
   if (ui.tab === 'settings') renderSettings();
+  calcUpdate();
 }
 async function refresh() {
   try { await loadAll(); render(); }
@@ -888,8 +928,113 @@ async function recordVisit() {
   } catch { /* 방문자 수는 못 불러와도 사이트는 그대로 */ }
 }
 
+// ---------------- 계산기 위젯 (PC 화면에서만 보임) ----------------
+// "2억 8480만 × 11", "(1억+5000만)/3", "100억*3%" 같은 식을 계산. eval 안 씀
+const CALC_UNITS = { '억': 1e8, '만': 1e4, '천': 1e3 };
+function calcEval(src) {
+  const s = String(src || '').replace(/[\s,]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+  if (!s) return null;
+  let i = 0;
+  const num = () => {   // 2억8480만5000 처럼 단위가 붙은 숫자는 이어서 더함
+    let total = 0, any = false;
+    while (i < s.length) {
+      const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+      if (!m) break;
+      i += m[0].length; any = true;
+      let v = parseFloat(m[0]); const u = CALC_UNITS[s[i]];
+      if (u) { v *= u; i++; }
+      total += v;
+      if (!u) break;
+    }
+    if (!any) throw new Error('식');
+    return total;
+  };
+  const factor = () => {
+    if (s[i] === '-') { i++; return -factor(); }
+    if (s[i] === '+') { i++; return factor(); }
+    if (s[i] === '(') { i++; const v = expr(); if (s[i] !== ')') throw new Error('괄호'); i++; return v; }
+    let v = num();
+    if (s[i] === '%') { i++; v /= 100; }
+    return v;
+  };
+  const term = () => { let v = factor(); while (s[i] === '*' || s[i] === '/') { const op = s[i++]; const w = factor(); v = op === '*' ? v * w : v / w; } return v; };
+  const expr = () => { let v = term(); while (s[i] === '+' || s[i] === '-') { const op = s[i++]; const w = term(); v = op === '+' ? v + w : v - w; } return v; };
+  const v = expr();
+  if (i < s.length) throw new Error('식');
+  return isFinite(v) ? v : null;
+}
+let calc = Object.assign({ open: false, mode: 'meso', exprs: {}, hist: [] }, LS.get('calc', {}));
+const calcExpr = () => (calc.exprs || {})[calc.mode] || '';   // 메소/원/크레딧 칸마다 식을 따로 기억
+const saveCalc = () => LS.set('calc', calc);
+const CALC_HINT = { meso: '예: 2억 8480만 × 11', won: '예: 5만 (원)', credit: '예: 50000 (크레딧)' };
+function calcTop(credit, n) {   // 효율 상위 상품 (크레딧 탭 / 효율 랭킹과 같은 기준)
+  return D.products.filter((p) => p.enabled && !hidden.has(p.id) && (p.shop === 'credit') === credit).map(compute)
+    .filter((c) => c.meso != null && (credit ? c.perCredit != null : c.per10k != null))
+    .sort((a, b) => credit ? b.perCredit - a.perCredit : b.per10k - a.per10k).slice(0, n);
+}
+function calcUpdate() {
+  const panel = $('#calcPanel'); if (!panel) return;
+  $('#calcFab').hidden = calc.open; panel.hidden = !calc.open;
+  if (!calc.open) return;
+  for (const b of document.querySelectorAll('#calcModes button')) b.classList.toggle('on', b.dataset.mode === calc.mode);
+  const inp = $('#calcIn'); inp.placeholder = CALC_HINT[calc.mode];
+  if (inp.value !== calcExpr()) inp.value = calcExpr();
+  let v = null, bad = false;
+  try { v = calcEval(calcExpr()); } catch { bad = true; }
+  const res = $('#calcRes'), raw = $('#calcRaw');
+  res.classList.toggle('err', bad);
+  const rows = [];
+  const row = (label, val) => rows.push(`<div><span title="${esc(label)}">${esc(label)}</span><b>${val}</b></div>`);
+  if (bad) { res.textContent = '식을 확인해주세요'; raw.textContent = ''; }
+  else if (v == null) { res.textContent = '-'; raw.textContent = ''; }
+  else {
+    const fee = settings.fee / 100, rmt = rmtWon(), mm = mesoMarket().mepo_per_100m, mmWon = mm ? mm * settings.rate / 100 : null;
+    if (calc.mode === 'meso') {
+      res.textContent = meso(v) + ' 메소'; raw.textContent = n0(v);
+      row(`수수료 ${settings.fee}% 떼면`, meso(v * (1 - fee)));
+      row(rmt ? `엄거래로 치면 (1억 = ${n0(rmt)}원)` : '엄거래로 치면 (설정에서 시세 입력)', rmt ? won(v / 1e8 * rmt) : '-');
+      row(mmWon ? `메소마켓으로 치면 (1억 = ${n0(mm)}메포)` : '메소마켓으로 치면 (시세 없음)', mmWon ? won(v / 1e8 * mmWon) : '-');
+    } else if (calc.mode === 'won') {
+      res.textContent = won(v); raw.textContent = v >= 1e4 ? meso(v) + '원' : '';
+      row('엄거래로 사면', rmt ? meso(v / rmt * 1e8) : '-');
+      row('메소마켓으로 사면', mmWon ? meso(v / mmWon * 1e8) : '-');
+      const top = calcTop(false, 3);
+      if (top.length) rows.push('<div class="h">MVP작으로 사서 팔면 (효율 순)</div>');
+      for (const c of top) {
+        const k = Math.floor(v / c.cost);
+        row(`${c.p.name} ${k}번`, k ? meso(k * c.meso) : `1번에 ${won(c.cost)}`);
+      }
+    } else {
+      res.textContent = n0(v) + ' 크레딧'; raw.textContent = '';
+      const top = calcTop(true, 4);
+      if (top.length) rows.push('<div class="h">크레딧 상품 사서 팔면 (1크레딧당 메소 순)</div>');
+      else row('시세 있는 크레딧 상품이 없어요', '-');
+      for (const c of top) {
+        const k = Math.floor(v / c.p.cash_price);
+        row(`${c.p.name} ${k}개`, k ? meso(k * c.meso) : `1개에 ${n0(c.p.cash_price)}`);
+      }
+    }
+  }
+  $('#calcRows').innerHTML = rows.join('');
+  $('#calcHist').innerHTML = (calc.hist || []).map((h, idx) => `<button data-h="${idx}" title="${esc(h)}">${esc(h)}</button>`).join('');
+}
+$('#calcFab').onclick = () => { calc.open = true; saveCalc(); calcUpdate(); $('#calcIn').focus(); };
+$('#calcClose').onclick = () => { calc.open = false; saveCalc(); calcUpdate(); };
+$('#calcModes').onclick = (e) => { const m = e.target.closest('button')?.dataset.mode; if (m) { calc.mode = m; saveCalc(); calcUpdate(); $('#calcIn').focus(); } };
+$('#calcIn').oninput = (e) => { calc.exprs = Object.assign({}, calc.exprs, { [calc.mode]: e.target.value }); saveCalc(); calcUpdate(); };
+$('#calcIn').onkeydown = (e) => {
+  if (e.key === 'Escape') { calc.open = false; saveCalc(); calcUpdate(); }
+  const ex = calcExpr().trim();
+  if (e.key === 'Enter' && ex) {
+    let ok = true; try { ok = calcEval(ex) != null; } catch { ok = false; }
+    if (ok) { calc.hist = [ex, ...(calc.hist || []).filter((h) => h !== ex)].slice(0, 6); saveCalc(); calcUpdate(); }
+  }
+};
+$('#calcHist').onclick = (e) => { const i = e.target.closest('button')?.dataset.h; if (i != null) { calc.exprs = Object.assign({}, calc.exprs, { [calc.mode]: calc.hist[i] }); saveCalc(); calcUpdate(); $('#calcIn').focus(); } };
+
 // ---------------- 시작 ----------------
 if (DEMO) $('#demo').hidden = false;
+calcUpdate();
 refresh();
 recordVisit();
 loadSnippets();
