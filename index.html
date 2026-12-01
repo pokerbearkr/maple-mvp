@@ -185,6 +185,14 @@
   .fg-pick .fl-new { color: var(--good); }
   .fg-totals { font-size: 13px; line-height: 1.75; }
   @media (max-width: 1150px) { .fg-items { max-height: 230px; } }
+
+  .fg-it { display: flex; gap: 8px; align-items: center; }
+  .fg-ic { width: 28px; height: 28px; object-fit: contain; flex: none; image-rendering: pixelated; }
+  .noicon { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .tip-head { display: flex; align-items: center; gap: 12px; justify-content: center; margin-top: 8px; }
+  .tip-icon { width: 52px; height: 52px; object-fit: contain; image-rendering: pixelated; background: #2a2b35; border: 1px solid #3b3c48; border-radius: 8px; padding: 4px; }
+  .tip .noicon { background: #2a2b35; color: #b8b9c2; font-size: 18px; }
+  .tip-head .tip-name, .tip-head .tip-grade { text-align: left; margin: 0; }
 </style>
 </head>
 <body>
@@ -338,6 +346,7 @@
           <h3>에디셔널 잠재능력 <span class="small muted">에디셔널 큐브</span></h3>
           <div class="fg-row"><button class="btn primary" data-act="addi1">에디셔널 큐브</button><button class="btn" data-act="addi10">10번</button><button class="btn" data-act="addiPrime" title="레전드리에서만, 첫 줄 고정">프라임 에디</button></div>
           <div class="fg-row small"><select id="fgAddiFam" style="max-width:170px"></select> 합계 ≥ <input id="fgAddiSum" type="number" min="0" value="21" style="width:56px"><button class="btn" data-act="addiAuto">목표까지</button></div>
+          <div class="small muted" id="fgAddiNa" hidden></div>
         </div>
         <div class="card fg-box" id="fgSfBox">
           <h3>스타포스 <span class="small muted">2025-03 개편 기준</span></h3>
@@ -361,7 +370,7 @@
       </div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
-      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편 기준(하락 없음, 최대 30성)이고, 파괴되면 12성으로 복구(스페어 1개)하는 걸로 쳐요. 스타포스로 오르는 능력치와 기본 옵션은 표시하지 않아요. 아이템 이름은 전사 기준이에요.</p>
+      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편 기준(하락 없음, 최대 30성)이고, 파괴되면 12성으로 복구(스페어 1개)하는 걸로 쳐요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io, KMS 1.2.389)에서 가져왔고, 그 뒤에 나온 아이템(광휘 일부, 에테르넬 신발·장갑·망토)은 아이콘·기본 옵션이 없어요. 스타포스로 오르는 능력치는 표시하지 않아요. 아이템 이름은 전사 기준이에요.</p>
     </div>
   </section>
 
@@ -1303,21 +1312,50 @@ function pickW(items, w) {
 }
 
 // ===== 아이템 목록 (이름은 전사 기준) =====
-const PART_NAME = { 1: '무기', 2: '엠블렘', 3: '보조무기', 6: '모자', 7: '상의', 8: '한벌옷', 9: '하의', 10: '신발', 11: '장갑', 12: '망토', 13: '벨트', 14: '어깨장식', 15: '얼굴장식', 16: '눈장식', 17: '귀고리', 18: '반지', 19: '펜던트' };
+const PART_NAME = { 1: '무기', 2: '엠블렘', 3: '보조무기', 6: '모자', 7: '상의', 8: '한벌옷', 9: '하의', 10: '신발', 11: '장갑', 12: '망토', 13: '벨트', 14: '어깨장식', 15: '얼굴장식', 16: '눈장식', 17: '귀고리', 18: '반지', 19: '펜던트', 99: '포켓 아이템' };
 const NO_FLAME = new Set([2, 3, 14, 18]);   // 엠블렘·보조무기·어깨장식·반지는 추가옵션 없음
-const NO_SF = new Set([2, 3]);              // 엠블렘·보조무기는 스타포스 없음
-const fgIt = (set, name, part, lv) => ({ id: name, set, name, part, lv, flame: !NO_FLAME.has(part), sf: !NO_SF.has(part), weapon: part === 1 });
+const NO_SF = new Set([2, 3, 99]);          // 엠블렘·보조무기·포켓은 스타포스 없음 (업그레이드 횟수 0)
+const NO_POT = new Set([99]);               // 포켓 아이템은 잠재·에디 없음
+// 기본 능력치 키: S D I L(스탯) H M(최대 HP/MP) P A(공/마) F(방어력) Sp J(이동속도·점프) B(보공%) Ig(방무%) Hr(HP%)
+const fgIt = (set, name, part, lv, icon, st) => ({ id: name, set, name, part, lv, icon, st: st || null, flame: !NO_FLAME.has(part), sf: !NO_SF.has(part), pot: !NO_POT.has(part), weapon: part === 1 });
 const FG_SETS = ['여명', '칠흑', '광휘', '아케인셰이드', '에테르넬'];
 const ITEMS = [
-  fgIt('여명', '데이브레이크 펜던트', 19, 140), fgIt('여명', '트와일라이트 마크', 15, 140), fgIt('여명', '에스텔라 이어링', 17, 160), fgIt('여명', '가디언 엔젤 링', 18, 160),
-  fgIt('칠흑', '루즈 컨트롤 머신 마크', 15, 160), fgIt('칠흑', '마력이 깃든 안대', 16, 160), fgIt('칠흑', '고통의 근원', 19, 160), fgIt('칠흑', '몽환의 벨트', 13, 200),
-  fgIt('칠흑', '커맨더 포스 이어링', 17, 200), fgIt('칠흑', '거대한 공포', 18, 200), fgIt('칠흑', '미트라의 분노', 2, 200), fgIt('칠흑', '저주받은 적의 마도서', 3, 160),
-  fgIt('광휘', '근원의 속삭임', 18, 250), fgIt('광휘', '황홀한 악몽', 18, 250), fgIt('광휘', '죽음의 맹세', 19, 250), fgIt('광휘', '오만의 원죄', 15, 250), fgIt('광휘', '굶주리는 핏빛 원혼', 16, 250),
-  fgIt('아케인셰이드', '아케인셰이드 투핸드소드', 1, 200), fgIt('아케인셰이드', '아케인셰이드 스태프', 1, 200), fgIt('아케인셰이드', '아케인셰이드 보우', 1, 200),
-  fgIt('아케인셰이드', '아케인셰이드 나이트햇', 6, 200), fgIt('아케인셰이드', '아케인셰이드 나이트슈트', 8, 200), fgIt('아케인셰이드', '아케인셰이드 나이트슈즈', 10, 200),
-  fgIt('아케인셰이드', '아케인셰이드 나이트글러브', 11, 200), fgIt('아케인셰이드', '아케인셰이드 나이트케이프', 12, 200), fgIt('아케인셰이드', '아케인셰이드 나이트숄더', 14, 200),
-  fgIt('에테르넬', '에테르넬 나이트헬름', 6, 250), fgIt('에테르넬', '에테르넬 나이트아머', 7, 250), fgIt('에테르넬', '에테르넬 나이트팬츠', 9, 250), fgIt('에테르넬', '에테르넬 나이트숄더', 14, 250),
+  fgIt('여명', '데이브레이크 펜던트', 19, 140, 1122443, { S: 8, D: 8, I: 8, L: 8, P: 2, A: 2, F: 100 }),
+  fgIt('여명', '트와일라이트 마크', 15, 140, 1012757, { S: 5, D: 5, I: 5, L: 5, P: 5, A: 5, F: 100 }),
+  fgIt('여명', '에스텔라 이어링', 17, 160, 1032330, { S: 7, D: 7, I: 7, L: 7, H: 300, M: 300, P: 2, A: 2, F: 100 }),
+  fgIt('여명', '가디언 엔젤 링', 18, 160, 1113313, { S: 5, D: 5, I: 5, L: 5, H: 200, M: 200, P: 2, A: 2 }),
+  fgIt('칠흑', '루즈 컨트롤 머신 마크', 15, 160, 1012632, { S: 10, D: 10, I: 10, L: 10, P: 10, A: 10, F: 200 }),
+  fgIt('칠흑', '마력이 깃든 안대', 16, 160, 1022278, { S: 15, D: 15, I: 15, L: 15, P: 3, A: 3, F: 300 }),
+  fgIt('칠흑', '고통의 근원', 19, 160, 1122430, { S: 10, D: 10, I: 10, L: 10, P: 3, A: 3, F: 200 }),
+  fgIt('칠흑', '몽환의 벨트', 13, 200, 1132308, { S: 50, D: 50, I: 50, L: 50, H: 150, M: 150, P: 6, A: 6, F: 150 }),
+  fgIt('칠흑', '커맨더 포스 이어링', 17, 200, 1032316, { S: 7, D: 7, I: 7, L: 7, H: 500, M: 500, P: 5, A: 5, F: 100 }),
+  fgIt('칠흑', '거대한 공포', 18, 200, 1113306, { S: 5, D: 5, I: 5, L: 5, H: 250, M: 250, P: 4, A: 4 }),
+  fgIt('칠흑', '미트라의 분노 : 전사', 2, 200, 1190555, { S: 40, D: 40, H: 700, P: 5, A: 5 }),
+  fgIt('칠흑', '저주받은 적의 마도서', 99, 160, 1162080, { S: 20, D: 10, I: 10, L: 10, H: 100, M: 100, P: 10, A: 10 }),
+  fgIt('광휘', '근원의 속삭임', 18, 250, null, { S: 10, D: 10, I: 10, L: 10, H: 500, M: 500, P: 5, A: 5 }),
+  fgIt('광휘', '황홀한 악몽', 18, 250, null),
+  fgIt('광휘', '죽음의 맹세', 19, 250, null, { S: 15, D: 15, I: 15, L: 15, Hr: 5, P: 5, A: 5, F: 200 }),
+  fgIt('광휘', '오만의 원죄', 15, 250, null),
+  fgIt('광휘', '굶주리는 핏빛 원혼', 16, 250, null),
+  fgIt('아케인셰이드', '아케인셰이드 투핸드소드', 1, 200, 1402259, { S: 100, D: 100, P: 295, B: 30, Ig: 20 }),
+  fgIt('아케인셰이드', '아케인셰이드 스태프', 1, 200, 1382265, { I: 100, L: 100, P: 218, A: 353, B: 30, Ig: 20 }),
+  fgIt('아케인셰이드', '아케인셰이드 보우', 1, 200, 1452257, { S: 100, D: 100, P: 276, Sp: 19, B: 30, Ig: 20 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트햇', 6, 200, 1004808, { S: 65, D: 65, P: 7, F: 600, Ig: 15 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트슈트', 8, 200, 1053063, { S: 85, D: 85, P: 9, F: 500, Ig: 10 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트슈즈', 10, 200, 1073158, { S: 40, D: 40, P: 9, F: 250, Sp: 10, J: 7 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트글러브', 11, 200, 1082695, { S: 40, D: 40, P: 9, F: 250 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트케이프', 12, 200, 1102940, { S: 35, D: 35, I: 35, L: 35, P: 6, A: 6, F: 450 }),
+  fgIt('아케인셰이드', '아케인셰이드 나이트숄더', 14, 200, 1152196, { S: 35, D: 35, I: 35, L: 35, P: 20, A: 20, F: 300 }),
+  fgIt('에테르넬', '에테르넬 나이트헬름', 6, 250, 1005980, { S: 80, D: 80, P: 10, F: 750, Ig: 15 }),
+  fgIt('에테르넬', '에테르넬 나이트아머', 7, 250, 1042433, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
+  fgIt('에테르넬', '에테르넬 나이트팬츠', 9, 250, 1062285, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
+  fgIt('에테르넬', '에테르넬 나이트슈즈', 10, 250, null),
+  fgIt('에테르넬', '에테르넬 나이트글러브', 11, 250, null),
+  fgIt('에테르넬', '에테르넬 나이트케이프', 12, 250, null),
+  fgIt('에테르넬', '에테르넬 나이트숄더', 14, 250, 1152212, { S: 51, D: 51, I: 51, L: 51, P: 28, A: 28, F: 450 }),
 ];
+const fgIcon = (x, cls) => x.icon ? `<img class="${cls}" src="https://maplestory.io/api/KMS/389/item/${x.icon}/icon" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} noicon',textContent:'${PART_NAME[x.part].slice(0, 1)}'}))">`
+  : `<span class="${cls} noicon">${PART_NAME[x.part].slice(0, 1)}</span>`;
 const lvKey = (L) => L >= 201 ? '250' : L >= 120 ? '160' : L >= 110 ? '110' : '100';   // 공식 옵션표 레벨 구간
 
 // ===== 환생의 불꽃 (추가옵션) =====
@@ -1365,7 +1403,7 @@ function flameText(l, base) {
     case 'all': return `올스탯 +${v}%`;
     case 'boss': return `보스 몬스터 데미지 +${v}%`;
     case 'dmg': return `데미지 +${v}%`;
-    case 'watt': case 'wmatt': return `${o.t === 'watt' ? '공격력' : '마력'} +${base ? Math.ceil(base * v / 100) : v.toFixed(1) + '%'}${base ? '' : ' <span class="muted">(기본 공격력 대비)</span>'}`;
+    case 'watt': case 'wmatt': { const b = base && typeof base === 'object' ? (o.t === 'watt' ? base.P : base.A) : base; return `${o.t === 'watt' ? '공격력' : '마력'} +${b ? Math.ceil(b * v / 100) : v.toFixed(1) + '%'}${b ? '' : ' <span class="muted">(기본 공격력 대비)</span>'}`; }
   }
 }
 function flameRoll(item, type) {
@@ -1487,13 +1525,30 @@ function fgListHtml() {
   return list.map((x) => {
     const s = FG.st[x.id];
     const badge = s && (s.star || s.flTotal || s.pot.used || s.addi.used) ? ` <span class="small" style="color:var(--accent)">${s.star ? s.star + '성' : '작업 중'}</span>` : '';
-    return `<button class="fg-it ${x.id === FG.sel ? 'on' : ''}" data-id="${esc(x.id)}">${esc(x.name)}${badge}<small>${x.set} · Lv.${x.lv} · ${PART_NAME[x.part]}</small></button>`;
+    return `<button class="fg-it ${x.id === FG.sel ? 'on' : ''}" data-id="${esc(x.id)}">${fgIcon(x, 'fg-ic')}<span>${esc(x.name)}${badge}<small>${x.set} · Lv.${x.lv} · ${PART_NAME[x.part]}</small></span></button>`;
   }).join('') || '<div class="muted small">검색 결과가 없어요</div>';
 }
 function cubeSec(c, title, empty) {
   if (!c.lines) return `<div class="tip-sec"><div class="h muted">${title} : ${empty}</div></div>`;
   return `<div class="tip-sec"><div class="h t${c.grade}">◈ ${CUBE_GRADE[c.grade]} ${title}</div>` +
     c.lines.map((l) => `<div class="tip-line t${l.g}">${esc(l.name)}</div>`).join('') + '</div>';
+}
+const STAT_ROWS = [['S', 'STR'], ['D', 'DEX'], ['I', 'INT'], ['L', 'LUK'], ['H', '최대 HP'], ['Hr', '최대 HP', '%'], ['M', '최대 MP'], ['P', '공격력'], ['A', '마력'], ['F', '방어력'], ['Sp', '이동속도'], ['J', '점프력'], ['B', '보스 몬스터 공격 시 데미지', '%'], ['Ig', '몬스터 방어율 무시', '%'], ['Dm', '데미지', '%'], ['All', '올스탯', '%']];
+function flameStats(item, lines) {   // 추가옵션 → 능력치 키별 합계
+  const f = {}, add = (k, v) => { f[k] = (f[k] || 0) + v; };
+  const SK = { STR: 'S', DEX: 'D', INT: 'I', LUK: 'L' };
+  let lvl = 0;
+  for (const l of lines || []) {
+    const t = l.o.t;
+    if (t === 'single' || t === 'double') for (const x of l.o.s) add(SK[x], l.v);
+    else if (t === 'hp') add('H', l.v); else if (t === 'mp') add('M', l.v);
+    else if (t === 'att') add('P', l.v); else if (t === 'matt') add('A', l.v);
+    else if (t === 'watt' || t === 'wmatt') { const b = item.st && item.st[t === 'watt' ? 'P' : 'A']; if (b) add(t === 'watt' ? 'P' : 'A', Math.ceil(b * l.v / 100)); }
+    else if (t === 'def') add('F', l.v); else if (t === 'speed') add('Sp', l.v); else if (t === 'jump') add('J', l.v);
+    else if (t === 'boss') add('B', l.v); else if (t === 'dmg') add('Dm', l.v); else if (t === 'all') add('All', l.v);
+    else if (t === 'lvl') lvl += l.v;
+  }
+  return { f, lvl };
 }
 function tipHtml(item, s) {
   const main = $('#fgMain').value;
@@ -1507,18 +1562,24 @@ function tipHtml(item, s) {
     }
     stars = `<div class="tip-stars">${rows.join('')}</div>`;
   }
-  const top = Math.max(s.pot.lines ? s.pot.grade : 0, s.addi.lines ? s.addi.grade : 0);
-  const gradeTxt = s.pot.lines ? `<div class="tip-grade t${s.pot.grade}">(${CUBE_GRADE[s.pot.grade]} 아이템)</div>` : '<div class="tip-grade muted">(잠재능력 미설정)</div>';
-  let fl = '';
-  if (item.flame) {
+  const gradeTxt = !item.pot ? '' : s.pot.lines ? `<div class="tip-grade t${s.pot.grade}">(${CUBE_GRADE[s.pot.grade]} 아이템)</div>` : '<div class="tip-grade muted">(잠재능력 미설정)</div>';
+  const { f, lvl } = flameStats(item, item.flame ? s.flame : null);
+  const base = item.st || {};
+  const statLines = STAT_ROWS.map(([k, label, pct]) => {
+    const b = base[k] || 0, fv = f[k] || 0; if (!b && !fv) return '';
+    const u = pct || '';
+    return `<div class="tip-line">${label} : <b>+${(b + fv).toLocaleString()}${u}</b>${fv ? ` <span class="muted">(</span>${b.toLocaleString()}${u} <span class="fl">+${fv.toLocaleString()}${u}</span><span class="muted">)</span>` : ''}</div>`;
+  }).join('');
+  let flSum = '';
+  if (item.flame && s.flame) {
     const sc = flameScore(s.flame, main);
-    fl = s.flame ? `<div class="tip-sec"><div class="h muted">추가옵션 ${item.weapon ? (sc.chu ? `· ${main === 'INT' ? '마력' : '공격력'} ${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '· 공격력 없음') : `· ${sc.grade}급`}</div>` +
-      s.flame.map((l) => `<div class="tip-line fl">${flameText(l, s.base)} <span class="muted">(${l.tier}단계)</span></div>`).join('') + '</div>'
-      : '<div class="tip-sec"><div class="h muted">추가옵션 : 없음</div></div>';
-  }
-  const info = `<div class="tip-sec"><div>장비분류 : ${PART_NAME[item.part]}</div><div>REQ LEV : ${item.lv}</div>${item.sf ? `<div>스타포스 : ${s.star}성 / 최대 ${sfMax(item.lv)}성</div>` : '<div class="muted">스타포스 강화 불가</div>'}</div>`;
-  return `${stars}<div class="tip-name">${esc(item.name)}</div>${gradeTxt}${info}${fl}${cubeSec(s.pot, '잠재옵션', '없음')}${cubeSec(s.addi, '에디셔널 잠재옵션', '없음')}` +
-    (top ? '' : '');
+    flSum = `<div class="small muted" style="margin-top:4px">추가옵션 ${item.weapon ? (sc.chu ? `${main === 'INT' ? '마력' : '공격력'} ${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음') : `${sc.grade}급`} · ${s.flame.map((l) => l.tier).join('·')}단계</div>`;
+  } else if (item.flame) flSum = '<div class="small muted" style="margin-top:4px">추가옵션 없음</div>';
+  const info = `<div class="tip-sec"><div>장비분류 : ${PART_NAME[item.part]}</div><div>REQ LEV : ${lvl ? `${Math.max(0, item.lv - lvl)} <span class="muted">(${item.lv} <span class="fl">-${lvl}</span>)</span>` : item.lv}</div>` +
+    (statLines || (item.st ? '' : '')) + (item.st ? '' : '<div class="small muted">기본 옵션 정보가 없어요 (최근 아이템)</div>') + flSum +
+    (item.sf ? `<div class="small muted" style="margin-top:4px">스타포스 ${s.star}성 / 최대 ${sfMax(item.lv)}성 (스타포스 능력치는 미포함)</div>` : '<div class="small muted" style="margin-top:4px">스타포스 강화 불가</div>') + '</div>';
+  const pots = item.pot ? `${cubeSec(s.pot, '잠재옵션', '없음')}${cubeSec(s.addi, '에디셔널 잠재옵션', '없음')}` : '<div class="tip-sec"><div class="h muted">잠재능력 · 에디셔널 잠재능력 : 설정 불가</div></div>';
+  return `${stars}<div class="tip-head">${fgIcon(item, 'tip-icon')}<div><div class="tip-name">${esc(item.name)}</div>${gradeTxt}</div></div>${info}${pots}`;
 }
 function famOptions(sel, D, item, prefer) {
   const lv = lvKey(item.lv), seen = [];
@@ -1547,22 +1608,23 @@ function fgRender(fx) {
   $('#fgFlameNa').hidden = item.flame;
   for (const el of $('#fgFlameBox').querySelectorAll('.fg-row')) el.hidden = !item.flame;
   if (item.flame) {
-    $('#fgWeaponBase').hidden = !item.weapon; $('#fgBase').value = s.base || '';
+    $('#fgWeaponBase').hidden = true;
     $('#fgFlameTargetA').hidden = item.weapon; $('#fgFlameTargetW').hidden = !item.weapon;
   }
   $('#fgFlamePick').hidden = !fgPend || fgPend.id !== item.id;
   if (fgPend && fgPend.id === item.id) {
-    $('#fgFlamePick').innerHTML = `<div class="small muted">검은 환생의 불꽃 결과 — 바꿀까요?</div>` + fgPend.lines.map((l) => `<div class="fl-new">${flameText(l, s.base)} <span class="muted small">(${l.tier}단계)</span></div>`).join('') +
+    $('#fgFlamePick').innerHTML = `<div class="small muted">검은 환생의 불꽃 결과 — 바꿀까요?</div>` + fgPend.lines.map((l) => `<div class="fl-new">${flameText(l, item.st)} <span class="muted small">(${l.tier}단계)</span></div>`).join('') +
       `<div class="small" style="margin:4px 0">${item.weapon ? (() => { const sc = flameScore(fgPend.lines, main); return sc.chu ? `${sc.chu}추 · 보공+뎀 ${sc.bd}%` : '공격력 없음'; })() : flameScore(fgPend.lines, main).grade + '급'}</div>` +
       '<div class="fg-row"><button class="btn primary" data-act="flameTake">새 옵션으로</button><button class="btn" data-act="flameKeep">원래대로</button></div>';
   }
   // 큐브
   const B = FG.data.black, A = FG.data.addi, lv = lvKey(item.lv);
-  const hasB = !!cubeTbl(B, item.part, lv, 1), hasA = !!cubeTbl(A, item.part, lv, 1);
+  const hasB = item.pot && !!cubeTbl(B, item.part, lv, 1), hasA = item.pot && !!cubeTbl(A, item.part, lv, 1);
   for (const [box, has, D] of [['#fgPotBox', hasB, B], ['#fgAddiBox', hasA, A]]) for (const el of $(box).querySelectorAll('.fg-row')) el.hidden = !has || !D;
-  $('#fgPotNa').hidden = hasB || !B;
-  $('#fgPotNa').textContent = B ? '이 아이템은 잠재능력이 없어요' : (DEMO ? '데모 모드에서는 확률표를 못 불러와요' : '확률표 불러오는 중…');
-  if (!B) $('#fgPotNa').hidden = false;
+  $('#fgPotNa').hidden = hasB && !!B;
+  $('#fgPotNa').textContent = !item.pot ? `${PART_NAME[item.part]}은 잠재능력이 없어요` : B ? '이 아이템은 잠재능력이 없어요' : (DEMO ? '데모 모드에서는 확률표를 못 불러와요' : '확률표 불러오는 중…');
+  $('#fgAddiNa').hidden = hasA && !!A;
+  $('#fgAddiNa').textContent = !item.pot ? `${PART_NAME[item.part]}은 에디셔널 잠재능력이 없어요` : A ? '이 아이템은 에디셔널 잠재능력이 없어요' : (DEMO ? '데모 모드에서는 확률표를 못 불러와요' : '확률표 불러오는 중…');
   const wlike = [1, 2, 3].includes(item.part);
   if (hasB) famOptions($('#fgPotFam'), B, item, wlike ? [mag ? '마력 +#%' : '공격력 +#%', '보스 몬스터 데미지 +#%'] : [`${main} +#%`]);
   if (hasA) famOptions($('#fgAddiFam'), A, item, wlike ? [mag ? '마력 +#%' : '공격력 +#%'] : [`${main} +#%`]);
@@ -1617,6 +1679,7 @@ function fgAct(act) {
     }
     case 'pot1': case 'pot10': case 'potPrime': case 'addi1': case 'addi10': case 'addiPrime': {
       const isPot = act.startsWith('pot'), D = isPot ? B : A, c = isPot ? s.pot : s.addi, prime = act.endsWith('Prime');
+      if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
       if (prime && c.grade < 4) return toast('프라임 큐브는 레전드리에서만 쓸 수 있어요');
       const n = act.endsWith('10') ? 10 : 1;
@@ -1629,6 +1692,7 @@ function fgAct(act) {
     }
     case 'potAuto': case 'addiAuto': {
       const isPot = act === 'potAuto', D = isPot ? B : A, c = isPot ? s.pot : s.addi;
+      if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
       const fam = $(isPot ? '#fgPotFam' : '#fgAddiFam').value, goal = Number($(isPot ? '#fgPotSum' : '#fgAddiSum').value) || 0, u0 = c.used;
       let hit = false;
