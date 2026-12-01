@@ -1563,7 +1563,7 @@ function cubeGoalChance(D, part, lv, fam, goal) {   // 레전드리에서 큐브
   let p = 0; for (const [v, w] of all) if (v >= goal - 1e-9) p += w;
   return p;
 }
-const pctTxt = (p) => p * 100 >= 0.01 ? (p * 100).toFixed(2) + '%' : (p * 100).toPrecision(2) + '%';
+const pctTxt = (p) => { const x = p * 100; return x >= 0.01 ? x.toFixed(2) + '%' : x.toFixed(Math.min(14, 1 - Math.floor(Math.log10(x)))) + '%'; };
 function fgGoalHints() {   // 목표 칸 아래: 목표가 나올 확률·평균 개수
   const item = fgItem(); if (!item) return;
   const main = $('#fgMain').value, lv = lvKey(item.lv);
