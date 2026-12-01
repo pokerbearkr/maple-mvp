@@ -212,6 +212,9 @@
   .tg1 { color: #66ccff; } .tg2 { color: #b580ff; } .tg3 { color: #ffcc00; } .tg4 { color: #ccff00; }
   .bd1 { border-color: #66ccff; } .bd2 { border-color: #b580ff; } .bd3 { border-color: #ffcc00; } .bd4 { border-color: #ccff00; }
   .tt-pl { color: #fff; }
+  .fg-busy { position: sticky; top: 64px; z-index: 5; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent, #e8772e); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .fg-busy .btn { background: #fff; color: #333; }
+  .fg-goal { margin-top: 4px; }
   .fg-odds { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg2, rgba(127,127,127,.08)); line-height: 1.7; }
   .tip.boom .tt { animation: fgBoom .6s ease; } .tip.up .tt { animation: fgUp .7s ease; }
   .tip.boom, .tip.up { animation: none; }
@@ -355,6 +358,7 @@
       </div>
 
       <div class="forge-act">
+        <div class="fg-busy" id="fgBusy" hidden></div>
         <div class="card fg-box" id="fgFlameBox">
           <h3>환생의 불꽃 <span class="small muted">추가옵션</span></h3>
           <div class="fg-row"><select id="fgFlame"></select></div>
@@ -363,6 +367,7 @@
           <div class="fg-row small"><span id="fgFlameTargetA">추옵급 ≥ <input id="fgFlTarget" type="number" min="1" value="150" style="width:64px"></span>
             <span id="fgFlameTargetW" hidden><input id="fgFlChu" type="number" min="1" max="5" value="2" style="width:44px">추 이내 · 보공+뎀 ≥ <input id="fgFlBd" type="number" min="0" value="0" style="width:50px">%</span>
             <button class="btn" data-act="flameAuto">목표까지</button></div>
+          <div class="small muted fg-goal" id="fgFlGoalOdds"></div>
           <div class="fg-pick" id="fgFlamePick" hidden></div>
           <div class="small fg-odds" id="fgFlameOdds" hidden></div>
           <div class="small muted" id="fgFlameNa" hidden>이 부위는 추가옵션이 없어요</div>
@@ -371,12 +376,14 @@
           <h3>잠재능력 <span class="small muted">블랙 큐브</span></h3>
           <div class="fg-row"><button class="btn primary" data-act="pot1">블랙 큐브</button><button class="btn" data-act="pot10">10번</button><button class="btn" data-act="potPrime" title="레전드리에서만, 첫 줄 고정">프라임 큐브</button></div>
           <div class="fg-row small"><select id="fgPotFam" style="max-width:170px"></select> 합계 ≥ <input id="fgPotSum" type="number" min="0" value="30" style="width:56px"><button class="btn" data-act="potAuto">목표까지</button></div>
+          <div class="small muted fg-goal" id="fgPotGoalOdds"></div>
           <div class="small muted" id="fgPotNa" hidden>이 아이템은 잠재능력이 없어요</div>
         </div>
         <div class="card fg-box" id="fgAddiBox">
           <h3>에디셔널 잠재능력 <span class="small muted">에디셔널 큐브</span></h3>
           <div class="fg-row"><button class="btn primary" data-act="addi1">에디셔널 큐브</button><button class="btn" data-act="addi10">10번</button><button class="btn" data-act="addiPrime" title="레전드리에서만, 첫 줄 고정">프라임 에디</button></div>
           <div class="fg-row small"><select id="fgAddiFam" style="max-width:170px"></select> 합계 ≥ <input id="fgAddiSum" type="number" min="0" value="21" style="width:56px"><button class="btn" data-act="addiAuto">목표까지</button></div>
+          <div class="small muted fg-goal" id="fgAddiGoalOdds"></div>
           <div class="small muted" id="fgAddiNa" hidden></div>
         </div>
         <div class="card fg-box" id="fgSfBox">
@@ -1545,6 +1552,55 @@ function cubeRoll(D, c, part, lv, prime) {   // c: { grade, lines, fails[3], use
 }
 const famSum = (c, fam) => (c.lines || []).filter((l) => famOf(l.name) === fam).reduce((a, l) => a + numOf(l.name), 0);
 
+function cubeGoalChance(D, part, lv, fam, goal) {   // 레전드리에서 큐브 1개로 목표 합계 이상이 나올 확률 (제한 옵션 규칙은 무시)
+  const tl = cubeTbl(D, part, lv, 4), tu = cubeTbl(D, part, lv, 3); if (!D || !tl) return null;
+  const dist = (t) => { const m = new Map(); let tot = 0; for (const r of t) tot += r[1]; for (const [ni, w] of t) { const nm = D.names[ni], v = famOf(nm) === fam ? numOf(nm) : 0; m.set(v, (m.get(v) || 0) + w / tot); } return m; };
+  const mix = (a, b, p) => { const m = new Map(); for (const [v, w] of a) m.set(v, (m.get(v) || 0) + w * p); for (const [v, w] of b) m.set(v, (m.get(v) || 0) + w * (1 - p)); return m; };
+  const conv = (a, b) => { const m = new Map(); for (const [v1, w1] of a) for (const [v2, w2] of b) { const v = Math.round((v1 + v2) * 100) / 100; m.set(v, (m.get(v) || 0) + w1 * w2); } return m; };
+  const L = dist(tl), U = tu ? dist(tu) : L;
+  const p2 = (D.prime2 || D.prime)[3] / 100, p3 = (D.prime3 || D.prime)[3] / 100;
+  const all = conv(conv(L, mix(L, U, p2)), mix(L, U, p3));
+  let p = 0; for (const [v, w] of all) if (v >= goal - 1e-9) p += w;
+  return p;
+}
+const pctTxt = (p) => p * 100 >= 0.01 ? (p * 100).toFixed(2) + '%' : (p * 100).toPrecision(2) + '%';
+function fgGoalHints() {   // 목표 칸 아래: 목표가 나올 확률·평균 개수
+  const item = fgItem(); if (!item) return;
+  const main = $('#fgMain').value, lv = lvKey(item.lv);
+  if (item.flame) {
+    const kind = flKindOf($('#fgFlame').value);
+    let p;
+    if (item.weapon) { const chu = Number($('#fgFlChu').value) || 1; p = chu >= 1 && chu <= 5 ? flameChance(item, main, kind, [{ o: { t: main === 'INT' ? 'wmatt' : 'watt' }, tier: 8 - chu, v: 0 }]) : 0; }
+    else p = flameTail(item, main, kind)(Number($('#fgFlTarget').value) || 0);
+    $('#fgFlGoalOdds').textContent = p ? `목표가 나올 확률 ${pctTxt(p)} · ${flCount(p)}${item.weapon ? ' (공격력 단계만 기준)' : ''}` : '이 불꽃으로는 나올 수 없는 목표예요';
+  }
+  for (const [D, famEl, sumEl, out] of [[FG.data.black, '#fgPotFam', '#fgPotSum', '#fgPotGoalOdds'], [FG.data.addi, '#fgAddiFam', '#fgAddiSum', '#fgAddiGoalOdds']]) {
+    const el = $(out); if (!item.pot || !D || !$(famEl).value) { el.textContent = ''; continue; }
+    const p = cubeGoalChance(D, item.part, lv, $(famEl).value, Number($(sumEl).value) || 0);
+    el.textContent = p == null ? '' : p ? `레전드리에서 1개로 나올 확률 ${pctTxt(p)} · ${flCount(p)}` : '이 부위·레벨에서는 나올 수 없는 목표예요';
+  }
+}
+
+// 오래 걸리는 '목표까지'는 조금씩 나눠서 돌림(화면이 안 멈추게) + 멈추기 버튼
+let fgBusy = null;
+function fgRun(label, step, onEnd) {   // step() → true면 목표 달성
+  fgBusy = { stop: false, n: 0 }; const box = $('#fgBusy'); box.hidden = false;
+  box.innerHTML = `<span>${label} 돌리는 중… <b id="fgBusyN">0</b>개</span><button class="btn small" data-act="stopAuto">멈추기</button>`;   // 버튼은 한 번만 만들어야 눌림
+  const cnt = $('#fgBusyN');
+  let lastDraw = performance.now();
+  const tick = () => {
+    const t = performance.now(); let done = false;
+    while (!done && !fgBusy.stop && performance.now() - t < 40) { for (let k = 0; k < 300 && !done; k++) { done = step(); fgBusy.n++; } }
+    cnt.textContent = fgBusy.n.toLocaleString();
+    if (done || fgBusy.stop || fgBusy.n >= 1e10) {
+      fgBusy = null; box.hidden = true; onEnd(done); fgSave(); fgRender(done ? 'up' : null); return;
+    }
+    if (performance.now() - lastDraw > 700) { lastDraw = performance.now(); fgRender(); }
+    setTimeout(tick, 0);
+  };
+  tick();
+}
+
 // ===== 스타포스 (2025-03 개편 기준) =====
 const SF_P = [[95, 0], [90, 0], [85, 0], [85, 0], [80, 0], [75, 0], [70, 0], [65, 0], [60, 0], [55, 0], [50, 0], [45, 0], [40, 0], [35, 0], [30, 0],
   [30, 2.1], [30, 2.1], [15, 6.8], [15, 6.8], [15, 8.5], [30, 10.5], [15, 12.75], [15, 17], [10, 18], [10, 18], [10, 18], [7, 18.6], [5, 19], [3, 19.4], [1, 19.8]];   // [성공%, 파괴%] 스타캐치 없이
@@ -1785,6 +1841,7 @@ function fgRender(fx) {
     if (s.star >= max) $('#fgSfOdds').innerHTML = `<b>최대 ${max}성</b>이에요`;
     else { const { ps, pd, guard } = sfOdds(s.star, o); $('#fgSfOdds').innerHTML = `${s.star}→${s.star + 1}성 · 성공 <b>${(ps * 100).toFixed(2)}%</b> · 파괴 <b style="color:var(--bad)">${(pd * 100).toFixed(2)}%</b> · ${meso(sfCost(s.star, o, guard))}`; }
   }
+  fgGoalHints();
   // 합계
   const fl = Object.entries(s.fl).filter(([k]) => FLAMES[k]).map(([k, n]) => `${FLAMES[k].name.replace(' 환생의 불꽃', '').replace(' (300만 메소)', '')} ${n.toLocaleString()}`).join(' · ');
   $('#fgTotals').innerHTML = `<b>${esc(item.name)}</b>에 쓴 것<br>` +
@@ -1807,6 +1864,8 @@ function fgFlame(item, s, type, apply) {
   return ls;
 }
 function fgAct(act) {
+  if (act === 'stopAuto') { if (fgBusy) fgBusy.stop = true; return; }
+  if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
   const item = fgItem(); if (!item) return toast('먼저 아이템을 골라주세요');
   const s = fgState(item), main = $('#fgMain').value;
   const type = $('#fgFlame').value, choose = FLAMES[type].choose;
@@ -1821,11 +1880,12 @@ function fgAct(act) {
     case 'flameTake': if (fgPend) { s.flame = fgPend.lines; fgPend = null; } break;
     case 'flameKeep': fgPend = null; break;
     case 'flameAuto': {
-      const n0 = s.flTotal; let hit = false;
-      const ok = (ls) => { const sc = flameScore(ls, main); return item.weapon ? (sc.chu != null && sc.chu <= Number($('#fgFlChu').value) && sc.bd >= Number($('#fgFlBd').value)) : sc.grade >= Number($('#fgFlTarget').value); };
-      for (let i = 0; i < 200000; i++) { const ls = fgFlame(item, s, type, false); if (ok(ls)) { s.flame = ls; hit = true; break; } }
-      fgLog(hit ? `<b>${esc(item.name)} 추옵 목표 달성!</b> ${FLAMES[type].name} ${(s.flTotal - n0).toLocaleString()}개 · ${flLabel(s.flame)}` : `불꽃 ${(s.flTotal - n0).toLocaleString()}개를 써도 못 띄웠어요`);
-      fx = hit ? 'up' : null; break;
+      const n0 = s.flTotal, chuT = Number($('#fgFlChu').value), bdT = Number($('#fgFlBd').value), gT = Number($('#fgFlTarget').value);
+      if (!item.weapon && !flameTail(item, main, flKindOf(type))(gT)) return toast(`${FLAMES[type].name}로는 ${gT}급이 나올 수 없어요`);
+      const ok = (ls) => { const sc = flameScore(ls, main); return item.weapon ? (sc.chu != null && sc.chu <= chuT && sc.bd >= bdT) : sc.grade >= gT; };
+      fgRun(FLAMES[type].name, () => { const ls = fgFlame(item, s, type, false); if (ok(ls)) { s.flame = ls; return true; } return false; },
+        (hit) => fgLog(hit ? `<b>${esc(item.name)} 추옵 목표 달성!</b> ${FLAMES[type].name} ${(s.flTotal - n0).toLocaleString()}개 · ${flLabel(s.flame)}` : `${esc(item.name)} 불꽃 ${(s.flTotal - n0).toLocaleString()}개 쓰고 멈췄어요`));
+      return;
     }
     case 'pot1': case 'pot10': case 'potPrime': case 'addi1': case 'addi10': case 'addiPrime': {
       const isPot = act.startsWith('pot'), D = isPot ? B : A, c = isPot ? s.pot : s.addi, prime = act.endsWith('Prime');
@@ -1845,10 +1905,11 @@ function fgAct(act) {
       if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
       const fam = $(isPot ? '#fgPotFam' : '#fgAddiFam').value, goal = Number($(isPot ? '#fgPotSum' : '#fgAddiSum').value) || 0, u0 = c.used;
-      let hit = false;
-      for (let i = 0; i < 300000; i++) { cubeRoll(D, c, item.part, lv, false); if (famSum(c, fam) >= goal) { hit = true; break; } }
-      fgLog(hit ? `<b>${esc(item.name)} ${isPot ? '잠재' : '에디'} 목표 달성!</b> ${isPot ? '블랙 큐브' : '에디셔널 큐브'} ${(c.used - u0).toLocaleString()}개 · ${cubeLabel(c)}` : `큐브 ${(c.used - u0).toLocaleString()}개를 써도 못 띄웠어요 (목표를 낮춰보세요)`);
-      fx = hit ? 'up' : null; break;
+      const cname = isPot ? '블랙 큐브' : '에디셔널 큐브';
+      if (cubeGoalChance(D, item.part, lv, fam, goal) === 0) return toast(`이 부위·레벨에서는 ${fam.replace('#', String(goal))}가 나올 수 없어요`);
+      fgRun(cname, () => { cubeRoll(D, c, item.part, lv, false); return famSum(c, fam) >= goal; },
+        (hit) => fgLog(hit ? `<b>${esc(item.name)} ${isPot ? '잠재' : '에디'} 목표 달성!</b> ${cname} ${(c.used - u0).toLocaleString()}개 · ${cubeLabel(c)}` : `${esc(item.name)} ${cname} ${(c.used - u0).toLocaleString()}개 돌리고 멈췄어요 · 지금 ${cubeLabel(c)}`));
+      return;
     }
     case 'sf1': {
       const o = sfOpts(item.lv); if (s.star >= sfMax(item.lv)) return toast('이미 최대 성급이에요');
@@ -1888,10 +1949,14 @@ function fgAct(act) {
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]'); if (a) return fgAct(a.dataset.act);
-  const it = e.target.closest('.fg-it'); if (it) { FG.sel = it.dataset.id; if (fgPend && fgPend.id !== FG.sel) fgPend = null; return fgRender(); }
+  const it = e.target.closest('.fg-it'); if (it && fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
+  if (it) { FG.sel = it.dataset.id; if (fgPend && fgPend.id !== FG.sel) fgPend = null; return fgRender(); }
   const st = e.target.closest('#fgSets button'); if (st) { FG.set = st.dataset.set; fgRender(); }
 });
 $('#fgSearch').addEventListener('input', (e) => { FG.q = e.target.value; $('#fgItems').innerHTML = fgListHtml(); });
+for (const id of ['#fgFlTarget', '#fgFlChu', '#fgPotSum', '#fgAddiSum']) $(id).addEventListener('input', () => fgGoalHints());
+$('#fgFlame').addEventListener('change', () => fgRender());
+for (const id of ['#fgPotFam', '#fgAddiFam']) $(id).addEventListener('change', () => fgGoalHints());
 $('#fgSpare').addEventListener('change', (e) => { const item = fgItem(); if (item) { fgState(item).spare = Math.max(0, Number(e.target.value) || 0); fgSave(); fgRender(); } });
 $('#fgBase').addEventListener('change', (e) => { const item = fgItem(); if (item) { fgState(item).base = Number(e.target.value) || 0; fgSave(); fgRender(); } });
 for (const id of ['#fgMain', '#fgRestore', '#fgRsale', '#fgGuard', '#fgPc', '#fgSale', '#fgDown', '#fgE100', '#fgOne', '#fgMvp']) $(id).addEventListener('change', () => fgRender());
