@@ -215,6 +215,7 @@
   .fg-busy { position: sticky; top: 64px; z-index: 5; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent, #e8772e); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .fg-busy .btn { background: #fff; color: #333; }
   .fg-goal { margin-top: 4px; }
+  .fg-total { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg2, rgba(127,127,127,.08)); font-size: 15px; line-height: 1.6; }
   .fg-odds { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg2, rgba(127,127,127,.08)); line-height: 1.7; }
   .tip.boom .tt { animation: fgBoom .6s ease; } .tip.up .tt { animation: fgUp .7s ease; }
   .tip.boom, .tip.up { animation: none; }
@@ -373,14 +374,14 @@
           <div class="small muted" id="fgFlameNa" hidden>이 부위는 추가옵션이 없어요</div>
         </div>
         <div class="card fg-box" id="fgPotBox">
-          <h3>잠재능력 <span class="small muted">블랙 큐브</span></h3>
+          <h3>잠재능력 <span class="small muted">블랙 큐브 · <span id="fgPotCost"></span></span></h3>
           <div class="fg-row"><button class="btn primary" data-act="pot1">블랙 큐브</button><button class="btn" data-act="pot10">10번</button><button class="btn" data-act="potPrime" title="레전드리에서만, 첫 줄 고정">프라임 큐브</button></div>
           <div class="fg-row small"><select id="fgPotFam" style="max-width:170px"></select> 합계 ≥ <input id="fgPotSum" type="number" min="0" value="30" style="width:56px"><button class="btn" data-act="potAuto">목표까지</button></div>
           <div class="small muted fg-goal" id="fgPotGoalOdds"></div>
           <div class="small muted" id="fgPotNa" hidden>이 아이템은 잠재능력이 없어요</div>
         </div>
         <div class="card fg-box" id="fgAddiBox">
-          <h3>에디셔널 잠재능력 <span class="small muted">에디셔널 큐브</span></h3>
+          <h3>에디셔널 잠재능력 <span class="small muted">에디셔널 큐브 · <span id="fgAddiCost"></span></span></h3>
           <div class="fg-row"><button class="btn primary" data-act="addi1">에디셔널 큐브</button><button class="btn" data-act="addi10">10번</button><button class="btn" data-act="addiPrime" title="레전드리에서만, 첫 줄 고정">프라임 에디</button></div>
           <div class="fg-row small"><select id="fgAddiFam" style="max-width:170px"></select> 합계 ≥ <input id="fgAddiSum" type="number" min="0" value="21" style="width:56px"><button class="btn" data-act="addiAuto">목표까지</button></div>
           <div class="small muted fg-goal" id="fgAddiGoalOdds"></div>
@@ -409,7 +410,7 @@
       </div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
-      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 복구 메소이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 KMS 30성 표 기준이에요(직업 스탯만, 16~22성 스탯·23성부터 공격력/마력만, 무기 1~15성은 (기본 + 주문서 + 앞 별까지 공격력)/50 내림 + 1 — 제네시스·데스티니 22성 툴팁과 일치, 250제 무기 23성 이상은 자료가 없어 빠짐, 방어력·이동속도는 생략). 제네시스·데스티니 1차는 22성·8작 완작 고정(추옵·잠재만 가능), 데스티니 2차는 9작에 25성까지 직접 강화(파괴 시 스페어 100억으로 12성, 또는 773억 더 내고 22성 복구), 아스트라 보조무기는 3차 성장 기준(30성, 200제 방어구와 같은 스타포스 능력치, 전용 주문서는 반영 안 함). 잠재·에디 기본 등급은 유니크·에픽이에요. 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값이에요. 아이템 이름은 전사 기준이에요.</p>
+      <p class="note">확률은 메이플스토리 공식 확률형 아이템 페이지 기준이에요. 잠재·에디는 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 공식 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 두·세 번째 줄 이탈 확률(블랙 20%/5%, 에디 1.9608~0.4975%)을 그대로 써요. 추가옵션은 단계 확률(보스 장비 +2단계)과 장비 레벨별 수치, 무기 공격력은 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 스타포스는 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 보정 ×1.05 상시 적용, 흔적이 파괴 직전 성급으로 남음 — 23성 이상은 22성) 기준이에요. 그 성급 복구는 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 복구 메소이고, 12성 복구는 장비 1개예요. 추가옵션 재설정(300만 메소)·타오르는 환생의 불꽃도 2026년 3월에 추가된 것이에요. 아이콘과 기본 옵션은 게임 데이터(maplestory.io KMS 1.2.389)에서 가져왔어요. 그 뒤에 나온 광휘 아이템·에테르넬 신발·장갑·망토는 같은 번호의 GMS 데이터(KMS와 기본 옵션이 같은 것 확인)와 나무위키 KMS 툴팁으로 맞췄어요. 스타포스로 오르는 능력치는 KMS 30성 표 기준이에요(직업 스탯만, 16~22성 스탯·23성부터 공격력/마력만, 무기 1~15성은 (기본 + 주문서 + 앞 별까지 공격력)/50 내림 + 1 — 제네시스·데스티니 22성 툴팁과 일치, 250제 무기 23성 이상은 자료가 없어 빠짐, 방어력·이동속도는 생략). 제네시스·데스티니 1차는 22성·8작 완작 고정(추옵·잠재만 가능), 데스티니 2차는 9작에 25성까지 직접 강화(파괴 시 스페어 100억으로 12성, 또는 773억 더 내고 22성 복구), 아스트라 보조무기는 3차 성장 기준(30성, 200제 방어구와 같은 스타포스 능력치, 전용 주문서는 반영 안 함). 잠재·에디 기본 등급은 유니크·에픽이에요. 큐브 메소는 지금 게임의 잠재능력 재설정(블랙 큐브와 같음)·에디셔널 잠재능력 재설정(화이트 에디셔널 큐브와 같음) 비용으로, 레벨 구간(~159 / 160~199 / 200~249 / 250~)과 돌리기 전 등급에 따라 달라요(예: 200제 레전드리 잠재 4,500만 · 에디 8,800만). 프라임 큐브·환생의 불꽃은 메소로 사는 게 아니라 합계에서 빠져요. 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값이에요. 아이템 이름은 전사 기준이에요.</p>
     </div>
   </section>
 
@@ -1570,6 +1571,16 @@ function cubeRoll(D, c, part, lv, prime) {   // c: { grade, lines, fails[3], use
   c.grade = g; c.lines = lines; c.used++; if (prime) c.prime++;
   return up;
 }
+// 잠재능력 재설정(블랙 큐브와 같음)·에디셔널 잠재능력 재설정(화이트 에디셔널 큐브와 같음) 1회 메소 — 레벨 구간 × 지금 등급 (나무위키 잠재능력 문서)
+const CUBE_MESO = {
+  pot: { 250: [500e4, 2000e4, 4250e4, 5000e4], 200: [450e4, 1800e4, 3825e4, 4500e4], 160: [425e4, 1700e4, 3612.5e4, 4250e4], 1: [400e4, 1600e4, 3400e4, 4000e4] },
+  addi: { 250: [1225e4, 3430e4, 8330e4, 9800e4], 200: [1100e4, 3080e4, 7480e4, 8800e4], 160: [1037.5e4, 2905e4, 7055e4, 8300e4], 1: [975e4, 2730e4, 6630e4, 7800e4] },
+};
+const cubeMeso = (isPot, L, grade) => CUBE_MESO[isPot ? 'pot' : 'addi'][L >= 250 ? 250 : L >= 200 ? 200 : L >= 160 ? 160 : 1][grade - 1];
+function fgCube(D, c, item, isPot, prime) {   // 돌리기 전 등급 기준으로 메소를 더하고 돌림 (프라임은 메소 계산 안 함)
+  if (!prime) c.meso = (c.meso || 0) + cubeMeso(isPot, item.lv, c.grade);
+  return cubeRoll(D, c, item.part, lvKey(item.lv), prime);
+}
 const famSum = (c, fam) => (c.lines || []).filter((l) => famOf(l.name) === fam).reduce((a, l) => a + numOf(l.name), 0);
 
 function cubeGoalChance(D, part, lv, fam, goal) {   // 레전드리에서 큐브 1개로 목표 합계 이상이 나올 확률 (제한 옵션 규칙은 무시)
@@ -1597,7 +1608,8 @@ function fgGoalHints() {   // 목표 칸 아래: 목표가 나올 확률·평균
   for (const [D, famEl, sumEl, out] of [[FG.data.black, '#fgPotFam', '#fgPotSum', '#fgPotGoalOdds'], [FG.data.addi, '#fgAddiFam', '#fgAddiSum', '#fgAddiGoalOdds']]) {
     const el = $(out); if (!item.pot || !D || !$(famEl).value) { el.textContent = ''; continue; }
     const p = cubeGoalChance(D, item.part, lv, $(famEl).value, Number($(sumEl).value) || 0);
-    el.textContent = p == null ? '' : p ? `레전드리에서 1개로 나올 확률 ${pctTxt(p)} · ${flCount(p)}` : '이 부위·레벨에서는 나올 수 없는 목표예요';
+    const isPot = out === '#fgPotGoalOdds';
+    el.textContent = p == null ? '' : p ? `레전드리에서 1개로 나올 확률 ${pctTxt(p)} · ${flCount(p)}${p < 0.5 ? ` · 약 ${meso(cubeMeso(isPot, item.lv, 4) / p)} 메소` : ''}` : '이 부위·레벨에서는 나올 수 없는 목표예요';
   }
 }
 
@@ -1875,17 +1887,29 @@ function fgRender(fx) {
     if (s.star >= max) $('#fgSfOdds').innerHTML = `<b>최대 ${max}성</b>이에요`;
     else { const { ps, pd, guard } = sfOdds(s.star, o); $('#fgSfOdds').innerHTML = `${s.star}→${s.star + 1}성 · 성공 <b>${(ps * 100).toFixed(2)}%</b> · 파괴 <b style="color:var(--bad)">${(pd * 100).toFixed(2)}%</b> · ${meso(sfCost(s.star, o, guard))}`; }
   }
+  if (item.pot) {
+    $('[data-act=pot1]').title = `잠재능력 재설정 1회 ${meso(cubeMeso(true, item.lv, s.pot.grade))} 메소 (지금 ${CUBE_GRADE[s.pot.grade]})`;
+    $('[data-act=addi1]').title = `에디셔널 잠재능력 재설정 1회 ${meso(cubeMeso(false, item.lv, s.addi.grade))} 메소 (지금 ${CUBE_GRADE[s.addi.grade]})`;
+    $('#fgPotCost').textContent = `1회 ${meso(cubeMeso(true, item.lv, s.pot.grade))}`;
+    $('#fgAddiCost').textContent = `1회 ${meso(cubeMeso(false, item.lv, s.addi.grade))}`;
+  }
   fgGoalHints();
   // 합계
   const fl = Object.entries(s.fl).filter(([k]) => FLAMES[k]).map(([k, n]) => `${FLAMES[k].name.replace(' 환생의 불꽃', '').replace(' (300만 메소)', '')} ${n.toLocaleString()}`).join(' · ');
   $('#fgTotals').innerHTML = `<b>${esc(item.name)}</b>에 쓴 것<br>` +
     (item.flame ? `추가옵션 <b>${s.flTotal.toLocaleString()}번</b>${fl ? ` <span class="muted">(${fl})</span>` : ''}${s.flMeso ? ` · 재설정 ${meso(s.flMeso)} 메소` : ''}<br>` : '') +
-    (hasB ? `블랙 큐브 <b>${(s.pot.used - s.pot.prime).toLocaleString()}개</b>${s.pot.prime ? ` · 프라임 큐브 ${s.pot.prime.toLocaleString()}개` : ''}${s.pot.grade < 4 && s.pot.lines ? ` <span class="muted">(다음 등급 보장까지 ${B.ceil[s.pot.grade - 1] - s.pot.fails[s.pot.grade - 1]}번)</span>` : ''}<br>` : '') +
-    (hasA ? `에디셔널 큐브 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b>${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
+    (hasB ? `블랙 큐브 <b>${(s.pot.used - s.pot.prime).toLocaleString()}개</b> · ${meso(s.pot.meso || 0)} 메소${s.pot.prime ? ` · 프라임 큐브 ${s.pot.prime.toLocaleString()}개` : ''}${s.pot.grade < 4 && s.pot.lines ? ` <span class="muted">(다음 등급 보장까지 ${B.ceil[s.pot.grade - 1] - s.pot.fails[s.pot.grade - 1]}번)</span>` : ''}<br>` : '') +
+    (hasA ? `에디셔널 큐브 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b> · ${meso(s.addi.meso || 0)} 메소${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
     (item.sf ? `스타포스 강화비 <b>${meso(s.meso)}</b> · 강화 ${s.tries.toLocaleString()}번 · 파괴 <b>${s.destroys}번</b><br>` +
       (s.rMeso ? `흔적 복구 메소 ${meso(s.rMeso)}<br>` : '') +
       (sfSpares(s) ? `노작 ${sfSpares(s)}개 × ${s.spare ? meso(s.spare * 1e8) : '<span class="muted">노작값 미입력</span>'}${s.spare ? ` = ${meso(sfSpares(s) * s.spare * 1e8)}` : ''}<br>` : '') +
-      `<b>스타포스 총비용 ${meso(sfTotal(s, (s.spare || 0) * 1e8))} 메소</b>${s.star ? ` <span class="muted">(${s.star}성까지)</span>` : ''}<br>` : '') +
+      `스타포스 총비용 <b>${meso(sfTotal(s, (s.spare || 0) * 1e8))}</b> 메소${s.star ? ` <span class="muted">(${s.star}성까지)</span>` : ''}<br>` : '') +
+    (() => {   // 이 아이템 만드는 데 쓴 메소 전부
+      const parts = [['추옵 재설정', s.flMeso || 0], ['잠재', (s.pot && s.pot.meso) || 0], ['에디', (s.addi && s.addi.meso) || 0], ['스타포스', item.sf ? sfTotal(s, (s.spare || 0) * 1e8) : 0]].filter(([, v]) => v > 0);
+      const tot = parts.reduce((a, [, v]) => a + v, 0);
+      const noPrice = [(s.flTotal - ((s.fl && s.fl.reset) || 0)) > 0 ? '환생의 불꽃' : '', (s.pot && s.pot.prime) || (s.addi && s.addi.prime) ? '프라임 큐브' : ''].filter(Boolean);
+      return `<div class="fg-total">이 아이템에 쓴 메소 <b>${meso(tot)}</b>${parts.length > 1 ? `<br><span class="small muted">${parts.map(([k, v]) => `${k} ${meso(v)}`).join(' + ')}</span>` : ''}${noPrice.length ? `<br><span class="small muted">${noPrice.join('·')}${((noPrice.at(-1).slice(-1).charCodeAt(0) - 0xAC00) % 28) ? '은' : '는'} 메소로 사는 게 아니라 빠져 있어요</span>` : ''}</div>`;
+    })() +
     '<button class="btn small" data-act="itemReset" style="margin-top:6px">이 아이템 처음부터</button>';
 }
 
@@ -1928,7 +1952,7 @@ function fgAct(act) {
       if (prime && c.grade < 4) return toast('프라임 큐브는 레전드리에서만 쓸 수 있어요');
       const n = act.endsWith('10') ? 10 : 1;
       for (let i = 0; i < n; i++) {
-        const up = cubeRoll(D, c, item.part, lv, prime);
+        const up = fgCube(D, c, item, isPot, prime);
         if (up) { fx = 'up'; fgLog(`<b class="g${c.grade}">${esc(item.name)} ${isPot ? '잠재' : '에디'} ${CUBE_GRADE[c.grade]} 등급 상승!</b>`); }
       }
       fgLog(`${esc(item.name)} · ${prime ? (isPot ? '프라임 큐브' : '프라임 에디') : isPot ? '블랙 큐브' : '에디셔널 큐브'}${n > 1 ? ' 10개' : ''} · ${cubeLabel(c)}`);
@@ -1938,11 +1962,11 @@ function fgAct(act) {
       const isPot = act === 'potAuto', D = isPot ? B : A, c = isPot ? s.pot : s.addi;
       if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
-      const fam = $(isPot ? '#fgPotFam' : '#fgAddiFam').value, goal = Number($(isPot ? '#fgPotSum' : '#fgAddiSum').value) || 0, u0 = c.used;
+      const fam = $(isPot ? '#fgPotFam' : '#fgAddiFam').value, goal = Number($(isPot ? '#fgPotSum' : '#fgAddiSum').value) || 0, u0 = c.used, m0 = c.meso || 0;
       const cname = isPot ? '블랙 큐브' : '에디셔널 큐브';
       if (cubeGoalChance(D, item.part, lv, fam, goal) === 0) return toast(`이 부위·레벨에서는 ${fam.replace('#', String(goal))}가 나올 수 없어요`);
-      fgRun(cname, () => { cubeRoll(D, c, item.part, lv, false); return famSum(c, fam) >= goal; },
-        (hit) => fgLog(hit ? `<b>${esc(item.name)} ${isPot ? '잠재' : '에디'} 목표 달성!</b> ${cname} ${(c.used - u0).toLocaleString()}개 · ${cubeLabel(c)}` : `${esc(item.name)} ${cname} ${(c.used - u0).toLocaleString()}개 돌리고 멈췄어요 · 지금 ${cubeLabel(c)}`));
+      fgRun(cname, () => { fgCube(D, c, item, isPot, false); return famSum(c, fam) >= goal; },
+        (hit) => { const used = `${cname} ${(c.used - u0).toLocaleString()}개 (${meso((c.meso || 0) - m0)} 메소)`; fgLog(hit ? `<b>${esc(item.name)} ${isPot ? '잠재' : '에디'} 목표 달성!</b> ${used} · ${cubeLabel(c)}` : `${esc(item.name)} ${used} 돌리고 멈췄어요 · 지금 ${cubeLabel(c)}`); });
       return;
     }
     case 'sf1': {
