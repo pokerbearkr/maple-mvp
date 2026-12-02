@@ -2246,7 +2246,7 @@ function vsRows(A, B) {   // 한 줄 = { label, a: [{slot, it}], b: [...] } — 
 }
 // ===== 장비 시가: 노작에서 지금 상태까지 다시 만드는 평균 메소 (직업 상관없음) =====
 // 스타포스: 스타캐치 ×1.05, 파괴되면 그 성급으로 흔적 복구(메소만, 노작 값은 뺌, 23성 이상은 22성에서 다시) / 추옵: 추가옵션 재설정(300만, 전·후 고르기)으로 지금 급 이상
-// 잠재·에디: 재설정 메소로 레어(제네·데티는 기본 등급)부터 등급 올리기 + 그 등급에서 지금 수준 이상 (주스탯%+올스탯% 합, 무기류는 공·보·방·뎀 줄 수, 크뎀·쿨감 줄 수)
+// 잠재·에디: 에픽 이하는 0원(주문서로 거의 공짜) / 유니크 이상은 재설정 메소로 레어(제네·데티는 기본 등급)부터 등급 올리기 + 그 등급에서 지금 수준 이상 (주스탯%+올스탯% 합, 무기류는 공·보·방·뎀 줄 수, 크뎀·쿨감 줄 수)
 // 제작 조건: 스타포스 이벤트(샤이닝 = 30% 할인 + 5·10·15성 100% + 21성 이하 파괴 30%↓) × 평균 / 보통값(중앙값, 절반은 이보다 덜 듦)
 const COST_MODES = { real: ['샤이닝 · 보통값 · 등급은 이벤트 주문서', { sale: true, e100: true, down: true }, true, true], 'shine-med': ['샤이닝 스타포스 · 보통값', { sale: true, e100: true, down: true }, true], 'sale-med': ['스타포스 30% 할인 · 보통값', { sale: true }, true],
   'none-med': ['이벤트 없음 · 보통값', {}, true], 'none-mean': ['이벤트 없음 · 평균(운 나쁜 경우까지)', {}, false] };
@@ -2326,7 +2326,8 @@ function potGoal(lines, cs) {   // 잠재 줄 → 가중 점수 '이 점수 이�
   return sum > 0 ? { mode: 'sum', w, sum } : null;
 }
 function cubeExpect(D, isPot, part, L, grade, lines, start, cs, med, noGrade) {
-  if (!grade) return 0; if (!D) return null;
+  if (grade <= 2) return 0;   // 에픽 이하: 주문서로 거의 공짜에 줄 값도 작아서 굳이 큐브로 맞추지 않음 → 0원
+  if (!D) return null;
   let cost = 0;
   for (let g = Math.max(1, start || 1); g < grade && !noGrade; g++) {   // 등급 올리기 (보장 횟수 C까지)
     const q = D.up[g - 1] / 100, C = D.ceil[g - 1], n = q <= 0 ? C : med ? Math.min(C, geoN(q, true)) : (1 - Math.pow(1 - q, C)) / q;
@@ -2530,7 +2531,7 @@ function vsRender() {
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
     `<details class="vs-sec" open><summary>제작비 내역 <span class="muted small">(노작부터 지금 상태까지 메소로 다시 만들면 — ${esc(costMode().label)})</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
-    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 비용이에요(제작 조건에서 고른 스타포스 이벤트·평균/보통값, 스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 경매장 시세는 보통 이보다 낮아요, 잠재는 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
+    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 비용이에요(제작 조건에서 고른 스타포스 이벤트·평균/보통값, 스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 경매장 시세는 보통 이보다 낮아요, 잠재·에디가 에픽 이하면 주문서로 거의 공짜라 0원, 유니크 이상은 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
