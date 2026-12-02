@@ -227,6 +227,7 @@
   .fg-mrow { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); }
   .fg-mrow img { width: 28px; height: 28px; object-fit: contain; } .fg-mrow > span { flex: 1; min-width: 0; } .fg-mrow .btn { padding: 2px 8px; }
   .fg-res .up { color: #1f9d55; } .fg-res .down { color: var(--bad, #d64545); }
+  .fg-split { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 2px 0 4px; font-size: 13px; }
   .fg-bd { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
   .fg-bd td { padding: 4px 6px; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); }
   .fg-bd td:nth-child(2), .fg-bd td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1882,27 +1883,31 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
     const k = cntIn(newNames, ns) - cntIn(oldNames, ns);
     if (k > 0 && !setList.some((st) => st.name.startsWith(ns))) setChanges.push(`${ns} 0→${k}${k >= 2 ? ' (효과 미반영)' : ''}`);
   }
-  // 스탯: 기본·% 나눠서 다시 계산
-  const statOf = (name) => {
-    const k = KST[name], fin = num(name), ap = num('AP 배분 ' + name);
-    const B = ap + all[k] + setNow[k], p = all[k + 'p'] + setNow[k + 'p'], C0 = fin - B * (1 + p / 100);
-    const B2 = B - oldV[k] + newV[k] + setDelta[k], p2 = p - oldV[k + 'p'] + newV[k + 'p'] + setDelta[k + 'p'];
-    return [fin, Math.floor(B2 * (1 + p2 / 100) + C0)];
+  // 스탯: 기본·% 나눠서 다시 계산 — 세트 변화 포함(전체)과 아이템만(세트 그대로) 두 번 계산해서 나눠 보여줌
+  const calc = (setDelta, setIedOut, setIedIn) => {
+    const statOf = (name) => {
+      const k = KST[name], fin = num(name), ap = num('AP 배분 ' + name);
+      const B = ap + all[k] + setNow[k], p = all[k + 'p'] + setNow[k + 'p'], C0 = fin - B * (1 + p / 100);
+      const B2 = B - oldV[k] + newV[k] + setDelta[k], p2 = p - oldV[k + 'p'] + newV[k + 'p'] + setDelta[k + 'p'];
+      return [fin, Math.floor(B2 * (1 + p2 / 100) + C0)];
+    };
+    const M = statOf(cs.main), U = cs.sub.map(statOf);
+    const S0 = 4 * M[0] + U.reduce((a, u) => a + u[0], 0), S1 = 4 * M[1] + U.reduce((a, u) => a + u[1], 0);
+    const ak = cs.mag ? 'mat' : 'att', A0 = num(cs.mag ? '마력' : '공격력'), q = all[ak + 'p'] + setNow[ak + 'p'];
+    const F = A0 / (1 + q / 100), F2 = F - oldV[ak] + newV[ak] + setDelta[ak], q2 = q - oldV[ak + 'p'] + newV[ak + 'p'] + setDelta[ak + 'p'];
+    const A1 = Math.floor(F2 * (1 + q2 / 100));
+    const BD0 = num('데미지') + num('보스 몬스터 데미지'), BD1 = BD0 - oldV.boss - oldV.dmg + newV.boss + newV.dmg + setDelta.boss + setDelta.dmg;
+    let R = 1 - num('방어율 무시') / 100; const R0 = R;
+    for (const x of [...oldV.ied, ...setIedOut]) R /= (1 - x / 100);
+    for (const x of [...newV.ied, ...setIedIn]) R *= (1 - x / 100);
+    const IED1 = (1 - R) * 100, def = defPct / 100, If0 = Math.max(0, 1 - def * R0), If1 = Math.max(0, 1 - def * R);
+    const CD0 = num('크리티컬 데미지'), CD1 = CD0 - oldV.cd + newV.cd + setDelta.cd;
+    const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1) / (100 + BD0)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
+    const statAtk = (S1 / S0) * (A1 / A0) * ((100 + num('데미지') - oldV.dmg + newV.dmg + setDelta.dmg) / (100 + num('데미지')));
+    return { M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, If0 };
   };
-  const M = statOf(cs.main), U = cs.sub.map(statOf);
-  const S0 = 4 * M[0] + U.reduce((a, u) => a + u[0], 0), S1 = 4 * M[1] + U.reduce((a, u) => a + u[1], 0);
-  const ak = cs.mag ? 'mat' : 'att', A0 = num(cs.mag ? '마력' : '공격력'), q = all[ak + 'p'] + setNow[ak + 'p'];
-  const F = A0 / (1 + q / 100), F2 = F - oldV[ak] + newV[ak] + setDelta[ak], q2 = q - oldV[ak + 'p'] + newV[ak + 'p'] + setDelta[ak + 'p'];
-  const A1 = Math.floor(F2 * (1 + q2 / 100));
-  const BD0 = num('데미지') + num('보스 몬스터 데미지'), BD1 = BD0 - oldV.boss - oldV.dmg + newV.boss + newV.dmg + setDelta.boss + setDelta.dmg;
-  let R = 1 - num('방어율 무시') / 100; const R0 = R;
-  for (const x of [...oldV.ied, ...setIedOut]) R /= (1 - x / 100);
-  for (const x of [...newV.ied, ...setIedIn]) R *= (1 - x / 100);
-  const IED1 = (1 - R) * 100, def = defPct / 100, If0 = Math.max(0, 1 - def * R0), If1 = Math.max(0, 1 - def * R);
-  const CD0 = num('크리티컬 데미지'), CD1 = CD0 - oldV.cd + newV.cd + setDelta.cd;
-  const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1) / (100 + BD0)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
-  const statAtk = (S1 / S0) * (A1 / A0) * ((100 + num('데미지') - oldV.dmg + newV.dmg + setDelta.dmg) / (100 + num('데미지')));
-  return { cs, old, olds, M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, setChanges, If0 };
+  const full = calc(setDelta, setIedOut, setIedIn), item = setChanges.length ? calc(newVec(), [], []) : full;
+  return { cs, old, olds, ...full, itemRatio: item.ratio, setChanges };
 }
 
 // ----- 끼워보기 → 지금 끼고 있는 아이템을 장난감으로 가져오기 -----
@@ -1994,11 +1999,20 @@ async function charLoad(fresh) {
     charRender();
   } catch (e) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">${esc(e && e.message || '불러오지 못했어요')}</span>`; }
 }
+const sgn = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
+function charSplitHtml(r) {   // 세트가 바뀔 때: 아이템 자체 vs 세트 효과 나눠서 (0성·잠재 없는 템인데 세지는 이유가 세트라는 걸 보여줌)
+  if (!r.setChanges || !r.setChanges.length || Math.abs(r.ratio - r.itemRatio) < 1e-6) return '';
+  const ip = (r.itemRatio - 1) * 100, sp = (r.ratio / r.itemRatio - 1) * 100, iedUp = r.IED[1] - r.IED[0] > 0.5;
+  return `<div class="fg-split"><span>아이템만 <b class="${ip >= 0 ? 'up' : 'down'}">${sgn(ip)}</b></span><span>세트 효과 <b class="${sp >= 0 ? 'up' : 'down'}">${sgn(sp)}</b></span></div>` +
+    (ip < 0 && sp > 0 && r.ratio > 1 ? '<div class="muted small">아이템 자체는 지금보다 약하지만, 세트가 맞춰져서 전체로는 세져요</div>' : '') +
+    (iedUp && Math.abs(sp) >= 5 ? '<div class="muted small">방무 세트 효과는 보스 방어율이 높을수록 커져요. 스킬마다 붙는 방무는 넥슨 스탯에 없어서 실제보다 크게 나올 수 있어요</div>' : '');
+}
 function charResHtml(r, title, def = $('#fgCharDef').value, fold = false) {   // 보스 데미지 % + 항목 표 + 세트 변화 (fold: 표는 접어 둠)
   const pct = (r.ratio - 1) * 100, cls = pct >= 0 ? 'up' : 'down';
   const row = (k, a, b, f = (x) => Math.round(x).toLocaleString()) => `<tr><td>${k}</td><td>${f(a)}</td><td>${f(b)} <span style="color:${b - a > 0 ? '#1f9d55' : b - a < 0 ? 'var(--bad)' : 'inherit'}">(${b - a >= 0 ? '+' : ''}${f(b - a)})</span></td></tr>`;
   const p2 = (x) => x.toFixed(2) + '%';
   const box = `<div class="fg-res"><div class="muted">${title} · 보스 상대 데미지 (방어율 ${def}%)</div><div class="big ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</div>
+      ${charSplitHtml(r)}
       <div class="muted small">스탯공격력 ${(r.statAtk - 1) * 100 >= 0 ? '+' : ''}${((r.statAtk - 1) * 100).toFixed(2)}%${r.If0 <= 0 ? ' · 지금 방어율 무시로는 이 보스에 데미지가 안 들어가요' : ''}</div></div>`;
   const tbl = `<table class="fg-bd"><tr><td class="muted">항목</td><td class="muted">지금</td><td class="muted">바꾸면</td></tr>` +
     row(r.cs.main + ' (주스탯)', r.M[0], r.M[1]) + r.cs.sub.map((k, i) => row(k + ' (부스탯)', r.U[i][0], r.U[i][1])).join('') +
@@ -2151,7 +2165,8 @@ function vsGainHtml(g, seed) {
   if (g.na) return `<div class="vs-gain muted">${esc(g.na)}</div>`;
   const p = (g.ratio - 1) * 100;
   const v = Math.abs(p) < 0.005 ? '<b>차이 없음</b>' : `<b class="${p > 0 ? 'up' : 'down'}">${p > 0 ? '+' : ''}${p.toFixed(2)}%</b>`;
-  return `<div class="vs-gain">상대 템 끼면 ${v}${seed ? '<span class="muted"> · 링 스킬 제외</span>' : ''}${g.setChanges.length ? `<div class="muted">${esc(g.setChanges.join(' · '))}</div>` : ''}</div>`;
+  const ip = (g.itemRatio - 1) * 100, split = g.setChanges.length && Math.abs(g.ratio - g.itemRatio) > 1e-6;
+  return `<div class="vs-gain">상대 템 끼면 ${v}${seed ? '<span class="muted"> · 링 스킬 제외</span>' : ''}${g.setChanges.length ? `<div class="muted">${split ? `템만 ${sgn(ip)} · ` : ''}${esc(g.setChanges.join(' · '))}</div>` : ''}</div>`;
 }
 function vsStatsHtml(A, B) {
   const n = (C, k) => Number(C.stat[k]) || 0, cs = (C) => clsStats(C.cls, C.stat) || { main: 'STR', mag: false };
