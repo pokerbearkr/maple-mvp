@@ -234,7 +234,7 @@
   /* 두 캐릭터 장비 비교 */
   .vs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .vs-head { display: flex; gap: 8px; align-items: center; min-width: 0; }
-  .vs-head img { width: 56px; height: 56px; flex: none; object-fit: contain; image-rendering: pixelated; background: var(--bg2, rgba(127,127,127,.08)); border-radius: 10px; }
+  .vs-head img { width: 64px; height: 64px; flex: none; object-fit: none; image-rendering: pixelated; background: var(--bg2, rgba(127,127,127,.08)); border-radius: 10px; }
   .vs-head b { font-size: 15px; word-break: break-all; }
   .vs-all { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 10px 0 4px; }
   .vs-all .fg-res { margin: 0; } .vs-all .fg-res .big { font-size: 24px; } .vs-all .fg-note { margin-top: 4px; }
@@ -2179,8 +2179,8 @@ function vsRender() {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
     if (!t) return `<div class="fg-res muted">${esc(C.name)}${iga(C.name)} 낄 수 있는 ${esc(D.name)}의 장비가 없어요</div>`;
-    return charResHtml(t, `${esc(C.name)}${iga(C.name)} ${esc(D.name)} 장비를 끼면`, def, true) +
-      `<div class="muted small" style="margin-top:4px">${t.n}개 바꿈${t.skip.length ? ` · 못 끼는 부위 제외: ${t.skip.map(esc).join(', ')}` : ''}</div>`;
+    return `<div>${charResHtml(t, `${esc(C.name)}${iga(C.name)} ${esc(D.name)} 장비를 끼면`, def, true)}` +
+      `<div class="muted small" style="margin-top:4px">${t.n}개 바꿈${t.skip.length ? ` · 못 끼는 부위 제외: ${t.skip.map(esc).join(', ')}` : ''}</div></div>`;
   };
   const t = new Date(Math.min(new Date(A.fetched_at || Date.now()), new Date(B.fetched_at || Date.now())));
   const rowHtml = (r) => {
