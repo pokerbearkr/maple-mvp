@@ -1933,7 +1933,7 @@ function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 
   const st0 = nxMap(x.base); delete st0.lvl;
   const known = ITEMS.find((i) => !i.custom && (i.name === x.name || (i.name.replace(/ \((1|2)차\)$/, '') === x.name && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
   const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
-  const job = known ? known.job : (has === 0 || has === 4 ? null : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);
+  const g0 = jobOf(C.cls), job = known ? known.job : (has === 0 || has === 4 ? null : SF_JOBSTAT[g0] ? g0 : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);   // 직업 장비는 주인 직업군
   const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
   if (known) for (const k of ['sfFix', 'sfStart', 'sfCap', 'sfOn', 'destiny2']) if (known[k] !== undefined) ex[k] = known[k];
   if (!known && x.star > 0) ex.sfOn = true;   // 스타포스가 붙어 있던 아이템(아스트라 등)은 계속 강화 가능
@@ -2010,7 +2010,7 @@ function charRender() {
       || opts.find((sl) => !SPECIAL.test(at(sl).name)) || opts[0]);
   CH.cur = { id: item.id, slot };
   const s = fgState(item), r = charSwap(C, [{ item, s, slot }], Number($('#fgCharDef').value) || 380);
-  const jobWarn = item.job && r.cs && ({ 전사: 'STR', 마법사: 'INT', 궁수: 'DEX' }[item.job] !== r.cs.main) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
+  const myJob = jobOf(C.cls), jobWarn = item.job && myJob && item.job !== myJob && !(myJob === '제논' && (item.job === '도적' || item.job === '해적')) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
   if (r.error) { box.innerHTML = head + `<div style="color:var(--bad)">${esc(r.error)}</div>`; return; }
   const sideOld = r.old ? `<div class="nm"><img src="${esc(r.old.icon)}" alt="">${esc(r.old.name)}${r.old.star ? ` <span class="muted">★${r.old.star}</span>` : ''}</div>
       <div class="muted" style="margin-top:4px">${[...r.old.pot, ...r.old.add].map(esc).join(' · ') || '잠재 없음'}</div>
