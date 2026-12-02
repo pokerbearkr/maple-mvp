@@ -452,7 +452,7 @@
       <h3 style="margin:0 0 8px">내 캐릭터에 끼워보기 <span class="small muted">넥슨 오픈API</span></h3>
       <div class="fg-row"><input id="fgCharName" placeholder="캐릭터 이름" maxlength="12" style="width:160px">
         <button class="btn primary" data-cact="load">불러오기</button><button class="btn" data-cact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
-        <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgCharDef"><option value="300">300%</option><option value="380">380%</option><option value="250">250%</option></select></span></div>
+        <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgCharDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
       <div id="fgCharBox" class="small muted" style="margin-top:8px">캐릭터 이름을 넣으면 지금 장비를 불러와서, 위에서 만든 아이템으로 바꿨을 때 보스 상대 데미지가 얼마나 오르는지 계산해요.</div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
@@ -1853,7 +1853,7 @@ function charRender() {
   if (!slot || !opts.includes(slot)) slot = opts.length < 2 ? opts[0]   // 반지·펜던트: 같은 이름 → 빈 칸 → 같은 세트 → 특수 반지가 아닌 칸
     : (opts.find((sl) => at(sl) && at(sl).name === item.name) || opts.find((sl) => !at(sl)) || opts.find((sl) => setOf(at(sl).name) && setOf(at(sl).name) === setOf(item.name))
       || opts.find((sl) => !SPECIAL.test(at(sl).name)) || opts[0]);
-  const s = fgState(item), r = charSwap(C, item, s, slot, Number($('#fgCharDef').value) || 300);
+  const s = fgState(item), r = charSwap(C, item, s, slot, Number($('#fgCharDef').value) || 380);
   const jobWarn = item.job && r.cs && ({ 전사: 'STR', 마법사: 'INT', 궁수: 'DEX' }[item.job] !== r.cs.main) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
   if (r.error) { box.innerHTML = head + `<div style="color:var(--bad)">${esc(r.error)}</div>`; return; }
   const sideOld = r.old ? `<div class="nm"><img src="${esc(r.old.icon)}" alt="">${esc(r.old.name)}${r.old.star ? ` <span class="muted">★${r.old.star}</span>` : ''}</div>
