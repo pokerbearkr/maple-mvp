@@ -249,7 +249,7 @@
   .vs-nm img { width: 28px; height: 28px; flex: none; object-fit: contain; }
   .vs-nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vs-sub { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .vs-star { color: #d39a00; }
+  .vs-star { color: #d39a00; } .vs-val { color: var(--accent, #e8772e); font-weight: 600; }
   .vs-ln { line-height: 1.45; word-break: keep-all; } .vs-ln .tt-badge { height: 15px; min-width: 15px; font-size: 10px; margin-right: 4px; vertical-align: 1px; }
   .vs-imp { margin-left: auto; border: 0; background: none; color: var(--accent, #e8772e); font-size: 11px; cursor: pointer; padding: 0; }
   .vs-gain { margin-top: auto; padding-top: 4px; border-top: 1px dashed var(--line, rgba(127,127,127,.25)); }
@@ -1781,9 +1781,9 @@ function goalOk(c, g) {
   for (const l of c.lines || []) { const j = g.f.indexOf(famOf(l.name)); if (j >= 0) cnt[j]++; }
   return cnt.every((x, i) => x >= g.n[i]) && cnt.reduce((a, x) => a + x, 0) >= g.t;
 }
-function cubeGoalChance(D, part, lv, g) {   // 레전드리에서 큐브 1개로 목표가 나올 확률 (제한 옵션 규칙은 무시)
-  const tl = cubeTbl(D, part, lv, 4), tu = cubeTbl(D, part, lv, 3); if (!D || !tl) return null;
-  const p2 = (D.prime2 || D.prime)[3] / 100, p3 = (D.prime3 || D.prime)[3] / 100;
+function cubeGoalChance(D, part, lv, g) {   // 레전드리(g.grade로 바꿀 수 있음)에서 큐브 1개로 목표가 나올 확률 (제한 옵션 규칙은 무시)
+  const G = g.grade || 4, tl = cubeTbl(D, part, lv, G), tu = cubeTbl(D, part, lv, G - 1); if (!D || !tl) return null;
+  const p2 = (D.prime2 || D.prime)[G - 1] / 100, p3 = (D.prime3 || D.prime)[G - 1] / 100;
   if (g.mode === 'lines') {   // 줄마다 '옵션 i' 또는 '그 밖'일 확률 → 3줄 조합 전부 따져봄
     const k = g.f.length; if (!k || g.n.reduce((a, x) => a + x, 0) > 3 || g.t > 3) return 0;
     const cat = (t) => { const v = new Array(k + 1).fill(0); let tot = 0; for (const r of t) tot += r[1]; for (const [ni, w] of t) { const j = g.f.indexOf(famOf(D.names[ni])); v[j >= 0 ? j : k] += w / tot; } return v; };
@@ -1796,7 +1796,8 @@ function cubeGoalChance(D, part, lv, g) {   // 레전드리에서 큐브 1개로
     return p;
   }
   const fam = g.fam, goal = g.sum;
-  const dist = (t) => { const m = new Map(); let tot = 0; for (const r of t) tot += r[1]; for (const [ni, w] of t) { const nm = D.names[ni], v = famOf(nm) === fam ? numOf(nm) : 0; m.set(v, (m.get(v) || 0) + w / tot); } return m; };
+  const inF = (nm) => g.fams ? g.fams.includes(famOf(nm)) : famOf(nm) === fam;
+  const dist = (t) => { const m = new Map(); let tot = 0; for (const r of t) tot += r[1]; for (const [ni, w] of t) { const nm = D.names[ni], v = inF(nm) ? numOf(nm) : 0; m.set(v, (m.get(v) || 0) + w / tot); } return m; };
   const mix = (a, b, p) => { const m = new Map(); for (const [v, w] of a) m.set(v, (m.get(v) || 0) + w * p); for (const [v, w] of b) m.set(v, (m.get(v) || 0) + w * (1 - p)); return m; };
   const conv = (a, b) => { const m = new Map(); for (const [v1, w1] of a) for (const [v2, w2] of b) { const v = Math.round((v1 + v2) * 100) / 100; m.set(v, (m.get(v) || 0) + w1 * w2); } return m; };
   const L = dist(tl), U = tu ? dist(tu) : L;
@@ -1930,7 +1931,8 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
   for (const b of touched) if (!C.sets.some((st) => st.name.startsWith(b))) {   // 아직 없는 세트: 상대 캐릭터의 세트 정보 → 아는 세트 표
     const ex = (extraSets || []).find((st) => st.name.startsWith(b));
     const g = jobOf(C.cls), nm = SET_JOBBED.test(b) && g && g !== '제논' ? `${b}(${g})` : b;
-    if (ex) setList.push({ name: ex.name, count: 0, full: ex.full }); else if (SET_FULL_KNOWN[b]) setList.push({ name: nm, count: 0, full: SET_FULL_KNOWN[b] });
+    const exName = ex && SET_JOBBED.test(b) && g && g !== '제논' ? ex.name.replace(/\((전사|마법사|궁수|도적|해적)\)/, `(${g})`) : ex && ex.name;   // 다른 직업 세트 효과도 수치는 같음
+    if (ex) setList.push({ name: exName, count: 0, full: ex.full }); else if (SET_FULL_KNOWN[b]) setList.push({ name: nm, count: 0, full: SET_FULL_KNOWN[b] });
   }
   for (const st of setList) {
     const base = SET_RULES.map((r) => r[0]).find((b) => st.name.startsWith(b)); if (!base) continue;
@@ -2033,11 +2035,14 @@ function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·�
   if (found) return found.map((c) => ({ o: c.o, tier: c.t, v: c.v }));
   return [{ o: { t: 'raw', vec: { ...tgt }, weapon: item.weapon }, tier: 0, v: 0 }];
 }
+function nxKnown(x) {   // 넥슨 장비 → 장난감에 있는 같은 아이템 (옛 표기 에테르널·파이럿, 데스티니 1·2차는 주문서 9작이면 2차)
+  const xn = x.name.replace(/에테르널/g, '에테르넬').replace(/파이럿/g, '파이렛');
+  return ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9)))) || null;
+}
 function charMakeImport(x, C, mine, auto) {   // 넥슨 장비 1개 → 장난감 '내 장비' 목록에 넣기만 (고르기·화면은 안 바꿈)
   const part = slotPart(x);
   const st0 = nxMap(x.base); delete st0.lvl;
-  const nn = (t) => t.replace(/에테르널/g, '에테르넬').replace(/파이럿/g, '파이렛'), xn = nn(x.name);
-  const known = ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
+  const known = nxKnown(x);
   const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
   const g0 = jobOf(C.cls), job = known ? known.job : (has === 0 || has === 4 ? null : fgJob(x.name) || (SF_JOBSTAT[g0] ? g0 : null) || ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);   // 직업 장비는 주인 직업군
   const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), ...(auto ? { auto: true } : {}), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
@@ -2228,22 +2233,130 @@ function vsRows(A, B) {   // 한 줄 = { label, a: [{slot, it}], b: [...] } — 
   for (const sl of new Set([...A.items, ...B.items].map((x) => x.slot))) if (!known.has(sl)) rows.push({ label: sl, a: [cell(A, sl)], b: [cell(B, sl)] });
   return rows.filter((r) => [...r.a, ...r.b].some((c) => c.it));
 }
-function vsGain(C, mine, theirs, D, def) {   // C가 상대 D의 이 줄 아이템을 끼면
+// ===== 장비 시가: 노작에서 지금 상태까지 다시 만드는 평균 메소 (직업 상관없음) =====
+// 스타포스: 스타캐치 ×1.05, 파괴되면 그 성급으로 흔적 복구(메소만, 노작 값은 뺌, 23성 이상은 22성에서 다시) / 추옵: 추가옵션 재설정(300만, 전·후 고르기)으로 지금 급 이상
+// 잠재·에디: 재설정 메소로 레어(제네·데티는 기본 등급)부터 등급 올리기 + 그 등급에서 지금 수준 이상 (주스탯%+올스탯% 합, 무기류는 공·보·방·뎀 줄 수, 크뎀·쿨감 줄 수)
+function sfExpect(L, from, to, dest) {
+  const o = { L, catch: true, down: false, guard: false, e100: false, one: false, sale: false, pc: false, mvp: 0, rsale: false, dest, restore: 'keep' };
+  const cum = []; cum[from] = 0;
+  for (let s = from; s < to; s++) {
+    const { ps, pd } = sfOdds(s, o), R = pd ? rsMeso(o, Math.min(s, 22)) + (s > 22 ? cum[s] - (cum[22] || 0) : 0) : 0;
+    cum[s + 1] = cum[s] + (sfCost(s, o, false) + pd * R) / ps;
+  }
+  return cum[to] || 0;
+}
+function flameExpect(x, L, weapon) {
+  const f = nxMap(x.addo); if (!Object.keys(f).length) return 0;
+  const it = { id: 'nx|' + L + '|' + weapon, weapon, lv: L }, pt = FLAMES.reset.p;
+  let p = 0;
+  if (weapon) {   // 무기: 공격력(마력) % 줄의 단계 이상
+    const b = nxMap(x.base), mag = (b.A || 0) > (b.P || 0), bs = wBase(b, mag ? 'wmatt' : 'watt'), tgt = f[mag ? 'A' : 'P'] || 0;
+    const o = flamePool(true, L).find((q) => q.t === (mag ? 'wmatt' : 'watt'));
+    let tier = 0; for (let t = 1; t <= 7; t++) if (bs && Math.ceil(bs * flameVal(o, t, L, true) / 100) <= tgt) tier = t;
+    if (!tier) return 0;
+    let q = 0; for (let t = Math.max(3, tier); t <= 7; t++) q += pt[t - 3] / 100;
+    p = 4 / flamePool(true, L).length * q;
+  } else {   // 방어구·장신구: 이 아이템에 가장 많이 붙은 스탯 기준 추옵급 이상
+    const mk = ['S', 'D', 'I', 'L'].sort((a, b) => (f[b] || 0) - (f[a] || 0))[0], main = { S: 'STR', D: 'DEX', I: 'INT', L: 'LUK' }[mk];
+    const grade = (f[mk] || 0) + 4 * (f[main === 'INT' ? 'A' : 'P'] || 0) + 10 * (f.All || 0);
+    if (grade <= 0) return 0;
+    p = flameTail(it, main, 'eternal')(grade);
+  }
+  return p ? FLAMES.reset.meso / p : null;
+}
+function potGoal(lines) {   // 잠재 줄 → '이 수준 이상' 목표
+  const fams = lines.map(famOf), cnt = (re) => { const m = new Map(); fams.forEach((f) => { if (re.test(f)) m.set(f, (m.get(f) || 0) + 1); }); return m; };
+  const asLines = (m) => ({ mode: 'lines', f: [...m.keys()], n: [...m.values()], t: [...m.values()].reduce((a, b) => a + b, 0) });
+  const w = cnt(/^(공격력|마력) \+#%$|^보스 몬스터 데미지 \+#%$|^몬스터 방어율 무시 \+#%$|^데미지 \+#%$/); if (w.size) return asLines(w);
+  const c = cnt(/^크리티컬 데미지 \+#%$|재사용 대기시간 -#초$/); if (c.size) return asLines(c);
+  const sum = { STR: 0, DEX: 0, INT: 0, LUK: 0 }; let all = 0, hp = 0;
+  for (const l of lines) { let m; if ((m = String(l).match(/^(STR|DEX|INT|LUK) \+(\d+)%$/))) sum[m[1]] += +m[2]; else if ((m = String(l).match(/^올스탯 \+(\d+)%$/))) all += +m[1]; else if ((m = String(l).match(/^최대 HP \+(\d+)%$/))) hp += +m[1]; }
+  const best = Object.keys(sum).sort((a, b) => sum[b] - sum[a])[0];
+  if (sum[best] + all > 0) return { mode: 'sum', fams: [`${best} +#%`, '올스탯 +#%'], sum: sum[best] + all };
+  if (hp) return { mode: 'sum', fams: ['최대 HP +#%'], sum: hp };
+  const a = cnt(/^(공격력|마력) \+#$|레벨 당/); if (a.size) return asLines(a);
+  return null;
+}
+function cubeExpect(D, isPot, part, L, grade, lines, start) {
+  if (!grade) return 0; if (!D) return null;
+  let cost = 0;
+  for (let g = Math.max(1, start || 1); g < grade; g++) { const q = D.up[g - 1] / 100, C = D.ceil[g - 1]; cost += (q > 0 ? (1 - Math.pow(1 - q, C)) / q : C) * cubeMeso(isPot, L, g); }
+  const goal = potGoal(lines);
+  if (goal) { const p = cubeGoalChance(D, part, lvKey(L), { ...goal, grade }); if (!p) return null; cost += cubeMeso(isPot, L, grade) / p; }
+  return cost;
+}
+const VAL_CACHE = new Map();
+function nxValue(x) {   // → { sf, fl, pot, add, total, unk } 또는 null(장난감에 없는 부위·옛 형식)
+  if (!x || !x.base || !FG.data.black || !FG.data.addi) return null;
+  const part = slotPart(x), L = Number(x.base.base_equipment_level) || 0; if (!part || !L) return null;
+  const key = x.name + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
+  if (VAL_CACHE.has(key)) return VAL_CACHE.get(key);
+  const known = nxKnown(x), G = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
+  const dest = !!(known && known.destiny2);
+  const sf = x.star > 0 && !(known && known.sfFix) ? sfExpect(L, dest ? 22 : (known && known.sfStart) || 0, x.star, dest) : 0;
+  const fl = flameExpect(x, L, part === 1);
+  const p0 = (known && known.pot0) || [1, 1];
+  const pot = cubeExpect(FG.data.black, true, part, L, G(x.potG), x.pot || [], p0[0]), add = cubeExpect(FG.data.addi, false, part, L, G(x.addG), x.add || [], p0[1]);
+  const r = { sf, fl: fl || 0, pot: pot || 0, add: add || 0, unk: fl === null || pot === null || add === null };
+  r.total = r.sf + r.fl + r.pot + r.add;
+  VAL_CACHE.set(key, r); return r;
+}
+const approx = (v) => { const d = Math.pow(10, Math.max(6, Math.floor(Math.log10(Math.max(1, v))) - 2)); return Math.round(v / d) * d; };   // 앞 3자리만
+const valTitle = (v) => [['스타포스', v.sf], ['추옵', v.fl], ['잠재', v.pot], ['에디', v.add]].filter(([, n]) => n > 0).map(([k, n]) => `${k} ${meso(approx(n))}`).join(' · ') + (v.unk ? ' (일부 계산 못 함)' : '');
+// 직업이 달라 못 끼는 아이템 → 내 직업 버전으로 바꿔서 계산 (스탯 역할: 주→주, 부→부, 공↔마 / 무기는 내 무기 종류의 공격력 비율 / 이름도 내 직업으로 바꿔 세트 계산)
+const VS_WATK = (() => {   // 무기 종류 → 아케인 기준 [공격력, 마력] (종류끼리 비율만 씀)
+  const t = { 투핸드소드: [295, 0], 스태프: [218, 353], 보우: [276, 0] };
+  for (const w of FG_WPN) { const v = [w[5][0] || Math.round(w[5][1] / 1.15), w[7] ? w[7][0] : 0]; if (w[0]) t[w[0]] = v; t[w[1]] = v; }
+  return t;
+})();
+const wTypeOf = (name) => { const r = String(name).replace(/ \((1|2)차\)$/, '').replace(/^\S+\s+/, ''); return VS_WATK[r] ? r : null; };
+const VS_JOBWORD = { 전사: ['나이트', '워리어'], 마법사: ['메이지', '던위치'], 궁수: ['아처', '레인져'], 도적: ['시프', '어새신'], 해적: ['파이렛', '원더러'] };
+function vsMirror(x, from, to) {
+  const cf = clsStats(from.cls, from.stat), ct = clsStats(to.cls, to.stat);
+  if (!cf || !ct || cf.kind || ct.kind) return null;   // 제논·데몬어벤져는 스탯 구조가 달라서 안 바꿈
+  const order = (cs) => [cs.main, ...cs.sub, ...['STR', 'DEX', 'INT', 'LUK'].filter((k) => k !== cs.main && !cs.sub.includes(k))];
+  const of = order(cf), ot = order(ct), M = {}; of.forEach((k, i) => { M[k] = ot[i]; });
+  const swapA = cf.mag !== ct.mag;
+  const key = (k) => { const up = k.toUpperCase(); return M[up] ? M[up].toLowerCase() : swapA && k === 'attack_power' ? 'magic_power' : swapA && k === 'magic_power' ? 'attack_power' : k; };
+  const conv = (o) => { const r = {}; for (const [k, v] of Object.entries(o || {})) r[key(k)] = v; return r; };
+  const line = (l) => { let t = String(l).replace(/STR|DEX|INT|LUK/g, (m) => M[m]); if (swapA) t = t.replace(/공격력|마력/g, (m) => m === '공격력' ? '마력' : '공격력'); return t; };
+  const y = { ...x, total: conv(x.total), exc: conv(x.exc), pot: (x.pot || []).map(line), add: (x.add || []).map(line), soul: null, mirrored: true }, g = jobOf(to.cls);
+  if (x.slot === '무기') {   // 내가 쓰는 무기 종류로: 공격력(마력) 합계를 종류별 기본 공격력 비율로 (기본·스타포스·추옵%가 모두 기본값에 비례)
+    const my = to.items.find((i) => i.slot === '무기'), ts = wTypeOf(x.name), tm = my && wTypeOf(my.name);
+    if (!ts || !tm) return null;
+    const a = VS_WATK[ts][cf.mag ? 1 : 0], b = VS_WATK[tm][ct.mag ? 1 : 0]; if (!a || !b) return null;
+    const src = Number((x.total || {})[cf.mag ? 'magic_power' : 'attack_power']) || 0;
+    y.total[ct.mag ? 'magic_power' : 'attack_power'] = String(Math.round(src * b / a));
+    y.name = `${String(x.name).split(' ')[0]} ${tm}`;
+  } else if (/^(모자|상의|하의|신발|장갑|망토|어깨장식)$/.test(x.slot) && VS_JOBWORD[g]) {
+    y.name = x.name.replace(/나이트|메이지|아처|시프|파이렛|파이럿/, VS_JOBWORD[g][0]).replace(/워리어|던위치|레인져|어새신|원더러/, VS_JOBWORD[g][1]);
+  } else if (x.slot === '엠블렘' && g) y.name = x.name.replace(/: (전사|마법사|궁수|도적|해적)/, `: ${g}`);
+  return y;
+}
+function vsGain(C, mine, theirs, D, def) {   // C가 상대 D의 이 줄 아이템을 끼면 (못 끼면 내 직업 버전으로)
   if (theirs.every((c) => !c.it)) return null;
-  for (const c of theirs) { const why = c.it && vsWear(c.it, D, C); if (why) return { na: why }; }
-  const r = charSwap(C, theirs.map((c, i) => ({ nx: c.it, slot: mine[i].slot })), def, D.sets);
-  return r.error ? { na: '계산이 안 돼요' } : r;
+  let mirror = false; const its = [];
+  for (const c of theirs) {
+    if (!c.it) { its.push(null); continue; }
+    const why = vsWear(c.it, D, C);
+    if (!why) { its.push(c.it); continue; }
+    const m = vsMirror(c.it, D, C); if (!m) return { na: why };
+    its.push(m); mirror = true;
+  }
+  const r = charSwap(C, its.map((it, i) => ({ nx: it, slot: mine[i].slot })), def, D.sets);
+  return r.error ? { na: '계산이 안 돼요' } : Object.assign(r, { mirror, its });
 }
 function vsAll(C, D, rows, me, def) {   // C가 상대 장비 중 낄 수 있는 걸 전부 끼면
-  const them = me === 'a' ? 'b' : 'a', swaps = [], skip = [];
+  const them = me === 'a' ? 'b' : 'a', swaps = [], skip = []; let mir = 0;
   for (const r of rows) {
     const g = r.g[me]; if (!g) continue;
     if (g.na) { skip.push(r.label); continue; }
-    r[them].forEach((c, i) => swaps.push({ nx: c.it, slot: r[me][i].slot }));
+    if (g.mirror) mir++;
+    r[them].forEach((c, i) => swaps.push({ nx: g.its ? g.its[i] : c.it, slot: r[me][i].slot }));
   }
   if (!swaps.length) return null;
   const res = charSwap(C, swaps, def, D.sets);
-  return res.error ? null : Object.assign(res, { n: swaps.filter((w) => w.nx).length, skip: [...new Set(skip)] });
+  return res.error ? null : Object.assign(res, { n: swaps.filter((w) => w.nx).length, mir, skip: [...new Set(skip)] });
 }
 const VS_ABBR = [[/보스 몬스터 (?:공격 시 )?데미지/, '보공'], [/몬스터 방어율 무시/, '방무'], [/크리티컬 데미지/, '크뎀'], [/크리티컬 확률/, '크확'], [/캐릭터 기준 (\d+)레벨 당 /, '$1렙당 '],
   [/(?:모든 )?스킬(?:의)? 재사용 대기시간/, '쿨감'], [/메소 획득량/, '메획'], [/아이템 드롭률/, '아획'], [/최대 (HP|MP)/, '$1'], [/올스탯/, '올'], [/^공격력/, '공'], [/^마력/, '마']];
@@ -2264,7 +2377,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x); return v && v.total >= 1e6 ? `<span class="vs-val" title="다시 만드는 평균 메소 — ${valTitle(v)}">시가 ${meso(approx(v.total))}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2273,7 +2386,7 @@ function vsGainHtml(g, seed) {
   const p = (g.ratio - 1) * 100;
   const v = Math.abs(p) < 0.005 ? '<b>차이 없음</b>' : `<b class="${p > 0 ? 'up' : 'down'}">${p > 0 ? '+' : ''}${p.toFixed(2)}%</b>`;
   const ip = (g.itemRatio - 1) * 100, split = g.setChanges.length && Math.abs(g.ratio - g.itemRatio) > 1e-6;
-  return `<div class="vs-gain">상대 템 끼면 ${v}${seed ? '<span class="muted"> · 링 스킬 제외</span>' : ''}${g.setChanges.length ? `<div class="muted">${split ? `템만 ${sgn(ip)} · ` : ''}${esc(g.setChanges.join(' · '))}</div>` : ''}</div>`;
+  return `<div class="vs-gain"${g.mirror ? ' title="직업이 달라서 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꿔 계산했어요"' : ''}>${g.mirror ? '내 직업 버전이면' : '상대 템 끼면'} ${v}${seed ? '<span class="muted"> · 링 스킬 제외</span>' : ''}${g.setChanges.length ? `<div class="muted">${split ? `템만 ${sgn(ip)} · ` : ''}${esc(g.setChanges.join(' · '))}</div>` : ''}</div>`;
 }
 function vsStatsHtml(A, B) {
   const n = (C, k) => Number(C.stat[k]) || 0, cs = (C) => clsStats(C.cls, C.stat) || { main: 'STR', mag: false, label: 'STR' };
@@ -2324,13 +2437,15 @@ function vsRender() {
   const def = Number($('#fgVsDef').value) || 380, rows = vsRows(A, B);
   const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
-  const head = (C) => `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div></div></div>`;
+  const valSum = (C) => { let t = 0, n = 0; for (const x of C.items) { if (x.slot === '예비 특수 반지') continue; const v = nxValue(x); if (v) { t += v.total; n++; } } return n ? t : null; };
+  const head = (C) => { const vs = valSum(C); return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
+    `<div class="small">${vs == null ? '<span class="muted">장비 시가 계산 준비 중…</span>' : `장비 시가 약 <b>${meso(approx(vs))}</b>`}</div></div></div>`; };
   const all = (C, D, me, ok) => {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
     if (!t) return `<div class="fg-res muted">${esc(C.name)}${iga(C.name)} 낄 수 있는 ${esc(D.name)}의 장비가 없어요</div>`;
     return `<div>${charResHtml(t, `${esc(C.name)}${iga(C.name)} ${esc(D.name)} 장비를 끼면`, def, true)}` +
-      `<div class="muted small" style="margin-top:4px">${t.n}개 바꿈${t.skip.length ? ` · 못 끼는 부위 제외: ${t.skip.map(esc).join(', ')}` : ''}</div></div>`;
+      `<div class="muted small" style="margin-top:4px">${t.n}개 바꿈${t.mir ? ` (그중 ${t.mir}부위는 직업이 달라 내 직업 버전으로)` : ''}${t.skip.length ? ` · 계산 못 한 부위: ${t.skip.map(esc).join(', ')}` : ''}</div></div>`;
   };
   const t = new Date(Math.min(new Date(A.fetched_at || Date.now()), new Date(B.fetched_at || Date.now())));
   const rowHtml = (r) => {
@@ -2342,7 +2457,7 @@ function vsRender() {
     `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
-    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 무기·보조무기·엠블렘은 같은 직업끼리만, 방어구는 같은 직업군끼리만 계산해요. ` +
+    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 시가는 노작에서 지금 상태까지 다시 만드는 평균 메소(스타포스·추옵 재설정·잠재 재설정, 노작 값 제외)예요. ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
@@ -2444,7 +2559,7 @@ function renderToy() {
     FG.loading = true;
     api.select('toy_data', 'select=key,data&key=in.(addi,black)').then((rows) => {
       for (const r of rows || []) FG.data[r.key] = r.data;
-    }).catch(() => {}).finally(() => { FG.loading = false; fgRender(); });
+    }).catch(() => {}).finally(() => { FG.loading = false; fgRender(); if (VS.a && VS.b) vsRender(); });
   }
   fgRender();
 }
