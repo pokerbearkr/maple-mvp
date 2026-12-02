@@ -231,6 +231,29 @@
   .fg-bd td { padding: 4px 6px; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); }
   .fg-bd td:nth-child(2), .fg-bd td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
   @media (max-width: 700px) { .fg-cmp { grid-template-columns: 1fr; } .fg-cmp .arrow { transform: rotate(90deg); justify-self: center; } }
+  /* 두 캐릭터 장비 비교 */
+  .vs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .vs-head { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .vs-head img { width: 56px; height: 56px; flex: none; object-fit: contain; image-rendering: pixelated; background: var(--bg2, rgba(127,127,127,.08)); border-radius: 10px; }
+  .vs-head b { font-size: 15px; word-break: break-all; }
+  .vs-all { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 10px 0 4px; }
+  .vs-all .fg-res { margin: 0; } .vs-all .fg-res .big { font-size: 24px; } .vs-all .fg-note { margin-top: 4px; }
+  .vs-sec { margin-top: 12px; } .vs-sec > summary { cursor: pointer; font-weight: 700; padding: 4px 0; user-select: none; }
+  .vs-st td:nth-child(2), .vs-st td:nth-child(3) { width: 36%; } .vs-st .vs-win { color: #1f9d55; font-weight: 700; }
+  .vs-row { padding: 8px 0; border-top: 1px solid var(--line, rgba(127,127,127,.15)); }
+  .vs-lb { font-size: 12px; font-weight: 700; color: var(--sub); margin-bottom: 4px; }
+  .vs-c { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; padding: 7px 8px; min-width: 0; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+  .vs-c hr { border: 0; border-top: 1px solid var(--line, rgba(127,127,127,.15)); margin: 3px 0; width: 100%; }
+  .vs-nm { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 13px; min-width: 0; }
+  .vs-nm img { width: 28px; height: 28px; flex: none; object-fit: contain; }
+  .vs-nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vs-sub { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .vs-star { color: #d39a00; }
+  .vs-ln { line-height: 1.45; word-break: keep-all; } .vs-ln .tt-badge { height: 15px; min-width: 15px; font-size: 10px; margin-right: 4px; vertical-align: 1px; }
+  .vs-imp { margin-left: auto; border: 0; background: none; color: var(--accent, #e8772e); font-size: 11px; cursor: pointer; padding: 0; }
+  .vs-gain { margin-top: auto; padding-top: 4px; border-top: 1px dashed var(--line, rgba(127,127,127,.25)); }
+  .vs-gain .up { color: #1f9d55; } .vs-gain .down { color: var(--bad, #d64545); }
+  @media (max-width: 700px) { .vs-all { grid-template-columns: minmax(0, 1fr); } }
   .fg-busy { position: sticky; top: 64px; z-index: 5; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent, #e8772e); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .fg-busy .btn { background: #fff; color: #333; }
   .fg-goal { margin-top: 4px; }
@@ -457,6 +480,13 @@
         <button class="btn primary" data-cact="load">불러오기</button><button class="btn" data-cact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
         <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgCharDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
       <div id="fgCharBox" class="small muted" style="margin-top:8px">캐릭터 이름을 넣으면 지금 장비를 불러와서, 위에서 만든 아이템으로 바꿨을 때 보스 상대 데미지가 얼마나 오르는지 계산해요.</div>
+    </div>
+    <div class="card fg-vs" id="fgVsCard">
+      <h3 style="margin:0 0 8px">두 캐릭터 장비 비교 <span class="small muted">넥슨 오픈API</span></h3>
+      <div class="fg-row"><input id="fgVsA" placeholder="캐릭터 1" maxlength="12" style="width:130px"><button class="btn small" data-vact="flip" title="왼쪽·오른쪽 바꾸기">⇄</button><input id="fgVsB" placeholder="캐릭터 2" maxlength="12" style="width:130px">
+        <button class="btn primary" data-vact="go">비교하기</button><button class="btn" data-vact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
+        <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgVsDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
+      <div id="fgVsBox" class="small muted" style="margin-top:8px">캐릭터 두 개를 불러와서 능력치와 부위별 장비를 나란히 보여주고, 서로의 아이템을 끼면 보스 상대 데미지가 몇 % 달라지는지 계산해요.</div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
       <details class="fg-note"><summary>계산 기준 보기</summary>
@@ -1784,20 +1814,21 @@ const SET_FULL_KNOWN = {
 const setOf = (name) => (SET_RULES.find(([, re]) => re.test(name)) || [null])[0];
 const isLucky = (name) => /^(제네시스|데스티니) /.test(name);
 function setVec(full, count, lv) { const v = newVec(); for (const [n, o] of full) if (n <= count) for (const part of String(o).split(',')) addLine(v, part, lv); return v; }
+const SEED_RING = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;   // 시드링·특수 반지(스킬 효과는 계산에서 빠짐)
 const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 20: ['기계 심장'], 99: ['포켓 아이템'] };
 
-function charSwap(C, swaps, defPct) {   // swaps: [{ item, s, slot }] 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
+function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }](만든 아이템) 또는 [{ nx, slot }](다른 캐릭터 장비, null이면 빼기) 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };
   const lv = C.level, num = (k) => Number(C.stat[k]) || 0;
   const items = C.items, olds = swaps.map((w) => items.find((x) => x.slot === w.slot) || null), old = olds[0];
   const oldV = newVec(), newV = newVec();
   for (const o of olds) if (o) vecAdd(oldV, vecNexon(o, lv));
-  for (const w of swaps) vecAdd(newV, vecForge(w.item, w.s, lv));
+  for (const w of swaps) vecAdd(newV, w.item ? vecForge(w.item, w.s, lv) : w.nx ? vecNexon(w.nx, lv) : newVec());
   // 지금 장비 전체 + 세트 + 소울
   const all = newVec(); for (const it of items) { vecAdd(all, vecNexon(it, lv)); if (it.soul) addLine(all, it.soul, lv); }
   const setNow = newVec(); for (const st of C.sets) vecAdd(setNow, setVec(st.full, st.count, lv));
   // 세트 변화 (럭키 아이템: 3세트 이상인 다른 세트에 +1)
-  const oldNames = olds.filter(Boolean).map((o) => o.name), newNames = swaps.map((w) => w.item.name.replace(/ \((1|2)차\)$/, ''));
+  const oldNames = olds.filter(Boolean).map((o) => o.name), newNames = swaps.map((w) => w.item ? w.item.name.replace(/ \((1|2)차\)$/, '') : w.nx ? w.nx.name : null).filter(Boolean);
   const replaced = new Set(swaps.map((w) => w.slot));
   const luckyNow = items.some((x) => isLucky(x.name));
   const luckyAfter = items.some((x) => !replaced.has(x.slot) && isLucky(x.name)) || newNames.some(isLucky);
@@ -1805,7 +1836,10 @@ function charSwap(C, swaps, defPct) {   // swaps: [{ item, s, slot }] 여러 칸
   const touched = new Set([...oldNames, ...newNames].map(setOf).filter(Boolean));
   const cntIn = (names, base) => names.filter((n) => setOf(n) === base).length;
   const setList = [...C.sets];
-  for (const b of touched) if (!C.sets.some((st) => st.name.startsWith(b)) && SET_FULL_KNOWN[b]) setList.push({ name: b, count: 0, full: SET_FULL_KNOWN[b] });
+  for (const b of touched) if (!C.sets.some((st) => st.name.startsWith(b))) {   // 아직 없는 세트: 상대 캐릭터의 세트 정보 → 아는 세트 표
+    const ex = (extraSets || []).find((st) => st.name.startsWith(b));
+    if (ex) setList.push({ name: ex.name, count: 0, full: ex.full }); else if (SET_FULL_KNOWN[b]) setList.push({ name: b, count: 0, full: SET_FULL_KNOWN[b] });
+  }
   for (const st of setList) {
     const base = SET_RULES.map((r) => r[0]).find((b) => st.name.startsWith(b)); if (!base) continue;
     const own = base === '에테르넬 세트';
@@ -1890,8 +1924,8 @@ function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·�
   if (found) return found.map((c) => ({ o: c.o, tier: c.t, v: c.v }));
   return [{ o: { t: 'raw', vec: { ...tgt }, weapon: item.weapon }, tier: 0, v: 0 }];
 }
-function charImport(slot) {
-  const C = CH.data, x = C && C.items.find((i) => i.slot === slot);
+function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 또는 비교 중인 다른 캐릭터
+  const x = C && C.items.find((i) => i.slot === slot), mine = !CH.data || CH.data.name === C.name;
   if (!x) return toast('가져올 아이템이 없어요');
   if (!x.base) return toast('예전 형식으로 저장된 정보예요 — 새로고침을 눌러 다시 불러와 주세요');
   const part = slotPart(x);
@@ -1900,10 +1934,10 @@ function charImport(slot) {
   const known = ITEMS.find((i) => !i.custom && (i.name === x.name || (i.name.replace(/ \((1|2)차\)$/, '') === x.name && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
   const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
   const job = known ? known.job : (has === 0 || has === 4 ? null : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);
-  const ex = { custom: true, job, slot: x.slot, etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
+  const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
   if (known) for (const k of ['sfFix', 'sfStart', 'sfCap', 'sfOn', 'destiny2']) if (known[k] !== undefined) ex[k] = known[k];
   if (!known && x.star > 0) ex.sfOn = true;   // 스타포스가 붙어 있던 아이템(아스트라 등)은 계속 강화 가능
-  const id = `my:${x.slot}:${x.name}`, lv = known ? known.lv : (Number(x.base.base_equipment_level) || 200);
+  const id = mine ? `my:${x.slot}:${x.name}` : `my:${C.name}:${x.slot}:${x.name}`, lv = known ? known.lv : (Number(x.base.base_equipment_level) || 200);
   const def = { id, set: '내 장비', name: x.name, part, lv, icon: x.icon, st: st0, ex };   // 기본 옵션은 넥슨 값 그대로(지금 장비와 정확히 같게)
   const item = fgMakeCustom(def);
   const gradeN = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
@@ -1912,10 +1946,10 @@ function charImport(slot) {
   def.ex.init = JSON.stringify(state); item.init = def.ex.init;
   FG.custom = FG.custom.filter((d) => d.id !== id); FG.custom.push(def); fgSaveCustom();
   const i0 = ITEMS.findIndex((i) => i.id === id); if (i0 >= 0) ITEMS.splice(i0, 1, item); else ITEMS.push(item);
-  FG.st[id] = state; FG.sel = id; FG.set = '내 장비'; CH.slot[part] = x.slot; fgPend = null;
+  FG.st[id] = state; FG.sel = id; FG.set = '내 장비'; if (mine) CH.slot[part] = x.slot; else delete CH.slot[part]; fgPend = null;
   fgSave(); fgRender();
   const raw = state.flame && state.flame[0] && state.flame[0].o.t === 'raw';
-  fgLog(`<b>${esc(x.name)}</b> 가져옴 · ★${state.star} · 잠재 ${x.potG || '없음'} · 에디 ${x.addG || '없음'}${state.flame ? ` · 추옵 ${raw ? '합계만(줄 구성 모름)' : state.flame.length + '줄'}` : ''}`);
+  fgLog(`<b>${esc(x.name)}</b> 가져옴${mine ? '' : ` (${esc(C.name)}의 장비)`} · ★${state.star} · 잠재 ${x.potG || '없음'} · 에디 ${x.addG || '없음'}${state.flame ? ` · 추옵 ${raw ? '합계만(줄 구성 모름)' : state.flame.length + '줄'}` : ''}`);
   toast(`${x.name}을(를) 가져왔어요 — 위에서 바로 돌려보세요`);
   document.querySelector('.forge').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -1927,24 +1961,23 @@ async function charLoad(fresh) {
   if (DEMO) return toast('데모 모드에서는 캐릭터를 불러올 수 없어요');
   $('#fgCharBox').innerHTML = '<span class="muted">넥슨에서 불러오는 중… (처음엔 몇 초 걸려요)</span>';
   try {
-    const r = await fetch(CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/maple-char?name=' + encodeURIComponent(name) + (fresh ? '&fresh=1' : ''));
-    const j = await r.json();
-    if (!r.ok || j.error) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">${esc(j.error || '불러오지 못했어요')}</span>`; return; }
+    const j = await charFetch(name, fresh);
     CH.data = j; CH.slot = {};
     try { localStorage.setItem('fgChar', JSON.stringify(j)); } catch { /* 저장 못 해도 괜찮음 */ }
     charRender();
-  } catch (e) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">불러오지 못했어요 (${esc(String(e))})</span>`; }
+  } catch (e) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">${esc(e && e.message || '불러오지 못했어요')}</span>`; }
 }
-function charResHtml(r, title) {   // 보스 데미지 % + 항목 표 + 세트 변화
+function charResHtml(r, title, def = $('#fgCharDef').value, fold = false) {   // 보스 데미지 % + 항목 표 + 세트 변화 (fold: 표는 접어 둠)
   const pct = (r.ratio - 1) * 100, cls = pct >= 0 ? 'up' : 'down';
   const row = (k, a, b, f = (x) => Math.round(x).toLocaleString()) => `<tr><td>${k}</td><td>${f(a)}</td><td>${f(b)} <span style="color:${b - a > 0 ? '#1f9d55' : b - a < 0 ? 'var(--bad)' : 'inherit'}">(${b - a >= 0 ? '+' : ''}${f(b - a)})</span></td></tr>`;
   const p2 = (x) => x.toFixed(2) + '%';
-  return `<div class="fg-res"><div class="muted">${title} · 보스 상대 데미지 (방어율 ${$('#fgCharDef').value}%)</div><div class="big ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</div>
-      <div class="muted small">스탯공격력 ${(r.statAtk - 1) * 100 >= 0 ? '+' : ''}${((r.statAtk - 1) * 100).toFixed(2)}%${r.If0 <= 0 ? ' · 지금 방어율 무시로는 이 보스에 데미지가 안 들어가요' : ''}</div></div>` +
-    `<table class="fg-bd"><tr><td class="muted">항목</td><td class="muted">지금</td><td class="muted">바꾸면</td></tr>` +
+  const box = `<div class="fg-res"><div class="muted">${title} · 보스 상대 데미지 (방어율 ${def}%)</div><div class="big ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</div>
+      <div class="muted small">스탯공격력 ${(r.statAtk - 1) * 100 >= 0 ? '+' : ''}${((r.statAtk - 1) * 100).toFixed(2)}%${r.If0 <= 0 ? ' · 지금 방어율 무시로는 이 보스에 데미지가 안 들어가요' : ''}</div></div>`;
+  const tbl = `<table class="fg-bd"><tr><td class="muted">항목</td><td class="muted">지금</td><td class="muted">바꾸면</td></tr>` +
     row(r.cs.main + ' (주스탯)', r.M[0], r.M[1]) + r.cs.sub.map((k, i) => row(k + ' (부스탯)', r.U[i][0], r.U[i][1])).join('') +
     row(r.cs.mag ? '마력' : '공격력', r.A[0], r.A[1]) + row('데미지 + 보스 데미지', r.BD[0], r.BD[1], p2) + row('방어율 무시', r.IED[0], r.IED[1], p2) + row('크리티컬 데미지', r.CD[0], r.CD[1], p2) +
     `</table>${r.setChanges.length ? `<div class="muted small" style="margin-top:6px">세트 변화: ${r.setChanges.map(esc).join(' · ')}</div>` : ''}`;
+  return box + (fold ? `<details class="fg-note"><summary>능력치·세트 변화 보기</summary>${tbl}</details>` : tbl);
 }
 const fgMultiSave = () => LS.set('fgMulti', CH.multi);
 function charMultiHtml(C) {   // 함께 바꾸기 목록 + 합친 결과
@@ -1970,7 +2003,7 @@ function charRender() {
   const item = fgItem();
   if (!item) { box.innerHTML = head + '<div class="muted">위에서 아이템을 고르면 비교해 드려요</div>'; return; }
   const opts = FORGE_SLOT[item.part] || [];
-  const at = (sl) => C.items.find((y) => y.slot === sl), SPECIAL = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;
+  const at = (sl) => C.items.find((y) => y.slot === sl), SPECIAL = SEED_RING;
   let slot = item.custom && opts.includes(item.slot) && !CH.slot[item.part] ? item.slot : CH.slot[item.part];
   if (!slot || !opts.includes(slot)) slot = opts.length < 2 ? opts[0]   // 반지·펜던트: 같은 이름 → 빈 칸 → 같은 세트 → 특수 반지가 아닌 칸
     : (opts.find((sl) => at(sl) && at(sl).name === item.name) || opts.find((sl) => !at(sl)) || opts.find((sl) => setOf(at(sl).name) && setOf(at(sl).name) === setOf(item.name))
@@ -1992,6 +2025,174 @@ function charRender() {
     `<div class="fg-row" style="margin-top:8px"><button class="btn${CH.multi.some((m) => m.id === item.id && m.slot === slot) ? '' : ' primary'}" data-cact="multiAdd">${CH.multi.some((m) => m.id === item.id && m.slot === slot) ? '함께 바꾸기에 담겨 있어요' : '+ 함께 바꾸기에 담기'}</button><span class="small muted">여러 부위를 담으면 한꺼번에 바꿨을 때도 계산해요 (세트 변화 포함)</span></div>` +
     charMultiHtml(C) +
     `<div class="muted small" style="margin-top:6px">무기를 바꿀 땐 지금 무기의 소울은 그대로 옮겨 낀다고 보고 계산해요. 넥슨 데이터는 실시간이 아니라 조금 늦게 반영돼요. 링크·버프·유니온 등은 바뀌지 않으니 비율만 정확하게 보도록 만들었어요(추정치).</div>`;
+}
+
+// ===== 두 캐릭터 장비 비교 =====
+// 부위별로 나란히 놓고, 서로의 아이템을 끼면 보스 상대 데미지가 몇 % 달라지는지(charSwap, 세트·럭키 포함) 계산
+const JOB_GROUP = {
+  전사: ['히어로', '팔라딘', '다크나이트', '소울마스터', '미하일', '블래스터', '데몬슬레이어', '데몬어벤져', '아란', '카이저', '아델', '제로', '렌'],
+  마법사: ['아크메이지(불,독)', '아크메이지(썬,콜)', '비숍', '플레임위자드', '배틀메이지', '에반', '루미너스', '일리움', '라라', '키네시스'],
+  궁수: ['보우마스터', '신궁', '패스파인더', '윈드브레이커', '와일드헌터', '메르세데스', '카인'],
+  도적: ['나이트로드', '섀도어', '듀얼블레이더', '나이트워커', '팬텀', '카데나', '칼리', '호영'],
+  해적: ['바이퍼', '캡틴', '캐논마스터', '스트라이커', '메카닉', '은월', '엔젤릭버스터', '아크'],
+};
+const jobOf = (cls) => /제논/.test(cls) ? '제논' : Object.keys(JOB_GROUP).find((g) => JOB_GROUP[g].includes(cls)) || null;
+const ARMOR_JOB = [[/나이트|워리어/, '전사'], [/메이지|던위치/, '마법사'], [/아처|레인져/, '궁수'], [/시프|어새신/, '도적'], [/파이렛|원더러/, '해적']];
+function vsWear(x, from, to) {   // from 캐릭터의 아이템 x를 to 캐릭터가 낄 수 있나 → null 또는 못 끼는 이유
+  if (/^(무기|보조무기|엠블렘)$/.test(x.slot)) return from.cls === to.cls ? null : '직업이 달라 못 껴요';
+  if (/^(모자|상의|하의|신발|장갑|망토|어깨장식)$/.test(x.slot)) {
+    const t = (ARMOR_JOB.find(([re]) => re.test(x.name)) || [])[1], g = jobOf(to.cls);
+    if (t && g && t !== g && !(g === '제논' && (t === '도적' || t === '해적'))) return `${t} 장비라 못 껴요`;
+  }
+  return null;
+}
+const VS_ORDER = ['무기', '보조무기', '엠블렘', '모자', '상의', '하의', '신발', '장갑', '망토', '어깨장식', '벨트', '얼굴장식', '눈장식', '귀고리', '반지', '펜던트', '포켓 아이템', '뱃지', '훈장', '기계 심장'];
+const VS_GROUP = { 반지: ['반지1', '반지2', '반지3', '반지4'], 펜던트: ['펜던트', '펜던트2'] };
+function vsPair(A, B, slots) {   // 반지·펜던트는 칸 번호가 제각각 → 같은 이름 → 같은 세트 → 시드링끼리 → 남은 것(빈 칸은 마지막)
+  const L = (C) => slots.map((slot) => ({ slot, it: C.items.find((x) => x.slot === slot) || null }));
+  const a = L(A), b = L(B), out = [], ua = new Set(), ub = new Set();
+  const take = (test) => a.forEach((x, i) => {
+    if (ua.has(i) || !x.it) return;
+    const j = b.findIndex((y, k) => !ub.has(k) && y.it && test(x.it, y.it));
+    if (j >= 0) { ua.add(i); ub.add(j); out.push([x, b[j]]); }
+  });
+  take((p, q) => p.name === q.name);
+  take((p, q) => setOf(p.name) && setOf(p.name) === setOf(q.name));
+  take((p, q) => SEED_RING.test(p.name) && SEED_RING.test(q.name));
+  const rank = (c) => !c.it ? 2 : SEED_RING.test(c.it.name) ? 1 : 0;
+  const ra = a.filter((x, i) => !ua.has(i)).sort((x, y) => rank(x) - rank(y)), rb = b.filter((y, k) => !ub.has(k)).sort((x, y) => rank(x) - rank(y));
+  ra.forEach((x, i) => out.push([x, rb[i]]));
+  return out.sort((p, q) => slots.indexOf(p[0].slot) - slots.indexOf(q[0].slot));
+}
+function vsRows(A, B) {   // 한 줄 = { label, a: [{slot, it}], b: [...] } — 같은 순서끼리 서로 바꿔 낌
+  const cell = (C, slot) => ({ slot, it: C.items.find((x) => x.slot === slot) || null });
+  const rows = [];
+  for (const lb of VS_ORDER) {
+    if (lb === '하의') continue;
+    if (lb === '상의') {   // 한벌옷이 있으면 상의·하의를 한 줄로 묶어서 같이 바꿈
+      const a = [cell(A, '상의'), cell(A, '하의')], b = [cell(B, '상의'), cell(B, '하의')];
+      if ([a[0], b[0]].some((c) => c.it && c.it.part === '한벌옷')) rows.push({ label: '상의·하의', a, b });
+      else rows.push({ label: '상의', a: [a[0]], b: [b[0]] }, { label: '하의', a: [a[1]], b: [b[1]] });
+      continue;
+    }
+    if (VS_GROUP[lb]) { for (const [x, y] of vsPair(A, B, VS_GROUP[lb])) rows.push({ label: lb, a: [x], b: [y], multi: true }); continue; }
+    rows.push({ label: lb, a: [cell(A, lb)], b: [cell(B, lb)] });
+  }
+  const known = new Set([...VS_ORDER, ...Object.values(VS_GROUP).flat(), '예비 특수 반지']);   // 예비 특수 반지는 끼고 있는 게 아님
+  for (const sl of new Set([...A.items, ...B.items].map((x) => x.slot))) if (!known.has(sl)) rows.push({ label: sl, a: [cell(A, sl)], b: [cell(B, sl)] });
+  return rows.filter((r) => [...r.a, ...r.b].some((c) => c.it));
+}
+function vsGain(C, mine, theirs, D, def) {   // C가 상대 D의 이 줄 아이템을 끼면
+  if (theirs.every((c) => !c.it)) return null;
+  for (const c of theirs) { const why = c.it && vsWear(c.it, D, C); if (why) return { na: why }; }
+  const r = charSwap(C, theirs.map((c, i) => ({ nx: c.it, slot: mine[i].slot })), def, D.sets);
+  return r.error ? { na: '계산이 안 돼요' } : r;
+}
+function vsAll(C, D, rows, me, def) {   // C가 상대 장비 중 낄 수 있는 걸 전부 끼면
+  const them = me === 'a' ? 'b' : 'a', swaps = [], skip = [];
+  for (const r of rows) {
+    const g = r.g[me]; if (!g) continue;
+    if (g.na) { skip.push(r.label); continue; }
+    r[them].forEach((c, i) => swaps.push({ nx: c.it, slot: r[me][i].slot }));
+  }
+  if (!swaps.length) return null;
+  const res = charSwap(C, swaps, def, D.sets);
+  return res.error ? null : Object.assign(res, { n: swaps.filter((w) => w.nx).length, skip: [...new Set(skip)] });
+}
+const VS_ABBR = [[/보스 몬스터 (?:공격 시 )?데미지/, '보공'], [/몬스터 방어율 무시/, '방무'], [/크리티컬 데미지/, '크뎀'], [/크리티컬 확률/, '크확'], [/캐릭터 기준 (\d+)레벨 당 /, '$1렙당 '],
+  [/(?:모든 )?스킬(?:의)? 재사용 대기시간/, '쿨감'], [/메소 획득량/, '메획'], [/아이템 드롭률/, '아획'], [/최대 (HP|MP)/, '$1'], [/올스탯/, '올'], [/^공격력/, '공'], [/^마력/, '마']];
+const vsLine = (l) => VS_ABBR.reduce((t, [re, to]) => t.replace(re, to), String(l));
+const VS_G = { 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 };
+const iga = (w) => ((String(w).slice(-1).charCodeAt(0) - 0xAC00) % 28) ? '이' : '가';
+function vsFlame(x, C) {   // 추옵 요약: 무기는 공·마 수치, 나머지는 주스탯 + 공×4 + 올%×10 = 급
+  const f = nxMap(x.addo); if (!Object.keys(f).length) return '';
+  const cs = clsStats(C.cls, C.stat), mk = KST[cs ? cs.main : 'STR'], ak = cs && cs.mag ? 'A' : 'P';
+  if (x.slot === '무기') return `추옵 ${ak === 'A' ? '마' : '공'} +${f[ak] || 0}${f.B ? ` 보공 ${f.B}%` : ''}${f.Dm ? ` 뎀 ${f.Dm}%` : ''}`;
+  return `추옵 ${(f[mk] || 0) + (f[ak] || 0) * 4 + (f.All || 0) * 10}급`;
+}
+function vsItem(c, C, side, multi) {
+  const x = c.it;
+  if (!x) return `<div class="vs-nm muted">${multi ? esc(c.slot) + ' · ' : ''}비어 있어요</div>`;
+  const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
+  const fl = vsFlame(x, C);
+  return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
+}
+function vsGainHtml(g, seed) {
+  if (!g) return '';
+  if (g.na) return `<div class="vs-gain muted">${esc(g.na)}</div>`;
+  const p = (g.ratio - 1) * 100;
+  const v = Math.abs(p) < 0.005 ? '<b>차이 없음</b>' : `<b class="${p > 0 ? 'up' : 'down'}">${p > 0 ? '+' : ''}${p.toFixed(2)}%</b>`;
+  return `<div class="vs-gain">상대 템 끼면 ${v}${seed ? '<span class="muted"> · 링 스킬 제외</span>' : ''}${g.setChanges.length ? `<div class="muted">${esc(g.setChanges.join(' · '))}</div>` : ''}</div>`;
+}
+function vsStatsHtml(A, B) {
+  const n = (C, k) => Number(C.stat[k]) || 0, cs = (C) => clsStats(C.cls, C.stat) || { main: 'STR', mag: false };
+  const cnt = (C, f) => C.items.filter((x) => x.slot !== '예비 특수 반지' && f(x)).length;
+  const p = (v) => v.toFixed(2).replace(/\.?0+$/, '') + '%', k = (v) => v.toLocaleString();
+  const sameMain = cs(A).main === cs(B).main, sameMag = cs(A).mag === cs(B).mag;
+  const rows = [
+    ['전투력', (C) => n(C, '전투력'), meso],
+    ['주스탯', (C) => n(C, cs(C).main), (v, C) => `${cs(C).main} ${k(v)}`, sameMain],
+    ['공격력·마력', (C) => n(C, cs(C).mag ? '마력' : '공격력'), (v, C) => `${cs(C).mag ? '마력' : '공격력'} ${k(v)}`, sameMag],
+    ['보스 몬스터 데미지', (C) => n(C, '보스 몬스터 데미지'), p], ['데미지', (C) => n(C, '데미지'), p], ['최종 데미지', (C) => n(C, '최종 데미지'), p],
+    ['방어율 무시', (C) => n(C, '방어율 무시'), p], ['크리티컬 데미지', (C) => n(C, '크리티컬 데미지'), p],
+    ['스타포스', (C) => n(C, '스타포스'), k], ['아케인포스', (C) => n(C, '아케인포스'), k], ['어센틱포스', (C) => n(C, '어센틱포스'), k],
+    ['22성 이상', (C) => cnt(C, (x) => x.star >= 22), (v) => v + '부위'],
+    ['레전드리 잠재', (C) => cnt(C, (x) => x.potG === '레전드리'), (v) => v + '부위'], ['레전드리 에디', (C) => cnt(C, (x) => x.addG === '레전드리'), (v) => v + '부위'],
+  ];
+  return `<table class="fg-bd vs-st"><tr><td class="muted">항목</td><td><b>${esc(A.name)}</b></td><td><b>${esc(B.name)}</b></td></tr>` + rows.map(([lb, get, f, cmp = true]) => {
+    const a = get(A), b = get(B), w = (v, o) => cmp && v > o ? ' class="vs-win"' : '';
+    return `<tr><td>${lb}</td><td${w(a, b)}>${f(a, A)}</td><td${w(b, a)}>${f(b, B)}</td></tr>`;
+  }).join('') + '</table>';
+}
+const VS = { a: null, b: null };
+{ const v = LS.get('fgVs', null); if (v && v.a && v.b) { VS.a = v.a; VS.b = v.b; } }
+async function charFetch(name, fresh) {
+  let r;
+  try { r = await fetch(CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/maple-char?name=' + encodeURIComponent(name) + (fresh ? '&fresh=1' : '')); }
+  catch { throw new Error('서버에 연결하지 못했어요 (인터넷 연결을 확인해 주세요)'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || '불러오지 못했어요');
+  return j;
+}
+async function vsLoad(fresh) {
+  const box = $('#fgVsBox'), na = $('#fgVsA').value.trim(), nb = $('#fgVsB').value.trim();
+  if (!na || !nb) return toast('캐릭터 이름 두 개를 넣어주세요');
+  if (na === nb) return toast('서로 다른 캐릭터를 넣어주세요');
+  if (DEMO) return toast('데모 모드에서는 캐릭터를 불러올 수 없어요');
+  box.innerHTML = '<span class="muted">넥슨에서 두 캐릭터를 불러오는 중… (처음엔 몇 초 걸려요)</span>';
+  const res = await Promise.allSettled([charFetch(na, fresh), charFetch(nb, fresh)]);
+  const bad = res.map((r, i) => r.status === 'rejected' ? `${[na, nb][i]} — ${r.reason && r.reason.message || r.reason}` : null).filter(Boolean);
+  if (bad.length) { box.innerHTML = `<span style="color:var(--bad)">${bad.map(esc).join('<br>')}</span>`; return; }
+  VS.a = res[0].value; VS.b = res[1].value; LS.set('fgVs', { a: VS.a, b: VS.b });
+  vsRender();
+}
+function vsRender() {
+  const box = $('#fgVsBox'), A = VS.a, B = VS.b; if (!A || !B) return;
+  const def = Number($('#fgVsDef').value) || 380, rows = vsRows(A, B);
+  const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
+  for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
+  const head = (C) => `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div></div></div>`;
+  const all = (C, D, me, ok) => {
+    if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
+    const t = vsAll(C, D, rows, me, def);
+    if (!t) return `<div class="fg-res muted">${esc(C.name)}${iga(C.name)} 낄 수 있는 ${esc(D.name)}의 장비가 없어요</div>`;
+    return charResHtml(t, `${esc(C.name)}${iga(C.name)} ${esc(D.name)} 장비를 끼면`, def, true) +
+      `<div class="muted small" style="margin-top:4px">${t.n}개 바꿈${t.skip.length ? ` · 못 끼는 부위 제외: ${t.skip.map(esc).join(', ')}` : ''}</div>`;
+  };
+  const t = new Date(Math.min(new Date(A.fetched_at || Date.now()), new Date(B.fetched_at || Date.now())));
+  const rowHtml = (r) => {
+    const seed = [...r.a, ...r.b].some((c) => c.it && SEED_RING.test(c.it.name));
+    const side = (me, C, D) => `<div class="vs-c">${r[me].map((c) => vsItem(c, C, me, r.multi)).join('<hr>')}${vsGainHtml(r.g[me], seed)}</div>`;
+    return `<div class="vs-row"><div class="vs-lb">${esc(r.label)}</div><div class="vs-grid">${side('a', A, B)}${side('b', B, A)}</div></div>`;
+  };
+  box.innerHTML = `<div class="vs-grid">${head(A)}${head(B)}</div>` +
+    `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
+    `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
+    `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
+    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 무기·보조무기·엠블렘은 같은 직업끼리만, 방어구는 같은 직업군끼리만 계산해요. ` +
+    `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
 // 오래 걸리는 '목표까지'는 조금씩 나눠서 돌림(화면이 안 멈추게) + 멈추기 버튼
@@ -2102,7 +2303,7 @@ function fgListHtml() {
   return list.map((x) => {
     const s = FG.st[x.id];
     const badge = s && (s.star || s.flTotal || s.pot.used || s.addi.used) ? ` <span class="small" style="color:var(--accent)">${s.star ? s.star + '성' : '작업 중'}</span>` : '';
-    return `<button class="fg-it ${x.id === FG.sel ? 'on' : ''}" data-id="${esc(x.id)}">${fgIcon(x, 'fg-ic')}<span>${esc(x.name)}${badge}<small>${x.set} · Lv.${x.lv} · ${PART_NAME[x.part]}</small></span></button>`;
+    return `<button class="fg-it ${x.id === FG.sel ? 'on' : ''}" data-id="${esc(x.id)}">${fgIcon(x, 'fg-ic')}<span>${esc(x.name)}${badge}<small>${x.owner ? esc(x.owner) + '의 장비' : x.set} · Lv.${x.lv} · ${PART_NAME[x.part]}</small></span></button>`;
   }).join('') || '<div class="muted small">검색 결과가 없어요</div>';
 }
 // ===== 스타포스로 오르는 능력치 (KMS 2025-03 개편 30성 기준, 나무위키·maplestorywiki 표) =====
@@ -2416,6 +2617,13 @@ function fgAct(act) {
   fgSave(); fgRender(fx);
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
+  const va = e.target.closest('[data-vact]');
+  if (va) {
+    const c = va.dataset.vact;
+    if (c === 'flip') { const a = $('#fgVsA').value; $('#fgVsA').value = $('#fgVsB').value; $('#fgVsB').value = a; if (VS.a && VS.b) { [VS.a, VS.b] = [VS.b, VS.a]; LS.set('fgVs', { a: VS.a, b: VS.b }); vsRender(); } return; }
+    if (c === 'imp') { if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요'); return charImport(va.dataset.slot, VS[va.dataset.side]); }
+    return vsLoad(c === 'refresh');
+  }
   const ca = e.target.closest('[data-cact]');
   if (ca) {
     if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
@@ -2442,6 +2650,9 @@ $('#fgCharName').addEventListener('keydown', (e) => { if (e.key === 'Enter') cha
 $('#fgCharDef').addEventListener('change', () => charRender());
 $('#fgCharBox').addEventListener('change', (e) => { if (e.target.id === 'fgCharSlot') { const it = fgItem(); if (it) CH.slot[it.part] = e.target.value; charRender(); } });
 if (CH.data) $('#fgCharName').value = CH.data.name;
+for (const id of ['#fgVsA', '#fgVsB']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') vsLoad(false); });
+$('#fgVsDef').addEventListener('change', () => vsRender());
+if (VS.a && VS.b) { $('#fgVsA').value = VS.a.name; $('#fgVsB').value = VS.b.name; try { vsRender(); } catch (e) { console.error(e); } } else if (CH.data) $('#fgVsA').value = CH.data.name;
 for (const id of ['#fgPotFam', '#fgAddiFam']) $(id).addEventListener('change', () => fgGoalHints());
 for (const P of ['Pot', 'Addi']) {
   $(`#fg${P}Mode`).addEventListener('change', () => fgRender());
