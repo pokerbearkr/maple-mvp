@@ -1955,18 +1955,14 @@ function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·�
   if (found) return found.map((c) => ({ o: c.o, tier: c.t, v: c.v }));
   return [{ o: { t: 'raw', vec: { ...tgt }, weapon: item.weapon }, tier: 0, v: 0 }];
 }
-function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 또는 비교 중인 다른 캐릭터
-  const x = C && C.items.find((i) => i.slot === slot), mine = !!CH.data && CH.data.name === C.name;
-  if (!x) return toast('가져올 아이템이 없어요');
-  if (!x.base) return toast('예전 형식으로 저장된 정보예요 — 새로고침을 눌러 다시 불러와 주세요');
+function charMakeImport(x, C, mine, auto) {   // 넥슨 장비 1개 → 장난감 '내 장비' 목록에 넣기만 (고르기·화면은 안 바꿈)
   const part = slotPart(x);
-  if (!part) return toast(`${x.slot} 칸은 아직 가져올 수 없어요`);
   const st0 = nxMap(x.base); delete st0.lvl;
   const nn = (t) => t.replace(/에테르널/g, '에테르넬').replace(/파이럿/g, '파이렛'), xn = nn(x.name);
   const known = ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
   const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
   const g0 = jobOf(C.cls), job = known ? known.job : (has === 0 || has === 4 ? null : SF_JOBSTAT[g0] ? g0 : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);   // 직업 장비는 주인 직업군
-  const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
+  const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), ...(auto ? { auto: true } : {}), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
   if (known) for (const k of ['sfFix', 'sfStart', 'sfCap', 'sfOn', 'destiny2']) if (known[k] !== undefined) ex[k] = known[k];
   if (!known && x.star > 0) ex.sfOn = true;   // 스타포스가 붙어 있던 아이템(아스트라 등)은 계속 강화 가능
   const id = mine ? `my:${x.slot}:${x.name}` : `my:${C.name}:${x.slot}:${x.name}`, lv = known ? known.lv : (Number(x.base.base_equipment_level) || 200);
@@ -1976,8 +1972,35 @@ function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 
   const cube = (g, ls) => { const n = gradeN(g); return { grade: n || 1, lines: n && ls.length ? ls.map((name) => ({ g: n, name })) : null, fails: [0, 0, 0], used: 0, prime: 0, meso: 0 }; };
   const state = { star: item.sfFix || x.star, meso: 0, tries: 0, destroys: 0, flame: item.flame ? flameDecompose(item, nxMap(x.addo)) : null, fl: {}, flTotal: 0, pot: cube(x.potG, x.pot), addi: cube(x.addG, x.add), base: 0, ...(item.destiny2 ? { spare: 100 } : {}) };
   def.ex.init = JSON.stringify(state); item.init = def.ex.init;
-  FG.custom = FG.custom.filter((d) => d.id !== id); FG.custom.push(def); fgSaveCustom();
+  FG.custom = FG.custom.filter((d) => d.id !== id); FG.custom.push(def);
   const i0 = ITEMS.findIndex((i) => i.id === id); if (i0 >= 0) ITEMS.splice(i0, 1, item); else ITEMS.push(item);
+  delete FG.st[id];   // 처음 열 때 init(넥슨 상태)에서 시작
+  return { id, item, state, part };
+}
+const fgTouched = (id) => { const s = FG.st[id]; return !!(s && (s.tries || s.flTotal || s.meso || (s.pot && s.pot.used) || (s.addi && s.addi.used))); };   // 직접 돌린 적 있음
+function charImportAll(C) {   // 불러오기: 끼고 있는 장비를 전부 '내 장비'에 (직접 돌린 건 그대로 두고, 예전에 자동으로 넣은 안 건드린 건 새로)
+  const drop = FG.custom.filter((d) => d.ex && d.ex.auto && !fgTouched(d.id)).map((d) => d.id);
+  if (drop.length) {
+    FG.custom = FG.custom.filter((d) => !drop.includes(d.id));
+    for (const id of drop) { const k = ITEMS.findIndex((i) => i.id === id); if (k >= 0) ITEMS.splice(k, 1); delete FG.st[id]; }
+    if (drop.includes(FG.sel)) FG.sel = null;
+  }
+  let n = 0, skip = 0;
+  for (const x of C.items) {
+    if (!x.base || !slotPart(x)) continue;   // 뱃지·훈장·예비 특수 반지는 장난감에 없는 부위
+    if (fgTouched(`my:${x.slot}:${x.name}`)) { skip++; continue; }
+    charMakeImport(x, C, true, true); n++;
+  }
+  fgSaveCustom(); fgSave();
+  return { n, skip };
+}
+function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 또는 비교 중인 다른 캐릭터
+  const x = C && C.items.find((i) => i.slot === slot), mine = !!CH.data && CH.data.name === C.name;
+  if (!x) return toast('가져올 아이템이 없어요');
+  if (!x.base) return toast('예전 형식으로 저장된 정보예요 — 새로고침을 눌러 다시 불러와 주세요');
+  if (!slotPart(x)) return toast(`${x.slot} 칸은 아직 가져올 수 없어요`);
+  const { id, item, state, part } = charMakeImport(x, C, mine, false);
+  fgSaveCustom();
   FG.st[id] = state; FG.sel = id; FG.set = '내 장비'; if (mine) CH.slot[part] = x.slot; else delete CH.slot[part]; fgPend = null;
   fgSave(); fgRender();
   const raw = state.flame && state.flame[0] && state.flame[0].o.t === 'raw';
@@ -1995,6 +2018,10 @@ async function charLoad(fresh) {
   try {
     const j = await charFetch(name, fresh);
     CH.data = j; CH.slot = {};
+    if (j.items && j.items.some((x) => x.base)) {   // 끼고 있는 장비 전부 '내 장비'로
+      const r = charImportAll(j);
+      fgRender(); if (r.n) { fgLog(`<b>${esc(j.name)}</b> 장비 ${r.n}개를 '내 장비'에 넣음${r.skip ? ` (직접 돌리던 ${r.skip}개는 그대로)` : ''}`); toast(`끼고 있는 장비 ${r.n}개를 장난감 '내 장비'에 넣었어요`); }
+    }
     try { localStorage.setItem('fgChar', JSON.stringify(j)); } catch { /* 저장 못 해도 괜찮음 */ }
     charRender();
   } catch (e) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">${esc(e && e.message || '불러오지 못했어요')}</span>`; }
