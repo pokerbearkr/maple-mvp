@@ -497,7 +497,8 @@
       <h3 style="margin:0 0 8px">두 캐릭터 장비 비교 <span class="small muted">넥슨 오픈API</span></h3>
       <div class="fg-row"><input id="fgVsA" placeholder="캐릭터 1" maxlength="12" style="width:130px"><button class="btn small" data-vact="flip" title="왼쪽·오른쪽 바꾸기">⇄</button><input id="fgVsB" placeholder="캐릭터 2" maxlength="12" style="width:130px">
         <button class="btn primary" data-vact="go">비교하기</button><button class="btn" data-vact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
-        <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgVsDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
+        <span class="small muted" style="margin-left:auto">제작비 <select id="fgVsCost"></select></span>
+        <span class="small muted">보스 방어율 <select id="fgVsDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
       <div id="fgVsBox" class="small muted" style="margin-top:8px">캐릭터 두 개를 불러와서 능력치와 부위별 장비를 나란히 보여주고, 서로의 아이템을 끼면 보스 상대 데미지가 몇 % 달라지는지 계산해요.</div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
@@ -2246,16 +2247,38 @@ function vsRows(A, B) {   // 한 줄 = { label, a: [{slot, it}], b: [...] } — 
 // ===== 장비 시가: 노작에서 지금 상태까지 다시 만드는 평균 메소 (직업 상관없음) =====
 // 스타포스: 스타캐치 ×1.05, 파괴되면 그 성급으로 흔적 복구(메소만, 노작 값은 뺌, 23성 이상은 22성에서 다시) / 추옵: 추가옵션 재설정(300만, 전·후 고르기)으로 지금 급 이상
 // 잠재·에디: 재설정 메소로 레어(제네·데티는 기본 등급)부터 등급 올리기 + 그 등급에서 지금 수준 이상 (주스탯%+올스탯% 합, 무기류는 공·보·방·뎀 줄 수, 크뎀·쿨감 줄 수)
-function sfExpect(L, from, to, dest) {
-  const o = { L, catch: true, down: false, guard: false, e100: false, one: false, sale: false, pc: false, mvp: 0, rsale: false, dest, restore: 'keep' };
-  const cum = []; cum[from] = 0;
+// 제작 조건: 스타포스 이벤트(샤이닝 = 30% 할인 + 5·10·15성 100% + 21성 이하 파괴 30%↓) × 평균 / 보통값(중앙값, 절반은 이보다 덜 듦)
+const COST_MODES = { real: ['샤이닝 · 보통값 · 등급은 이벤트 주문서', { sale: true, e100: true, down: true }, true, true], 'shine-med': ['샤이닝 스타포스 · 보통값', { sale: true, e100: true, down: true }, true], 'sale-med': ['스타포스 30% 할인 · 보통값', { sale: true }, true],
+  'none-med': ['이벤트 없음 · 보통값', {}, true], 'none-mean': ['이벤트 없음 · 평균(운 나쁜 경우까지)', {}, false] };
+let COST_MODE = COST_MODES[LS.get('fgCostMode', '')] ? LS.get('fgCostMode', '') : 'real';
+const costMode = () => { const m = COST_MODES[COST_MODE]; return { ev: m[1], med: m[2], noGrade: !!m[3], label: m[0] }; };   // noGrade: 잠재·에디 등급은 이벤트 주문서로 올렸다고 보고 등급 올리기 메소는 뺌
+const geoN = (p, med) => !med ? 1 / p : p >= 1 ? 1 : Math.max(1, Math.ceil(Math.log(0.5) / Math.log(1 - p)));   // p로 한 번에 나올 때 몇 번째에 나오나(평균 / 중앙값)
+const sfO = (L, dest, ev) => ({ L, catch: true, down: false, guard: false, e100: false, one: false, sale: false, pc: false, mvp: 0, rsale: false, dest, restore: 'keep', ...ev });
+function sfExpect(L, from, to, dest, ev = {}) {   // 평균: 성급마다 (비용 + 파괴 확률 × 흔적 복구) ÷ 성공 확률, 23성 이상 파괴는 22성부터 다시
+  const o = sfO(L, dest, ev), cum = []; cum[from] = 0;
   for (let s = from; s < to; s++) {
     const { ps, pd } = sfOdds(s, o), R = pd ? rsMeso(o, Math.min(s, 22)) + (s > 22 ? cum[s] - (cum[22] || 0) : 0) : 0;
     cum[s + 1] = cum[s] + (sfCost(s, o, false) + pd * R) / ps;
   }
   return cum[to] || 0;
 }
-function flameExpect(x, L, weapon, cs) {
+const SF_MED = new Map();
+function sfMedian(L, from, to, dest, ev = {}) {   // 보통값: 같은 시드로 1001번 시뮬레이션한 중앙값 (매번 같은 결과)
+  const key = [L, from, to, dest, JSON.stringify(ev)].join('|'); if (SF_MED.has(key)) return SF_MED.get(key);
+  const o = sfO(L, dest, ev); let seed = 20261202;
+  const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const runs = [];
+  for (let n = 0; n < 1001; n++) {
+    let star = from, cost = 0;
+    for (let k = 0; star < to && k < 200000; k++) {
+      const { ps, pd } = sfOdds(star, o); cost += sfCost(star, o, false); const r = rand();
+      if (r < ps) star++; else if (r < ps + pd) { const t = Math.min(star, 22); cost += rsMeso(o, t); star = t; }
+    }
+    runs.push(cost);
+  }
+  runs.sort((a, b) => a - b); const v = runs[500]; SF_MED.set(key, v); return v;
+}
+function flameExpect(x, L, weapon, cs, med) {
   const f = nxMap(x.addo); if (!Object.keys(f).length) return 0;
   const it = { id: 'nx|' + L + '|' + weapon, weapon, lv: L }, pt = FLAMES.reset.p;
   let p = 0;
@@ -2273,7 +2296,7 @@ function flameExpect(x, L, weapon, cs) {
     if (grade <= 0) return 0;
     p = flameTail(it, main, 'eternal')(grade);
   }
-  return p ? FLAMES.reset.meso / p : null;
+  return p ? FLAMES.reset.meso * geoN(p, med) : null;
 }
 function potGoal(lines, cs) {   // 잠재 줄 → 가중 점수 '이 점수 이상' 목표. cs(주인 직업)가 있으면 그 직업에 유효한 줄만 점수
   const fams = lines.map(famOf), has = (re) => fams.some((f) => re.test(f));
@@ -2302,12 +2325,15 @@ function potGoal(lines, cs) {   // 잠재 줄 → 가중 점수 '이 점수 이�
   const sum = Math.round(lines.reduce((a, l) => a + (w[famOf(l)] || 0) * numOf(l), 0) * 100) / 100;
   return sum > 0 ? { mode: 'sum', w, sum } : null;
 }
-function cubeExpect(D, isPot, part, L, grade, lines, start, cs) {
+function cubeExpect(D, isPot, part, L, grade, lines, start, cs, med, noGrade) {
   if (!grade) return 0; if (!D) return null;
   let cost = 0;
-  for (let g = Math.max(1, start || 1); g < grade; g++) { const q = D.up[g - 1] / 100, C = D.ceil[g - 1]; cost += (q > 0 ? (1 - Math.pow(1 - q, C)) / q : C) * cubeMeso(isPot, L, g); }
+  for (let g = Math.max(1, start || 1); g < grade && !noGrade; g++) {   // 등급 올리기 (보장 횟수 C까지)
+    const q = D.up[g - 1] / 100, C = D.ceil[g - 1], n = q <= 0 ? C : med ? Math.min(C, geoN(q, true)) : (1 - Math.pow(1 - q, C)) / q;
+    cost += n * cubeMeso(isPot, L, g);
+  }
   const goal = potGoal(lines, cs);
-  if (goal) { const p = cubeGoalChance(D, part, lvKey(L), { ...goal, grade }); if (!p) return null; cost += cubeMeso(isPot, L, grade) / p; }
+  if (goal) { const p = cubeGoalChance(D, part, lvKey(L), { ...goal, grade }); if (!p) return null; cost += cubeMeso(isPot, L, grade) * geoN(p, med); }
   return cost;
 }
 const VAL_CACHE = new Map();
@@ -2315,14 +2341,15 @@ function nxValue(x, C) {   // → { sf, fl, pot, add, total, unk } 또는 null(�
   if (!x || !x.base || !FG.data.black || !FG.data.addi) return null;
   const part = slotPart(x), L = Number(x.base.base_equipment_level) || 0; if (!part || !L) return null;
   const cs = C ? clsStats(C.cls, C.stat) : null;
-  const key = x.name + '|' + (C ? C.cls : '') + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
+  const cm = costMode(), key = COST_MODE + '|' + x.name + '|' + (C ? C.cls : '') + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
   if (VAL_CACHE.has(key)) return VAL_CACHE.get(key);
   const known = nxKnown(x), G = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
   const dest = !!(known && known.destiny2);
-  const sf = x.star > 0 && !(known && known.sfFix) ? sfExpect(L, dest ? 22 : (known && known.sfStart) || 0, x.star, dest) : 0;
-  const fl = flameExpect(x, L, part === 1, cs);
+  const from = dest ? 22 : (known && known.sfStart) || 0;
+  const sf = x.star > from && !(known && known.sfFix) ? (cm.med ? sfMedian : sfExpect)(L, from, x.star, dest, cm.ev) : 0;
+  const fl = flameExpect(x, L, part === 1, cs, cm.med);
   const p0 = (known && known.pot0) || [1, 1];
-  const pot = cubeExpect(FG.data.black, true, part, L, G(x.potG), x.pot || [], p0[0], cs), add = cubeExpect(FG.data.addi, false, part, L, G(x.addG), x.add || [], p0[1], cs);
+  const pot = cubeExpect(FG.data.black, true, part, L, G(x.potG), x.pot || [], p0[0], cs, cm.med, cm.noGrade), add = cubeExpect(FG.data.addi, false, part, L, G(x.addG), x.add || [], p0[1], cs, cm.med, cm.noGrade);
   const r = { sf, fl: fl || 0, pot: pot || 0, add: add || 0, unk: fl === null || pot === null || add === null };
   r.total = r.sf + r.fl + r.pot + r.add;
   VAL_CACHE.set(key, r); return r;
@@ -2404,7 +2431,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용 — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2501,9 +2528,9 @@ function vsRender() {
   box.innerHTML = `<div class="vs-grid">${head(A)}${head(B)}</div>` +
     `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
-    `<details class="vs-sec" open><summary>제작비 내역 <span class="muted small">(부위별 평균 기대값 — 노작부터 지금 상태까지 메소로 다시 만들면)</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
+    `<details class="vs-sec" open><summary>제작비 내역 <span class="muted small">(노작부터 지금 상태까지 메소로 다시 만들면 — ${esc(costMode().label)})</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
-    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 평균 비용이에요(스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 잠재는 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
+    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 비용이에요(제작 조건에서 고른 스타포스 이벤트·평균/보통값, 스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 경매장 시세는 보통 이보다 낮아요, 잠재는 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
@@ -2967,6 +2994,8 @@ $('#fgCharBox').addEventListener('change', (e) => { if (e.target.id === 'fgCharS
 if (CH.data) $('#fgCharName').value = CH.data.name;
 for (const id of ['#fgVsA', '#fgVsB']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') vsLoad(false); });
 $('#fgVsDef').addEventListener('change', () => vsRender());
+$('#fgVsCost').innerHTML = Object.entries(COST_MODES).map(([k, m]) => `<option value="${k}"${k === COST_MODE ? ' selected' : ''}>${m[0]}</option>`).join('');
+$('#fgVsCost').addEventListener('change', (e) => { COST_MODE = e.target.value; LS.set('fgCostMode', COST_MODE); vsRender(); });
 if (VS.a && VS.b) { $('#fgVsA').value = VS.a.name; $('#fgVsB').value = VS.b.name; try { vsRender(); } catch (e) { console.error(e); } } else if (CH.data) $('#fgVsA').value = CH.data.name;
 for (const id of ['#fgPotFam', '#fgAddiFam']) $(id).addEventListener('change', () => fgGoalHints());
 for (const P of ['Pot', 'Addi']) {
