@@ -223,6 +223,9 @@
   .fg-cmp .arrow { align-self: center; font-size: 20px; color: var(--sub); }
   .fg-res { margin: 12px 0 6px; padding: 12px; border-radius: 10px; background: var(--bg2, rgba(127,127,127,.08)); text-align: center; }
   .fg-res .big { font-size: 26px; font-weight: 800; }
+  .fg-multi { margin-top: 14px; padding: 10px 12px; border: 2px dashed var(--line, rgba(127,127,127,.3)); border-radius: 12px; }
+  .fg-mrow { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); }
+  .fg-mrow img { width: 28px; height: 28px; object-fit: contain; } .fg-mrow > span { flex: 1; min-width: 0; } .fg-mrow .btn { padding: 2px 8px; }
   .fg-res .up { color: #1f9d55; } .fg-res .down { color: var(--bad, #d64545); }
   .fg-bd { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
   .fg-bd td { padding: 4px 6px; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); }
@@ -1776,32 +1779,40 @@ const isLucky = (name) => /^(제네시스|데스티니) /.test(name);
 function setVec(full, count, lv) { const v = newVec(); for (const [n, o] of full) if (n <= count) for (const part of String(o).split(',')) addLine(v, part, lv); return v; }
 const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 20: ['기계 심장'], 99: ['포켓 아이템'] };
 
-function charSwap(C, item, s, slot, defPct) {   // 결과: 바꾸기 전·후 능력치와 보스 데미지 비율
+function charSwap(C, swaps, defPct) {   // swaps: [{ item, s, slot }] 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };
   const lv = C.level, num = (k) => Number(C.stat[k]) || 0;
-  const items = C.items, old = items.find((x) => x.slot === slot) || null;
-  const oldV = old ? vecNexon(old, lv) : newVec(), newV = vecForge(item, s, lv);
+  const items = C.items, olds = swaps.map((w) => items.find((x) => x.slot === w.slot) || null), old = olds[0];
+  const oldV = newVec(), newV = newVec();
+  for (const o of olds) if (o) vecAdd(oldV, vecNexon(o, lv));
+  for (const w of swaps) vecAdd(newV, vecForge(w.item, w.s, lv));
   // 지금 장비 전체 + 세트 + 소울
   const all = newVec(); for (const it of items) { vecAdd(all, vecNexon(it, lv)); if (it.soul) addLine(all, it.soul, lv); }
   const setNow = newVec(); for (const st of C.sets) vecAdd(setNow, setVec(st.full, st.count, lv));
   // 세트 변화 (럭키 아이템: 3세트 이상인 다른 세트에 +1)
-  const luckyNow = items.some((x) => isLucky(x.name)), oldName = old ? old.name : '', newName = item.name.replace(/ \((1|2)차\)$/, '');
-  const luckyAfter = (luckyNow && !isLucky(oldName)) || isLucky(newName);
+  const oldNames = olds.filter(Boolean).map((o) => o.name), newNames = swaps.map((w) => w.item.name.replace(/ \((1|2)차\)$/, ''));
+  const replaced = new Set(swaps.map((w) => w.slot));
+  const luckyNow = items.some((x) => isLucky(x.name));
+  const luckyAfter = items.some((x) => !replaced.has(x.slot) && isLucky(x.name)) || newNames.some(isLucky);
   const setDelta = newVec(), setChanges = [], setIedOut = [], setIedIn = [];
-  const touched = new Set([setOf(oldName), setOf(newName)].filter(Boolean));
+  const touched = new Set([...oldNames, ...newNames].map(setOf).filter(Boolean));
+  const cntIn = (names, base) => names.filter((n) => setOf(n) === base).length;
   for (const st of C.sets) {
     const base = SET_RULES.map((r) => r[0]).find((b) => st.name.startsWith(b)); if (!base) continue;
     const own = base === '에테르넬 세트';
     if (!touched.has(base) && luckyNow === luckyAfter) continue;
     const real = st.count - (luckyNow && !own && st.count >= 4 ? 1 : 0);
-    const real2 = real - (setOf(oldName) === base ? 1 : 0) + (setOf(newName) === base ? 1 : 0);
+    const real2 = real - cntIn(oldNames, base) + cntIn(newNames, base);
     const cnt2 = real2 + (luckyAfter && !own && real2 >= 3 ? 1 : 0);
     if (cnt2 === st.count) continue;
     const a = setVec(st.full, st.count, lv), b = setVec(st.full, cnt2, lv);
     vecAdd(setDelta, b); vecAdd(setDelta, a, -1); setIedOut.push(...a.ied); setIedIn.push(...b.ied);
     setChanges.push(`${st.name} ${st.count}→${cnt2}`);
   }
-  const newSet = setOf(newName); if (newSet && !C.sets.some((st) => st.name.startsWith(newSet)) && newSet !== setOf(oldName)) setChanges.push(`${newSet} 0→1`);
+  for (const ns of new Set(newNames.map(setOf).filter(Boolean))) {   // 지금 하나도 없는 세트 (단계 정보가 없어서 2세트 이상이어도 효과는 못 셈)
+    const k = cntIn(newNames, ns) - cntIn(oldNames, ns);
+    if (k > 0 && !C.sets.some((st) => st.name.startsWith(ns))) setChanges.push(`${ns} 0→${k}${k >= 2 ? ' (효과 미반영)' : ''}`);
+  }
   // 스탯: 기본·% 나눠서 다시 계산
   const statOf = (name) => {
     const k = KST[name], fin = num(name), ap = num('AP 배분 ' + name);
@@ -1822,7 +1833,7 @@ function charSwap(C, item, s, slot, defPct) {   // 결과: 바꾸기 전·후 �
   const CD0 = num('크리티컬 데미지'), CD1 = CD0 - oldV.cd + newV.cd + setDelta.cd;
   const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1) / (100 + BD0)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
   const statAtk = (S1 / S0) * (A1 / A0) * ((100 + num('데미지') - oldV.dmg + newV.dmg + setDelta.dmg) / (100 + num('데미지')));
-  return { cs, old, M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, setChanges, If0 };
+  return { cs, old, olds, M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, setChanges, If0 };
 }
 
 // ----- 끼워보기 → 지금 끼고 있는 아이템을 장난감으로 가져오기 -----
@@ -1899,7 +1910,7 @@ function charImport(slot) {
   toast(`${x.name}을(를) 가져왔어요 — 위에서 바로 돌려보세요`);
   document.querySelector('.forge').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-const CH = { data: null, slot: {} };
+const CH = { data: null, slot: {}, multi: LS.get('fgMulti', []), cur: null };
 try { CH.data = JSON.parse(localStorage.getItem('fgChar') || 'null'); } catch { CH.data = null; }
 async function charLoad(fresh) {
   const name = $('#fgCharName').value.trim();
@@ -1914,6 +1925,31 @@ async function charLoad(fresh) {
     try { localStorage.setItem('fgChar', JSON.stringify(j)); } catch { /* 저장 못 해도 괜찮음 */ }
     charRender();
   } catch (e) { $('#fgCharBox').innerHTML = `<span style="color:var(--bad)">불러오지 못했어요 (${esc(String(e))})</span>`; }
+}
+function charResHtml(r, title) {   // 보스 데미지 % + 항목 표 + 세트 변화
+  const pct = (r.ratio - 1) * 100, cls = pct >= 0 ? 'up' : 'down';
+  const row = (k, a, b, f = (x) => Math.round(x).toLocaleString()) => `<tr><td>${k}</td><td>${f(a)}</td><td>${f(b)} <span style="color:${b - a > 0 ? '#1f9d55' : b - a < 0 ? 'var(--bad)' : 'inherit'}">(${b - a >= 0 ? '+' : ''}${f(b - a)})</span></td></tr>`;
+  const p2 = (x) => x.toFixed(2) + '%';
+  return `<div class="fg-res"><div class="muted">${title} · 보스 상대 데미지 (방어율 ${$('#fgCharDef').value}%)</div><div class="big ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</div>
+      <div class="muted small">스탯공격력 ${(r.statAtk - 1) * 100 >= 0 ? '+' : ''}${((r.statAtk - 1) * 100).toFixed(2)}%${r.If0 <= 0 ? ' · 지금 방어율 무시로는 이 보스에 데미지가 안 들어가요' : ''}</div></div>` +
+    `<table class="fg-bd"><tr><td class="muted">항목</td><td class="muted">지금</td><td class="muted">바꾸면</td></tr>` +
+    row(r.cs.main + ' (주스탯)', r.M[0], r.M[1]) + r.cs.sub.map((k, i) => row(k + ' (부스탯)', r.U[i][0], r.U[i][1])).join('') +
+    row(r.cs.mag ? '마력' : '공격력', r.A[0], r.A[1]) + row('데미지 + 보스 데미지', r.BD[0], r.BD[1], p2) + row('방어율 무시', r.IED[0], r.IED[1], p2) + row('크리티컬 데미지', r.CD[0], r.CD[1], p2) +
+    `</table>${r.setChanges.length ? `<div class="muted small" style="margin-top:6px">세트 변화: ${r.setChanges.map(esc).join(' · ')}</div>` : ''}`;
+}
+const fgMultiSave = () => LS.set('fgMulti', CH.multi);
+function charMultiHtml(C) {   // 함께 바꾸기 목록 + 합친 결과
+  CH.multi = CH.multi.filter((m) => ITEMS.some((i) => i.id === m.id));
+  if (!CH.multi.length) return '';
+  const swaps = CH.multi.map((m) => { const item = ITEMS.find((i) => i.id === m.id); return { item, s: fgState(item), slot: m.slot }; });
+  const rows = swaps.map((w, i) => {
+    const cur = C.items.find((x) => x.slot === w.slot);
+    return `<div class="fg-mrow">${fgIcon(w.item, '')}<span><b>${esc(w.item.name)}</b>${w.item.maxStar ? ` ★${w.s.star}` : ''} <span class="muted">→ ${esc(w.slot)}${cur ? ` (지금 ${esc(cur.name)}${cur.star ? ' ★' + cur.star : ''})` : ' (비어 있음)'}</span></span>
+      <button class="btn small" data-cact="multiDel" data-i="${i}" title="빼기">✕</button></div>`;
+  }).join('');
+  const r = charSwap(C, swaps, Number($('#fgCharDef').value) || 380);
+  return `<div class="fg-multi"><div class="fg-row small"><b>함께 바꾸기 ${swaps.length}개</b><button class="btn small" data-cact="multiClear" style="margin-left:auto">모두 비우기</button></div>${rows}` +
+    (r.error ? `<div style="color:var(--bad)">${esc(r.error)}</div>` : charResHtml(r, `${swaps.length}개 같이 바꾸면`)) + '</div>';
 }
 function charRender() {
   const box = $('#fgCharBox'), C = CH.data; if (!C) return;
@@ -1930,7 +1966,8 @@ function charRender() {
   if (!slot || !opts.includes(slot)) slot = opts.length < 2 ? opts[0]   // 반지·펜던트: 같은 이름 → 빈 칸 → 같은 세트 → 특수 반지가 아닌 칸
     : (opts.find((sl) => at(sl) && at(sl).name === item.name) || opts.find((sl) => !at(sl)) || opts.find((sl) => setOf(at(sl).name) && setOf(at(sl).name) === setOf(item.name))
       || opts.find((sl) => !SPECIAL.test(at(sl).name)) || opts[0]);
-  const s = fgState(item), r = charSwap(C, item, s, slot, Number($('#fgCharDef').value) || 380);
+  CH.cur = { id: item.id, slot };
+  const s = fgState(item), r = charSwap(C, [{ item, s, slot }], Number($('#fgCharDef').value) || 380);
   const jobWarn = item.job && r.cs && ({ 전사: 'STR', 마법사: 'INT', 궁수: 'DEX' }[item.job] !== r.cs.main) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
   if (r.error) { box.innerHTML = head + `<div style="color:var(--bad)">${esc(r.error)}</div>`; return; }
   const sideOld = r.old ? `<div class="nm"><img src="${esc(r.old.icon)}" alt="">${esc(r.old.name)}${r.old.star ? ` <span class="muted">★${r.old.star}</span>` : ''}</div>
@@ -1939,20 +1976,13 @@ function charRender() {
   const nl = [...((s.pot && s.pot.lines) || []), ...((s.addi && s.addi.lines) || [])].map((l) => esc(l.name));
   const sideNew = `<div class="nm">${fgIcon(item, '')}${esc(item.name)}${item.maxStar ? ` <span class="muted">★${s.star}</span>` : ''}</div>
       <div class="muted" style="margin-top:4px">${nl.join(' · ') || '잠재 없음'}${s.flame ? ` · 추옵 ${item.weapon ? (flameScore(s.flame, r.cs.main).chu ? flameScore(s.flame, r.cs.main).chu + '추' : '') : flameScore(s.flame, r.cs.main).grade + '급'}` : ''}</div>`;
-  const pct = (r.ratio - 1) * 100, cls = pct >= 0 ? 'up' : 'down';
-  const row = (k, a, b, f = (x) => Math.round(x).toLocaleString()) => `<tr><td>${k}</td><td>${f(a)}</td><td>${f(b)} <span class="${b - a >= 0 ? 'up' : 'down'}" style="color:${b - a > 0 ? '#1f9d55' : b - a < 0 ? 'var(--bad)' : 'inherit'}">(${b - a >= 0 ? '+' : ''}${f(b - a)})</span></td></tr>`;
-  const p2 = (x) => x.toFixed(2) + '%';
   box.innerHTML = head +
     `<div class="fg-row small" style="margin-bottom:8px">바꿀 칸 <select id="fgCharSlot">${opts.map((sl) => { const x = C.items.find((y) => y.slot === sl); return `<option value="${sl}"${sl === slot ? ' selected' : ''}>${sl}${x ? ' — ' + esc(x.name) : ' (비어 있음)'}</option>`; }).join('')}</select></div>` +
     `<div class="fg-cmp"><div class="side"><div class="muted small">지금</div>${sideOld}</div><div class="arrow">→</div><div class="side"><div class="muted small">만든 아이템</div>${sideNew}</div></div>` +
-    jobWarn +
-    `<div class="fg-res"><div class="muted">보스 상대 데미지 (방어율 ${$('#fgCharDef').value}%)</div><div class="big ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</div>
-      <div class="muted small">스탯공격력 ${(r.statAtk - 1) * 100 >= 0 ? '+' : ''}${((r.statAtk - 1) * 100).toFixed(2)}%${r.If0 <= 0 ? ' · 지금 방어율 무시로는 이 보스에 데미지가 안 들어가요' : ''}</div></div>` +
-    `<table class="fg-bd"><tr><td class="muted">항목</td><td class="muted">지금</td><td class="muted">바꾸면</td></tr>` +
-    row(r.cs.main + ' (주스탯)', r.M[0], r.M[1]) + r.cs.sub.map((k, i) => row(k + ' (부스탯)', r.U[i][0], r.U[i][1])).join('') +
-    row(r.cs.mag ? '마력' : '공격력', r.A[0], r.A[1]) + row('데미지 + 보스 데미지', r.BD[0], r.BD[1], p2) + row('방어율 무시', r.IED[0], r.IED[1], p2) + row('크리티컬 데미지', r.CD[0], r.CD[1], p2) +
-    `</table>${r.setChanges.length ? `<div class="muted small" style="margin-top:6px">세트 변화: ${r.setChanges.map(esc).join(' · ')}</div>` : ''}
-    <div class="muted small" style="margin-top:6px">무기를 바꿀 땐 지금 무기의 소울은 그대로 옮겨 낀다고 보고 계산해요. 넥슨 데이터는 실시간이 아니라 조금 늦게 반영돼요. 링크·버프·유니온 등은 바뀌지 않으니 비율만 정확하게 보도록 만들었어요(추정치).</div>`;
+    jobWarn + charResHtml(r, '이 아이템만 바꾸면') +
+    `<div class="fg-row" style="margin-top:8px"><button class="btn${CH.multi.some((m) => m.id === item.id && m.slot === slot) ? '' : ' primary'}" data-cact="multiAdd">${CH.multi.some((m) => m.id === item.id && m.slot === slot) ? '함께 바꾸기에 담겨 있어요' : '+ 함께 바꾸기에 담기'}</button><span class="small muted">여러 부위를 담으면 한꺼번에 바꿨을 때도 계산해요 (세트 변화 포함)</span></div>` +
+    charMultiHtml(C) +
+    `<div class="muted small" style="margin-top:6px">무기를 바꿀 땐 지금 무기의 소울은 그대로 옮겨 낀다고 보고 계산해요. 넥슨 데이터는 실시간이 아니라 조금 늦게 반영돼요. 링크·버프·유니온 등은 바뀌지 않으니 비율만 정확하게 보도록 만들었어요(추정치).</div>`;
 }
 
 // 오래 걸리는 '목표까지'는 조금씩 나눠서 돌림(화면이 안 멈추게) + 멈추기 버튼
@@ -2378,7 +2408,19 @@ function fgAct(act) {
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
   const ca = e.target.closest('[data-cact]');
-  if (ca) { if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요'); return ca.dataset.cact === 'import' ? charImport(ca.dataset.slot) : charLoad(ca.dataset.cact === 'refresh'); }
+  if (ca) {
+    if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
+    const c = ca.dataset.cact;
+    if (c === 'import') return charImport(ca.dataset.slot);
+    if (c === 'multiAdd') {   // 같은 칸이나 같은 아이템이 이미 있으면 바꿔 넣음
+      if (!CH.cur) return;
+      CH.multi = CH.multi.filter((m) => m.slot !== CH.cur.slot && m.id !== CH.cur.id); CH.multi.push({ ...CH.cur });
+      fgMultiSave(); return charRender();
+    }
+    if (c === 'multiDel') { CH.multi.splice(Number(ca.dataset.i), 1); fgMultiSave(); return charRender(); }
+    if (c === 'multiClear') { CH.multi = []; fgMultiSave(); return charRender(); }
+    return charLoad(c === 'refresh');
+  }
   const a = e.target.closest('[data-act]'); if (a) return fgAct(a.dataset.act);
   const it = e.target.closest('.fg-it'); if (it && fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
   if (it) { FG.sel = it.dataset.id; if (fgPend && fgPend.id !== FG.sel) fgPend = null; return fgRender(); }
