@@ -1411,8 +1411,8 @@ function pickW(items, w) {
 }
 
 // ===== 아이템 목록 (이름은 전사 기준) =====
-const PART_NAME = { 1: '무기', 2: '엠블렘', 3: '보조무기', 6: '모자', 7: '상의', 8: '한벌옷', 9: '하의', 10: '신발', 11: '장갑', 12: '망토', 13: '벨트', 14: '어깨장식', 15: '얼굴장식', 16: '눈장식', 17: '귀고리', 18: '반지', 19: '펜던트', 99: '포켓 아이템' };
-const NO_FLAME = new Set([2, 3, 14, 18]);   // 엠블렘·보조무기·어깨장식·반지는 추가옵션 없음
+const PART_NAME = { 1: '무기', 2: '엠블렘', 3: '보조무기', 6: '모자', 7: '상의', 8: '한벌옷', 9: '하의', 10: '신발', 11: '장갑', 12: '망토', 13: '벨트', 14: '어깨장식', 15: '얼굴장식', 16: '눈장식', 17: '귀고리', 18: '반지', 19: '펜던트', 20: '기계 심장', 99: '포켓 아이템' };
+const NO_FLAME = new Set([2, 3, 14, 18, 20]);   // 엠블렘·보조무기·어깨장식·반지·하트는 추가옵션 없음
 const NO_SF = new Set([2, 3, 99]);          // 엠블렘·보조무기·포켓은 스타포스 없음 (업그레이드 횟수 0)
 const NO_POT = new Set([99]);               // 포켓 아이템은 잠재·에디 없음
 // 기본 능력치 키: S D I L(스탯) H M(최대 HP/MP) P A(공/마) F(방어력) Sp J(이동속도·점프) B(보공%) Ig(방무%) Hr(HP%)
@@ -1426,7 +1426,7 @@ const fgIt = (set, name, part, lv, icon, st, ex = {}) => {
   it.maxStar = ex.sfFix || ex.sfCap || (it.sf ? sfMax(lv) : 0);
   return it;
 };
-const FG_SETS = ['여명', '칠흑', '광휘', '아케인셰이드', '에테르넬', '제네시스', '데스티니', '보조·엠블렘'];
+const FG_SETS = ['내 장비', '여명', '칠흑', '광휘', '아케인셰이드', '에테르넬', '제네시스', '데스티니', '보조·엠블렘'];
 const ITEMS = [
   fgIt('여명', '데이브레이크 펜던트', 19, 140, 1122443, { S: 8, D: 8, I: 8, L: 8, P: 2, A: 2, F: 100 }),
   fgIt('여명', '트와일라이트 마크', 15, 140, 1012757, { S: 5, D: 5, I: 5, L: 5, P: 5, A: 5, F: 100 }),
@@ -1527,6 +1527,7 @@ function flameText(l, base) {
     case 'all': return `올스탯 +${v}%`;
     case 'boss': return `보스 몬스터 데미지 +${v}%`;
     case 'dmg': return `데미지 +${v}%`;
+    case 'raw': return '원래 추옵 (줄 구성은 몰라서 합계만)';
     case 'watt': case 'wmatt': { const b = base && typeof base === 'object' ? (o.t === 'watt' ? base.P : base.A) : base; return `${o.t === 'watt' ? '공격력' : '마력'} +${b ? Math.ceil(b * v / 100) : v.toFixed(1) + '%'}${b ? '' : ' <span class="muted">(기본 공격력 대비)</span>'}`; }
   }
 }
@@ -1549,6 +1550,7 @@ function flameScore(ls, main) {
     if (l.o.t === 'all') all += l.v;
     if (l.o.t === 'boss' || l.o.t === 'dmg') bd += l.v;
     if (l.o.t === (mag ? 'wmatt' : 'watt')) w = l;
+    if (l.o.t === 'raw') { const r = l.o.vec || {}; stat += r[{ STR: 'S', DEX: 'D', INT: 'I', LUK: 'L' }[main]] || 0; if (!l.o.weapon) att += r[mag ? 'A' : 'P'] || 0; all += r.All || 0; bd += (r.B || 0) + (r.Dm || 0); }
   }
   return { grade: stat + att * 4 + all * 10, stat, att, all, bd, chu: w ? 8 - w.tier : null };   // 보스 무기 7단계 = 1추
 }
@@ -1750,9 +1752,9 @@ function vecNexon(it, lv) {   // 넥슨 장비 1개 (소울은 무기를 바꿔�
 }
 function vecForge(item, s, lv) {   // 장난감에서 만든 아이템
   const v = newVec(), b = item.st || {}, f = item.flame ? flameStats(item, s.flame).f : {}, sf = sfStats(item, s.star), sc = scrollStats(item);
-  const tot = (k) => (b[k] || 0) + (f[k] || 0) + (sf[k] || 0) + (sc[k] || 0);
+  const ex = item.exc || {}, tot = (k) => (b[k] || 0) + (f[k] || 0) + (sf[k] || 0) + (sc[k] || 0) + (ex[k] || 0);
   v.S = tot('S'); v.D = tot('D'); v.I = tot('I'); v.L = tot('L');
-  for (const k of 'SDIL') v[k + 'p'] += (f.All || 0);
+  for (const k of 'SDIL') v[k + 'p'] += (f.All || 0) + (b.All || 0);
   v.att = tot('P'); v.mat = tot('A'); v.boss = (b.B || 0) + (f.B || 0); v.dmg = (b.Dm || 0) + (f.Dm || 0);
   if (b.Ig) v.ied.push(b.Ig);
   for (const c of [s.pot, s.addi]) for (const l of (c && c.lines) || []) addLine(v, l.name, lv);
@@ -1771,7 +1773,7 @@ const SET_RULES = [
 const setOf = (name) => (SET_RULES.find(([, re]) => re.test(name)) || [null])[0];
 const isLucky = (name) => /^(제네시스|데스티니) /.test(name);
 function setVec(full, count, lv) { const v = newVec(); for (const [n, o] of full) if (n <= count) for (const part of String(o).split(',')) addLine(v, part, lv); return v; }
-const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 99: ['포켓 아이템'] };
+const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 20: ['기계 심장'], 99: ['포켓 아이템'] };
 
 function charSwap(C, item, s, slot, defPct) {   // 결과: 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };
@@ -1822,6 +1824,79 @@ function charSwap(C, item, s, slot, defPct) {   // 결과: 바꾸기 전·후 �
   return { cs, old, M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, setChanges, If0 };
 }
 
+// ----- 끼워보기 → 지금 끼고 있는 아이템을 장난감으로 가져오기 -----
+const NX_KEY = { str: 'S', dex: 'D', int: 'I', luk: 'L', max_hp: 'H', max_mp: 'M', attack_power: 'P', magic_power: 'A', armor: 'F', speed: 'Sp', jump: 'J', boss_damage: 'B', ignore_monster_armor: 'Ig', damage: 'Dm', all_stat: 'All', equipment_level_decrease: 'lvl' };
+const nxMap = (o) => { const r = {}; for (const [k, v] of Object.entries(o || {})) if (NX_KEY[k] && Number(v)) r[NX_KEY[k]] = Number(v); return r; };
+function slotPart(x) {
+  const sl = x.slot;
+  if (sl === '무기') return 1; if (sl === '보조무기') return 3; if (sl === '엠블렘') return 2;
+  if (sl === '상의') return x.part === '한벌옷' ? 8 : 7;
+  const m = { 하의: 9, 모자: 6, 신발: 10, 장갑: 11, 망토: 12, 벨트: 13, 어깨장식: 14, 얼굴장식: 15, 눈장식: 16, 귀고리: 17, '포켓 아이템': 99, '기계 심장': 20 };
+  if (m[sl]) return m[sl]; if (/^반지\d$/.test(sl)) return 18; if (/^펜던트2?$/.test(sl)) return 19;
+  return null;
+}
+function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·단계)로 나누기. 합계만 맞으면 추옵급은 같음
+  const KEYS = ['S', 'D', 'I', 'L', 'H', 'M', 'P', 'A', 'F', 'Sp', 'J', 'B', 'Dm', 'All', 'lvl'];
+  if (KEYS.every((k) => !tgt[k])) return null;
+  const L = item.lv, pool = flamePool(item.weapon, L), base = item.st || {}, SK = { STR: 'S', DEX: 'D', INT: 'I', LUK: 'L' };
+  const vecOf = (o, t) => {
+    const v = flameVal(o, t, L, true), r = {};
+    switch (o.t) {
+      case 'single': r[SK[o.s[0]]] = v; break; case 'double': r[SK[o.s[0]]] = v; r[SK[o.s[1]]] = v; break;
+      case 'hp': r.H = v; break; case 'mp': r.M = v; break; case 'lvl': r.lvl = v; break; case 'def': r.F = v; break;
+      case 'att': r.P = v; break; case 'matt': r.A = v; break; case 'speed': r.Sp = v; break; case 'jump': r.J = v; break;
+      case 'all': r.All = v; break; case 'boss': r.B = v; break; case 'dmg': r.Dm = v; break;
+      case 'watt': if (base.P) r.P = Math.ceil(base.P * v / 100); break; case 'wmatt': if (base.A) r.A = Math.ceil(base.A * v / 100); break;
+    }
+    return { r, v };
+  };
+  const cands = [];
+  for (const o of pool) for (let t = 7; t >= 1; t--) { const { r, v } = vecOf(o, t); if (Object.keys(r).length && Object.entries(r).every(([k, x]) => x <= (tgt[k] || 0))) cands.push({ o, t, r, v }); }
+  const rem = { ...tgt }, res = []; let found = null, steps = 0;
+  const dfs = (start, depth) => {
+    if (KEYS.every((k) => !rem[k])) { found = res.slice(); return true; }
+    if (depth === 4 || ++steps > 2e5) return false;
+    for (let i = start; i < cands.length; i++) {
+      const c = cands[i]; if (res.some((x) => x.o === c.o)) continue;
+      if (!Object.entries(c.r).every(([k, x]) => x <= (rem[k] || 0))) continue;
+      for (const [k, x] of Object.entries(c.r)) rem[k] -= x; res.push(c);
+      if (dfs(i + 1, depth + 1)) return true;
+      res.pop(); for (const [k, x] of Object.entries(c.r)) rem[k] += x;
+    }
+    return false;
+  };
+  dfs(0, 0);
+  if (found) return found.map((c) => ({ o: c.o, tier: c.t, v: c.v }));
+  return [{ o: { t: 'raw', vec: { ...tgt }, weapon: item.weapon }, tier: 0, v: 0 }];
+}
+function charImport(slot) {
+  const C = CH.data, x = C && C.items.find((i) => i.slot === slot);
+  if (!x) return toast('가져올 아이템이 없어요');
+  if (!x.base) return toast('예전 형식으로 저장된 정보예요 — 새로고침을 눌러 다시 불러와 주세요');
+  const part = slotPart(x);
+  if (!part) return toast(`${x.slot} 칸은 아직 가져올 수 없어요`);
+  const st0 = nxMap(x.base); delete st0.lvl;
+  const known = ITEMS.find((i) => !i.custom && (i.name === x.name || (i.name.replace(/ \((1|2)차\)$/, '') === x.name && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
+  const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
+  const job = known ? known.job : (has === 0 || has === 4 ? null : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);
+  const ex = { custom: true, job, slot: x.slot, etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
+  if (known) for (const k of ['sfFix', 'sfStart', 'sfCap', 'sfOn', 'destiny2']) if (known[k] !== undefined) ex[k] = known[k];
+  const id = `my:${x.slot}:${x.name}`, lv = known ? known.lv : (Number(x.base.base_equipment_level) || 200);
+  const def = { id, set: '내 장비', name: x.name, part, lv, icon: x.icon, st: st0, ex };   // 기본 옵션은 넥슨 값 그대로(지금 장비와 정확히 같게)
+  const item = fgMakeCustom(def);
+  const gradeN = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
+  const cube = (g, ls) => { const n = gradeN(g); return { grade: n || 1, lines: n && ls.length ? ls.map((name) => ({ g: n, name })) : null, fails: [0, 0, 0], used: 0, prime: 0, meso: 0 }; };
+  const state = { star: item.sfFix || x.star, meso: 0, tries: 0, destroys: 0, flame: item.flame ? flameDecompose(item, nxMap(x.addo)) : null, fl: {}, flTotal: 0, pot: cube(x.potG, x.pot), addi: cube(x.addG, x.add), base: 0, ...(item.destiny2 ? { spare: 100 } : {}) };
+  def.ex.init = JSON.stringify(state); item.init = def.ex.init;
+  FG.custom = FG.custom.filter((d) => d.id !== id); FG.custom.push(def); fgSaveCustom();
+  const i0 = ITEMS.findIndex((i) => i.id === id); if (i0 >= 0) ITEMS.splice(i0, 1, item); else ITEMS.push(item);
+  FG.st[id] = state; FG.sel = id; FG.set = '내 장비'; CH.slot[part] = x.slot; fgPend = null;
+  fgSave(); fgRender();
+  const raw = state.flame && state.flame[0] && state.flame[0].o.t === 'raw';
+  fgLog(`<b>${esc(x.name)}</b> 가져옴 · ★${state.star} · 잠재 ${x.potG || '없음'} · 에디 ${x.addG || '없음'}${state.flame ? ` · 추옵 ${raw ? '합계만(줄 구성 모름)' : state.flame.length + '줄'}` : ''}`);
+  toast(`${x.name}을(를) 가져왔어요 — 위에서 바로 돌려보세요`);
+  document.querySelector('.forge').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 const CH = { data: null, slot: {} };
 try { CH.data = JSON.parse(localStorage.getItem('fgChar') || 'null'); } catch { CH.data = null; }
 async function charLoad(fresh) {
@@ -1849,7 +1924,7 @@ function charRender() {
   if (!item) { box.innerHTML = head + '<div class="muted">위에서 아이템을 고르면 비교해 드려요</div>'; return; }
   const opts = FORGE_SLOT[item.part] || [];
   const at = (sl) => C.items.find((y) => y.slot === sl), SPECIAL = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;
-  let slot = CH.slot[item.part];
+  let slot = item.custom && opts.includes(item.slot) && !CH.slot[item.part] ? item.slot : CH.slot[item.part];
   if (!slot || !opts.includes(slot)) slot = opts.length < 2 ? opts[0]   // 반지·펜던트: 같은 이름 → 빈 칸 → 같은 세트 → 특수 반지가 아닌 칸
     : (opts.find((sl) => at(sl) && at(sl).name === item.name) || opts.find((sl) => !at(sl)) || opts.find((sl) => setOf(at(sl).name) && setOf(at(sl).name) === setOf(item.name))
       || opts.find((sl) => !SPECIAL.test(at(sl).name)) || opts[0]);
@@ -1857,7 +1932,8 @@ function charRender() {
   const jobWarn = item.job && r.cs && ({ 전사: 'STR', 마법사: 'INT', 궁수: 'DEX' }[item.job] !== r.cs.main) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
   if (r.error) { box.innerHTML = head + `<div style="color:var(--bad)">${esc(r.error)}</div>`; return; }
   const sideOld = r.old ? `<div class="nm"><img src="${esc(r.old.icon)}" alt="">${esc(r.old.name)}${r.old.star ? ` <span class="muted">★${r.old.star}</span>` : ''}</div>
-      <div class="muted" style="margin-top:4px">${[...r.old.pot, ...r.old.add].map(esc).join(' · ') || '잠재 없음'}</div>` : '<div class="muted">이 칸은 비어 있어요</div>';
+      <div class="muted" style="margin-top:4px">${[...r.old.pot, ...r.old.add].map(esc).join(' · ') || '잠재 없음'}</div>
+      ${slotPart(r.old) ? `<button class="btn small" data-cact="import" data-slot="${esc(slot)}" style="margin-top:6px">이 아이템 가져와서 돌리기</button>` : ''}` : '<div class="muted">이 칸은 비어 있어요</div>';
   const nl = [...((s.pot && s.pot.lines) || []), ...((s.addi && s.addi.lines) || [])].map((l) => esc(l.name));
   const sideNew = `<div class="nm">${fgIcon(item, '')}${esc(item.name)}${item.maxStar ? ` <span class="muted">★${s.star}</span>` : ''}</div>
       <div class="muted" style="margin-top:4px">${nl.join(' · ') || '잠재 없음'}${s.flame ? ` · 추옵 ${item.weapon ? (flameScore(s.flame, r.cs.main).chu ? flameScore(s.flame, r.cs.main).chu + '추' : '') : flameScore(s.flame, r.cs.main).grade + '급'}` : ''}</div>`;
@@ -1953,9 +2029,15 @@ const sfTotal = (st, spare) => st.meso + (st.rMeso || 0) + sfSpares(st) * spare;
 // ===== 상태 · 화면 =====
 const FG = { data: {}, loading: false, set: '', q: '', sel: null, st: Object.assign({}, LS.get('forge', {})) };
 const fgSave = () => LS.set('forge', FG.st);
+// 넥슨에서 가져온 내 장비 (끼워보기 → '가져와서 돌리기')
+FG.custom = LS.get('forgeCustom', []);
+const fgMakeCustom = (d) => { const it = fgIt(d.set, d.name, d.part, d.lv, d.icon, d.st, d.ex); it.id = d.id; return it; };
+for (const d of FG.custom) { try { ITEMS.push(fgMakeCustom(d)); } catch { /* 깨진 기록은 건너뜀 */ } }
+const fgSaveCustom = () => LS.set('forgeCustom', FG.custom);
 const fgItem = () => ITEMS.find((x) => x.id === FG.sel) || null;
 const newCube = (g = 1) => ({ grade: g, lines: null, fails: [0, 0, 0], used: 0, prime: 0 });
 function fgState(item) {
+  if (!FG.st[item.id] && item.init) FG.st[item.id] = JSON.parse(item.init);
   if (!FG.st[item.id]) FG.st[item.id] = { star: item.star0 || 0, meso: 0, tries: 0, destroys: 0, flame: null, fl: {}, flTotal: 0, pot: newCube((item.pot0 || [])[0]), addi: newCube((item.pot0 || [])[1]), base: 0, ...(item.destiny2 ? { spare: 100 } : {}) };
   return FG.st[item.id];
 }
@@ -1992,13 +2074,15 @@ const SF_ARMOR_ADD = { 130: -1, 140: 0, 150: 1, 160: 2, 200: 4, 250: 6 };       
 const SF_WEAPON_ATK = { 200: [13, 13, 14, 14, 15, 16, 17, 34, 35, 36, 37, 38, 39, 40, 41], 250: [16, 16, 17, 17, 18, 19, 20] };   // 16성~ 무기 공격력(마력). 250제 23성 이상은 자료가 없어 빠짐
 const SF_HP_ARMOR = [5, 5, 5, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];   // 실제 넥슨 데이터(23성 몽벨 HP +255)로 확인
 const SF_HP_WEAPON = [5, 5, 5, 10, 10, 15, 15, 20, 20, 25, 25, 25, 25, 25, 25];
-function scrollStats(item) {   // 제네시스·데스티니: 1작당 주스탯 +4, 공격력(마법사는 마력) +9
+function scrollStats(item) {   // 제네시스·데스티니: 1작당 주스탯 +4, 공격력(마법사는 마력) +9 · 가져온 아이템은 넥슨 주문서 수치 그대로
+  if (item.etc) return { ...item.etc };
   const o = {}; if (!item.scroll) return o;
   const main = { 전사: 'S', 마법사: 'I', 궁수: 'D' }[item.job] || 'S';
   o[main] = 4 * item.scroll; o[item.job === '마법사' ? 'A' : 'P'] = 9 * item.scroll;
   return o;
 }
 function sfStats(item, star) {
+  if (item.sfoAt && star === item.sfoAt.star) return { ...item.sfoAt.v };   // 가져온 성급 그대로면 넥슨 수치
   const o = {}; if (!item.maxStar || !star) return o;
   const add = (k, v) => { if (v) o[k] = (o[k] || 0) + v; };
   const b = sfBracket(item.lv), keys = SF_JOBSTAT[item.job] || ['S', 'D', 'I', 'L'], base = item.st || {};
@@ -2035,6 +2119,7 @@ function flameStats(item, lines) {   // 추가옵션 → 능력치 키별 합계
     else if (t === 'watt' || t === 'wmatt') { const b = item.st && item.st[t === 'watt' ? 'P' : 'A']; if (b) add(t === 'watt' ? 'P' : 'A', Math.ceil(b * l.v / 100)); }
     else if (t === 'def') add('F', l.v); else if (t === 'speed') add('Sp', l.v); else if (t === 'jump') add('J', l.v);
     else if (t === 'boss') add('B', l.v); else if (t === 'dmg') add('Dm', l.v); else if (t === 'all') add('All', l.v);
+    else if (t === 'raw') { for (const [k, x] of Object.entries(l.o.vec || {})) if (k === 'lvl') lvl += x; else add(k, x); }
     else if (t === 'lvl') lvl += l.v;
   }
   return { f, lvl };
@@ -2064,6 +2149,7 @@ function tipHtml(item, s) {
   const jobs = ['초보자', '전사', '마법사', '궁수', '도적', '해적'].map((j) => `<span class="${!item.job || item.job === j ? '' : 'dim'}">${j}</span>`).join(' ');
   const sfv = sfStats(item, s.star), scv = scrollStats(item);
   for (const [k, v] of Object.entries(scv)) sfv[k] = (sfv[k] || 0) + v;
+  for (const [k, v] of Object.entries(item.exc || {})) sfv[k] = (sfv[k] || 0) + v;   // 익셉셔널도 강화(보라)로
   const statLines = STAT_ROWS.map(([k, label, pct]) => {
     const b = base[k] || 0, fv = f[k] || 0, sv = sfv[k] || 0; if (!b && !fv && !sv) return '';
     const u = pct || '';
@@ -2186,7 +2272,8 @@ function fgRender(fx) {
       const noPrice = [(s.flTotal - ((s.fl && s.fl.reset) || 0)) > 0 ? '환생의 불꽃' : '', (s.pot && s.pot.prime) || (s.addi && s.addi.prime) ? '프라임 큐브' : ''].filter(Boolean);
       return `<div class="fg-total">이 아이템에 쓴 메소 <b>${meso(tot)}</b>${parts.length > 1 ? `<br><span class="small muted">${parts.map(([k, v]) => `${k} ${meso(v)}`).join(' + ')}</span>` : ''}${noPrice.length ? `<br><span class="small muted">${noPrice.join('·')}${((noPrice.at(-1).slice(-1).charCodeAt(0) - 0xAC00) % 28) ? '은' : '는'} 메소로 사는 게 아니라 빠져 있어요</span>` : ''}</div>`;
     })() +
-    '<button class="btn small" data-act="itemReset" style="margin-top:6px">이 아이템 처음부터</button>';
+    `<button class="btn small" data-act="itemReset" style="margin-top:6px">${item.init ? '가져온 상태로 되돌리기' : '이 아이템 처음부터'}</button>` +
+    (item.custom ? ' <button class="btn small" data-act="customDel" style="margin-top:6px">목록에서 지우기</button>' : '');
 }
 
 // ===== 동작 =====
@@ -2278,12 +2365,18 @@ function fgAct(act) {
       fgLog(`<b>${esc(item.name)} ${start}→${goal}성 기댓값</b> (${res.length.toLocaleString()}번 시뮬${cut ? ', 중간에 멈춤' : ''}, ${o.restore === 'keep' ? '그 성급 복구' : '12성 복구'}, ${sp ? `노작값 ${meso(sp)}` : '노작값 0'}) · 평균 총 <b>${meso(avg('meso') + avg('rMeso') + avg('spares') * sp)}</b> (강화비 ${meso(avg('meso'))}${avg('rMeso') ? ` + 복구 ${meso(avg('rMeso'))}` : ''} + 노작 ${avg('spares').toFixed(2)}개) · 평균 파괴 ${avg('destroys').toFixed(2)}번 · 중앙값 ${meso(q(0.5))} · 운 좋은 10% ${meso(q(0.1))} · 운 나쁜 10% ${meso(q(0.9))}`);
       break;
     }
-    case 'itemReset': delete FG.st[item.id]; if (fgPend && fgPend.id === item.id) fgPend = null; fgLog(`${esc(item.name)} 처음부터 다시`); break;
+    case 'itemReset': delete FG.st[item.id]; if (fgPend && fgPend.id === item.id) fgPend = null; fgLog(`${esc(item.name)} ${item.init ? '가져온 상태로 되돌림' : '처음부터 다시'}`); break;
+    case 'customDel': {
+      FG.custom = FG.custom.filter((d) => d.id !== item.id); fgSaveCustom();
+      const i0 = ITEMS.findIndex((i) => i.id === item.id); if (i0 >= 0) ITEMS.splice(i0, 1);
+      delete FG.st[item.id]; FG.sel = null; fgLog(`${esc(item.name)} 목록에서 지움`); break;
+    }
   }
   fgSave(); fgRender(fx);
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
-  const ca = e.target.closest('[data-cact]'); if (ca) return charLoad(ca.dataset.cact === 'refresh');
+  const ca = e.target.closest('[data-cact]');
+  if (ca) { if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요'); return ca.dataset.cact === 'import' ? charImport(ca.dataset.slot) : charLoad(ca.dataset.cact === 'refresh'); }
   const a = e.target.closest('[data-act]'); if (a) return fgAct(a.dataset.act);
   const it = e.target.closest('.fg-it'); if (it && fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요');
   if (it) { FG.sel = it.dataset.id; if (fgPend && fgPend.id !== FG.sel) fgPend = null; return fgRender(); }
