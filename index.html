@@ -2245,7 +2245,7 @@ function sfExpect(L, from, to, dest) {
   }
   return cum[to] || 0;
 }
-function flameExpect(x, L, weapon) {
+function flameExpect(x, L, weapon, cs) {
   const f = nxMap(x.addo); if (!Object.keys(f).length) return 0;
   const it = { id: 'nx|' + L + '|' + weapon, weapon, lv: L }, pt = FLAMES.reset.p;
   let p = 0;
@@ -2257,50 +2257,62 @@ function flameExpect(x, L, weapon) {
     let q = 0; for (let t = Math.max(3, tier); t <= 7; t++) q += pt[t - 3] / 100;
     p = 4 / flamePool(true, L).length * q;
   } else {   // 방어구·장신구: 이 아이템에 가장 많이 붙은 스탯 기준 추옵급 이상
-    const mk = ['S', 'D', 'I', 'L'].sort((a, b) => (f[b] || 0) - (f[a] || 0))[0], main = { S: 'STR', D: 'DEX', I: 'INT', L: 'LUK' }[mk];
+    const own = cs && !cs.kind ? KST[cs.main] : null;   // 주인 주스탯(제논·데벤·모름은 가장 많이 붙은 스탯)
+    const mk = own || ['S', 'D', 'I', 'L'].sort((a, b) => (f[b] || 0) - (f[a] || 0))[0], main = { S: 'STR', D: 'DEX', I: 'INT', L: 'LUK' }[mk];
     const grade = (f[mk] || 0) + 4 * (f[main === 'INT' ? 'A' : 'P'] || 0) + 10 * (f.All || 0);
     if (grade <= 0) return 0;
     p = flameTail(it, main, 'eternal')(grade);
   }
   return p ? FLAMES.reset.meso / p : null;
 }
-function potGoal(lines) {   // 잠재 줄 → 가중 점수 '이 점수 이상' 목표 (줄 종류가 꼭 같지 않아도 이만큼 좋으면 됨)
+function potGoal(lines, cs) {   // 잠재 줄 → 가중 점수 '이 점수 이상' 목표. cs(주인 직업)가 있으면 그 직업에 유효한 줄만 점수
   const fams = lines.map(famOf), has = (re) => fams.some((f) => re.test(f));
   let w;
-  if (has(/^(공격력|마력) \+#%$|^보스 몬스터 데미지 \+#%$|^몬스터 방어율 무시 \+#%$|^데미지 \+#%$/)) {   // 무기·보조·엠블렘: 공(마)% 1, 보공·데미지 0.4, 방무 0.3, 올스탯% 0.3
-    const P = fams.filter((f) => f === '마력 +#%').length > fams.filter((f) => f === '공격력 +#%').length ? '마력' : '공격력';
+  if (has(/^(공격력|마력) \+#%$|^보스 몬스터 데미지 \+#%$|^몬스터 방어율 무시 \+#%$|^데미지 \+#%$/)) {   // 무기·보조·엠블렘: 주 공격(마법사면 마력)% 1, 보공·데미지 0.4, 방무 0.3, 올스탯% 0.3
+    const P = cs ? (cs.mag ? '마력' : '공격력') : fams.filter((f) => f === '마력 +#%').length > fams.filter((f) => f === '공격력 +#%').length ? '마력' : '공격력';
     w = { [`${P} +#%`]: 1, '보스 몬스터 데미지 +#%': 0.4, '몬스터 방어율 무시 +#%': 0.3, '데미지 +#%': 0.4, '올스탯 +#%': 0.3 };
-  } else {   // 방어구·장신구: 가장 많이 붙은 주스탯% + 올스탯% 1, 9레벨당 1당 3, 깡 공(마) 0.3, 크뎀% 1.5, 쿨감 1초 6
-    const sc = { STR: 0, DEX: 0, INT: 0, LUK: 0 }; let hp = 0;
-    for (const l of lines) { let m; const t = String(l);
-      if ((m = t.match(/^(STR|DEX|INT|LUK) \+(\d+)%$/))) sc[m[1]] += +m[2]; else if ((m = t.match(/9레벨 당 (STR|DEX|INT|LUK) \+(\d+)$/))) sc[m[1]] += 3 * m[2]; else if ((m = t.match(/^최대 HP \+(\d+)%$/))) hp += +m[1]; }
-    const S = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0];
-    w = !sc[S] && hp && !has(/^올스탯/) ? { '최대 HP +#%': 1 }
-      : { [`${S} +#%`]: 1, '올스탯 +#%': 1, [`캐릭터 기준 9레벨 당 ${S} +#`]: 3, [`${S === 'INT' ? '마력' : '공격력'} +#`]: 0.3, '크리티컬 데미지 +#%': 1.5, '스킬 재사용 대기시간 -#초': 6 };
+  } else {   // 방어구·장신구: 주스탯%·올스탯% 1, 9레벨당 1당 3, 깡 공(마) 0.3, 크뎀% 1.5, 쿨감 1초 6
+    const etc = { '크리티컬 데미지 +#%': 1.5, '스킬 재사용 대기시간 -#초': 6 };
+    if (cs && cs.kind === 'da') w = { '최대 HP +#%': 1, '공격력 +#': 0.3, ...etc };   // 데몬어벤져: HP%
+    else {
+      let mains = cs ? (cs.mains || [cs.main]) : null, allW = 1;
+      if (!mains) {   // 주인을 모르면 가장 많이 붙은 스탯
+        const sc = { STR: 0, DEX: 0, INT: 0, LUK: 0 };
+        for (const l of lines) { let m; const t = String(l); if ((m = t.match(/^(STR|DEX|INT|LUK) \+(\d+)%$/))) sc[m[1]] += +m[2]; else if ((m = t.match(/9레벨 당 (STR|DEX|INT|LUK) \+(\d+)$/))) sc[m[1]] += 3 * m[2]; }
+        mains = [Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0]];
+        if (!sc[mains[0]] && !has(/^올스탯/) && has(/^최대 HP \+#%$/)) mains = null;
+      } else if (mains.length > 1) allW = mains.length;   // 제논: 올스탯%는 주스탯 셋 모두에 붙음
+      if (!mains) w = { '최대 HP +#%': 1, ...etc };
+      else {
+        w = { '올스탯 +#%': allW, [`${mains.includes('INT') ? '마력' : '공격력'} +#`]: 0.3, ...etc };
+        for (const S of mains) { w[`${S} +#%`] = 1; w[`캐릭터 기준 9레벨 당 ${S} +#`] = 3; }
+      }
+    }
   }
   const sum = Math.round(lines.reduce((a, l) => a + (w[famOf(l)] || 0) * numOf(l), 0) * 100) / 100;
   return sum > 0 ? { mode: 'sum', w, sum } : null;
 }
-function cubeExpect(D, isPot, part, L, grade, lines, start) {
+function cubeExpect(D, isPot, part, L, grade, lines, start, cs) {
   if (!grade) return 0; if (!D) return null;
   let cost = 0;
   for (let g = Math.max(1, start || 1); g < grade; g++) { const q = D.up[g - 1] / 100, C = D.ceil[g - 1]; cost += (q > 0 ? (1 - Math.pow(1 - q, C)) / q : C) * cubeMeso(isPot, L, g); }
-  const goal = potGoal(lines);
+  const goal = potGoal(lines, cs);
   if (goal) { const p = cubeGoalChance(D, part, lvKey(L), { ...goal, grade }); if (!p) return null; cost += cubeMeso(isPot, L, grade) / p; }
   return cost;
 }
 const VAL_CACHE = new Map();
-function nxValue(x) {   // → { sf, fl, pot, add, total, unk } 또는 null(장난감에 없는 부위·옛 형식)
+function nxValue(x, C) {   // → { sf, fl, pot, add, total, unk } 또는 null(장난감에 없는 부위·옛 형식). C: 주인 캐릭터(그 직업에 유효한 옵션만 셈)
   if (!x || !x.base || !FG.data.black || !FG.data.addi) return null;
   const part = slotPart(x), L = Number(x.base.base_equipment_level) || 0; if (!part || !L) return null;
-  const key = x.name + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
+  const cs = C ? clsStats(C.cls, C.stat) : null;
+  const key = x.name + '|' + (C ? C.cls : '') + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
   if (VAL_CACHE.has(key)) return VAL_CACHE.get(key);
   const known = nxKnown(x), G = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
   const dest = !!(known && known.destiny2);
   const sf = x.star > 0 && !(known && known.sfFix) ? sfExpect(L, dest ? 22 : (known && known.sfStart) || 0, x.star, dest) : 0;
-  const fl = flameExpect(x, L, part === 1);
+  const fl = flameExpect(x, L, part === 1, cs);
   const p0 = (known && known.pot0) || [1, 1];
-  const pot = cubeExpect(FG.data.black, true, part, L, G(x.potG), x.pot || [], p0[0]), add = cubeExpect(FG.data.addi, false, part, L, G(x.addG), x.add || [], p0[1]);
+  const pot = cubeExpect(FG.data.black, true, part, L, G(x.potG), x.pot || [], p0[0], cs), add = cubeExpect(FG.data.addi, false, part, L, G(x.addG), x.add || [], p0[1], cs);
   const r = { sf, fl: fl || 0, pot: pot || 0, add: add || 0, unk: fl === null || pot === null || add === null };
   r.total = r.sf + r.fl + r.pot + r.add;
   VAL_CACHE.set(key, r); return r;
@@ -2381,7 +2393,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용 — ${valTitle(v)}">제작비 ${meso(approx(v.total))}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용 — ${valTitle(v)}">제작비 ${meso(approx(v.total))}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2441,7 +2453,7 @@ function vsRender() {
   const def = Number($('#fgVsDef').value) || 380, rows = vsRows(A, B);
   const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
-  const valSum = (C) => { let t = 0, n = 0; for (const x of C.items) { if (x.slot === '예비 특수 반지') continue; const v = nxValue(x); if (v) { t += v.total; n++; } } return n ? t : null; };
+  const valSum = (C) => { let t = 0, n = 0; for (const x of C.items) { if (x.slot === '예비 특수 반지') continue; const v = nxValue(x, C); if (v) { t += v.total; n++; } } return n ? t : null; };
   const head = (C) => { const vs = valSum(C); return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
     `<div class="small">${vs == null ? '<span class="muted">장비 제작비 계산 준비 중…</span>' : `<span title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용의 합">장비 제작비 약 <b>${meso(approx(vs))}</b></span>`}</div></div></div>`; };
   const all = (C, D, me, ok) => {
@@ -2461,7 +2473,7 @@ function vsRender() {
     `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
-    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 평균 비용이에요(스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 잠재는 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
+    `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 평균 비용이에요(스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 잠재는 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
