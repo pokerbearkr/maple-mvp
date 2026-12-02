@@ -1847,9 +1847,12 @@ function charRender() {
     <span class="muted">전투력 ${Number(C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준${C.note ? ' · ' + esc(C.note) : ''}</span></div></div>`;
   const item = fgItem();
   if (!item) { box.innerHTML = head + '<div class="muted">위에서 아이템을 고르면 비교해 드려요</div>'; return; }
-  const slots = (FORGE_SLOT[item.part] || []).filter((sl) => C.items.some((x) => x.slot === sl) || item.part !== 18 && item.part !== 19);
   const opts = FORGE_SLOT[item.part] || [];
-  let slot = CH.slot[item.part] || (item.part === 18 || item.part === 19 ? (opts.find((sl) => { const x = C.items.find((y) => y.slot === sl); return x && x.name === item.name; }) || opts.find((sl) => !C.items.some((y) => y.slot === sl)) || opts[opts.length - 1]) : opts[0]);
+  const at = (sl) => C.items.find((y) => y.slot === sl), SPECIAL = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;
+  let slot = CH.slot[item.part];
+  if (!slot || !opts.includes(slot)) slot = opts.length < 2 ? opts[0]   // 반지·펜던트: 같은 이름 → 빈 칸 → 같은 세트 → 특수 반지가 아닌 칸
+    : (opts.find((sl) => at(sl) && at(sl).name === item.name) || opts.find((sl) => !at(sl)) || opts.find((sl) => setOf(at(sl).name) && setOf(at(sl).name) === setOf(item.name))
+      || opts.find((sl) => !SPECIAL.test(at(sl).name)) || opts[0]);
   const s = fgState(item), r = charSwap(C, item, s, slot, Number($('#fgCharDef').value) || 300);
   const jobWarn = item.job && r.cs && ({ 전사: 'STR', 마법사: 'INT', 궁수: 'DEX' }[item.job] !== r.cs.main) ? `<div style="color:var(--bad);margin-top:6px">${esc(item.name)}은(는) ${item.job} 아이템이라 ${esc(C.cls)}은(는) 실제로는 못 껴요 (계산만 해 봤어요)</div>` : '';
   if (r.error) { box.innerHTML = head + `<div style="color:var(--bad)">${esc(r.error)}</div>`; return; }
