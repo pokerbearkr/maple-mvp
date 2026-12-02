@@ -397,6 +397,7 @@
       <div class="card forge-list">
         <h2>아이템 고르기</h2>
         <input id="fgSearch" placeholder="이름 검색 (예: 몽환, 데이브레이크)" autocomplete="off" style="width:100%;box-sizing:border-box">
+        <select id="fgJobF" style="width:100%;margin-top:6px"><option value="">모든 직업 장비</option><option value="전사">전사 장비만</option><option value="마법사">마법사 장비만</option><option value="궁수">궁수 장비만</option><option value="도적">도적 장비만</option><option value="해적">해적 장비만</option></select>
         <div class="toy-sub" id="fgSets"></div>
         <div id="fgItems" class="fg-items"></div>
         <label class="f" style="margin-top:8px">내 주스탯 (추옵급·목표 기본값)<select id="fgMain"><option>STR</option><option>DEX</option><option>INT</option><option>LUK</option></select></label>
@@ -1451,7 +1452,27 @@ const NO_POT = new Set([99]);               // 포켓 아이템은 잠재·에�
 // 기본 능력치 키: S D I L(스탯) H M(최대 HP/MP) P A(공/마) F(방어력) Sp J(이동속도·점프) B(보공%) Ig(방무%) Hr(HP%)
 const ICON_BLOOD = 'data:image/png;base64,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';   // 굶주리는 핏빛 원혼 (2026 벨로나, 아직 maplestory.io에 없음)
 const sfMax = (L) => L < 95 ? 5 : L < 108 ? 8 : L < 118 ? 10 : L < 128 ? 15 : L < 138 ? 20 : 30;
-const fgJob = (name) => /나이트|투핸드소드|: 전사|메달/.test(name) ? '전사' : /스태프|아케인 실드/.test(name) ? '마법사' : /보우|페더/.test(name) ? '궁수' : null;   // null = 공용
+const fgJob = (name) => /나이트|워리어|투핸드소드|: 전사|메달/.test(name) ? '전사' : /메이지|던위치|스태프|아케인 실드/.test(name) ? '마법사' : /아처|레인져|보우|페더/.test(name) ? '궁수'
+  : /시프|어새신/.test(name) ? '도적' : /파이렛|파이럿|원더러/.test(name) ? '해적' : null;   // null = 공용
+// 다른 직업 아케인셰이드·에테르넬 방어구 = 나이트 기본 옵션에서 직업 스탯만 바꿈(메이지는 공격력 → 마력, 망토·어깨는 4스탯 그대로) — maplestory.io KMS 389·GMS 270으로 확인
+function fgJobArmor(set) {
+  const J = [['메이지', 'I', 'L', 'A'], ['아처', 'D', 'S', 'P'], ['시프', 'L', 'D', 'P'], ['파이렛', 'S', 'D', 'P']];
+  const P = set === '아케인셰이드'
+    ? [[6, 200, 1004808, ['햇', '햇', '햇', '햇'], [65, 7, { F: 600, Ig: 15 }]], [8, 200, 1053063, ['슈트', '슈트', '슈트', '슈트'], [85, 9, { F: 500, Ig: 10 }]],
+      [10, 200, 1073158, ['슈즈', '슈즈', '슈즈', '슈즈'], [40, 9, { F: 250, Sp: 10, J: 7 }]], [11, 200, 1082695, ['글러브', '글러브', '글러브', '글러브'], [40, 9, { F: 250 }]],
+      [12, 200, 1102940, ['케이프', '케이프', '케이프', '케이프'], { S: 35, D: 35, I: 35, L: 35, P: 6, A: 6, F: 450 }], [14, 200, 1152196, ['숄더', '숄더', '숄더', '숄더'], { S: 35, D: 35, I: 35, L: 35, P: 20, A: 20, F: 300 }]]
+    : [[6, 250, 1005980, ['햇', '햇', '반다나', '햇'], [80, 10, { F: 750, Ig: 15 }]], [7, 250, 1042433, ['로브', '후드', '셔츠', '코트'], [50, 6, { F: 325, Ig: 5 }]],
+      [9, 250, 1062285, ['팬츠', '팬츠', '팬츠', '팬츠'], [50, 6, { F: 325, Ig: 5 }]], [10, 250, 'g1073629', ['슈즈', '슈즈', '슈즈', '슈즈'], [55, 12, { F: 325, Sp: 10, J: 7 }]],
+      [11, 250, 'g1082760', ['글러브', '글러브', '글러브', '글러브'], [55, 12, { F: 325 }]], [12, 250, 'g1103433', ['케이프', '케이프', '케이프', '케이프'], { S: 50, D: 50, I: 50, L: 50, P: 9, A: 9, F: 600 }],
+      [14, 250, 1152212, ['숄더', '숄더', '숄더', '숄더'], { S: 51, D: 51, I: 51, L: 51, P: 28, A: 28, F: 450 }]];
+  const out = [];
+  for (const [part, lv, id0, suf, st] of P) J.forEach(([jn, a, b, atk], k) => {
+    const id = typeof id0 === 'string' ? 'g' + (Number(id0.slice(1)) + k + 1) : id0 + k + 1;
+    const stat = Array.isArray(st) ? { [a]: st[0], [b]: st[0], [atk]: st[1], ...st[2] } : st;
+    out.push(fgIt(set, `${set} ${jn}${suf[k]}`, part, lv, id, stat));
+  });
+  return out;
+}
 // ex: sfFix(스타포스 고정 성급, 강화 불가) · sfStart/sfCap(시작·최대 성급) · sfOn(보조무기인데 스타포스 가능) · scroll(완작된 주문서 횟수) · pot0([잠재, 에디] 기본 등급) · destiny2
 const fgIt = (set, name, part, lv, icon, st, ex = {}) => {
   const it = { id: name, set, name, part, lv, icon, st: st || null, job: fgJob(name), flame: !NO_FLAME.has(part), sf: ex.sfOn || (!NO_SF.has(part) && !ex.sfFix), pot: !NO_POT.has(part), weapon: part === 1, ...ex };
@@ -1487,6 +1508,7 @@ const ITEMS = [
   fgIt('아케인셰이드', '아케인셰이드 나이트글러브', 11, 200, 1082695, { S: 40, D: 40, P: 9, F: 250 }),
   fgIt('아케인셰이드', '아케인셰이드 나이트케이프', 12, 200, 1102940, { S: 35, D: 35, I: 35, L: 35, P: 6, A: 6, F: 450 }),
   fgIt('아케인셰이드', '아케인셰이드 나이트숄더', 14, 200, 1152196, { S: 35, D: 35, I: 35, L: 35, P: 20, A: 20, F: 300 }),
+  ...fgJobArmor('아케인셰이드'),
   fgIt('에테르넬', '에테르넬 나이트헬름', 6, 250, 1005980, { S: 80, D: 80, P: 10, F: 750, Ig: 15 }),
   fgIt('에테르넬', '에테르넬 나이트아머', 7, 250, 1042433, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
   fgIt('에테르넬', '에테르넬 나이트팬츠', 9, 250, 1062285, { S: 50, D: 50, P: 6, F: 325, Ig: 5 }),
@@ -1494,6 +1516,7 @@ const ITEMS = [
   fgIt('에테르넬', '에테르넬 나이트글러브', 11, 250, 'g1082760', { S: 55, D: 55, P: 12, F: 325 }),
   fgIt('에테르넬', '에테르넬 나이트케이프', 12, 250, 'g1103433', { S: 50, D: 50, I: 50, L: 50, P: 9, A: 9, F: 600 }),
   fgIt('에테르넬', '에테르넬 나이트숄더', 14, 250, 1152212, { S: 51, D: 51, I: 51, L: 51, P: 28, A: 28, F: 450 }),
+  ...fgJobArmor('에테르넬'),
   fgIt('제네시스', '제네시스 투핸드소드', 1, 200, 1402268, { S: 150, D: 150, P: 340, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
   fgIt('제네시스', '제네시스 스태프', 1, 200, 1382274, { I: 150, L: 150, P: 251, A: 406, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
   fgIt('제네시스', '제네시스 보우', 1, 200, 1452266, { S: 150, D: 150, P: 318, Sp: 19, B: 30, Ig: 20 }, { sfFix: 22, scroll: 8, pot0: [3, 2] }),
@@ -1813,6 +1836,8 @@ const SET_FULL_KNOWN = {
 };
 const setOf = (name) => (SET_RULES.find(([, re]) => re.test(name)) || [null])[0];
 const isLucky = (name) => /^(제네시스|데스티니) /.test(name);
+const SET_JOBBED = /^(에테르넬|아케인셰이드|앱솔랩스|루타비스)/;   // 직업별로 따로 세는 세트 — "에테르넬 세트(마법사)"엔 마법사 장비만
+const setFits = (name, setName) => { const m = String(setName || '').match(/\((전사|마법사|궁수|도적|해적)\)/), j = m && fgJob(name); return !m || !j || j === m[1]; };
 function setVec(full, count, lv) { const v = newVec(); for (const [n, o] of full) if (n <= count) for (const part of String(o).split(',')) addLine(v, part, lv); return v; }
 const SEED_RING = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;   // 시드링·특수 반지(스킬 효과는 계산에서 빠짐)
 const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 20: ['기계 심장'], 99: ['포켓 아이템'] };
@@ -1834,18 +1859,19 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
   const luckyAfter = items.some((x) => !replaced.has(x.slot) && isLucky(x.name)) || newNames.some(isLucky);
   const setDelta = newVec(), setChanges = [], setIedOut = [], setIedIn = [];
   const touched = new Set([...oldNames, ...newNames].map(setOf).filter(Boolean));
-  const cntIn = (names, base) => names.filter((n) => setOf(n) === base).length;
+  const cntIn = (names, base, sn) => names.filter((n) => setOf(n) === base && setFits(n, sn)).length;
   const setList = [...C.sets];
   for (const b of touched) if (!C.sets.some((st) => st.name.startsWith(b))) {   // 아직 없는 세트: 상대 캐릭터의 세트 정보 → 아는 세트 표
     const ex = (extraSets || []).find((st) => st.name.startsWith(b));
-    if (ex) setList.push({ name: ex.name, count: 0, full: ex.full }); else if (SET_FULL_KNOWN[b]) setList.push({ name: b, count: 0, full: SET_FULL_KNOWN[b] });
+    const g = jobOf(C.cls), nm = SET_JOBBED.test(b) && g && g !== '제논' ? `${b}(${g})` : b;
+    if (ex) setList.push({ name: ex.name, count: 0, full: ex.full }); else if (SET_FULL_KNOWN[b]) setList.push({ name: nm, count: 0, full: SET_FULL_KNOWN[b] });
   }
   for (const st of setList) {
     const base = SET_RULES.map((r) => r[0]).find((b) => st.name.startsWith(b)); if (!base) continue;
     const own = base === '에테르넬 세트';
     if (!touched.has(base) && luckyNow === luckyAfter) continue;
     const real = st.count - (luckyNow && !own && st.count >= 4 ? 1 : 0);
-    const real2 = real - cntIn(oldNames, base) + cntIn(newNames, base);
+    const real2 = real - cntIn(oldNames, base, st.name) + cntIn(newNames, base, st.name);
     const cnt2 = real2 + (luckyAfter && !own && real2 >= 3 ? 1 : 0);
     if (cnt2 === st.count) continue;
     const a = setVec(st.full, st.count, lv), b = setVec(st.full, cnt2, lv);
@@ -1931,7 +1957,8 @@ function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 
   const part = slotPart(x);
   if (!part) return toast(`${x.slot} 칸은 아직 가져올 수 없어요`);
   const st0 = nxMap(x.base); delete st0.lvl;
-  const known = ITEMS.find((i) => !i.custom && (i.name === x.name || (i.name.replace(/ \((1|2)차\)$/, '') === x.name && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
+  const nn = (t) => t.replace(/에테르널/g, '에테르넬').replace(/파이럿/g, '파이렛'), xn = nn(x.name);
+  const known = ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
   const cs = clsStats(C.cls, C.stat), four = ['S', 'D', 'I', 'L'], has = four.filter((k) => st0[k]).length;
   const g0 = jobOf(C.cls), job = known ? known.job : (has === 0 || has === 4 ? null : SF_JOBSTAT[g0] ? g0 : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);   // 직업 장비는 주인 직업군
   const ex = { custom: true, job, slot: x.slot, ...(mine ? {} : { owner: C.name }), etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
@@ -2037,7 +2064,7 @@ const JOB_GROUP = {
   해적: ['바이퍼', '캡틴', '캐논마스터', '스트라이커', '메카닉', '은월', '엔젤릭버스터', '아크'],
 };
 const jobOf = (cls) => /제논/.test(cls) ? '제논' : Object.keys(JOB_GROUP).find((g) => JOB_GROUP[g].includes(cls)) || null;
-const ARMOR_JOB = [[/나이트|워리어/, '전사'], [/메이지|던위치/, '마법사'], [/아처|레인져/, '궁수'], [/시프|어새신/, '도적'], [/파이렛|원더러/, '해적']];
+const ARMOR_JOB = [[/나이트|워리어/, '전사'], [/메이지|던위치/, '마법사'], [/아처|레인져/, '궁수'], [/시프|어새신/, '도적'], [/파이렛|파이럿|원더러/, '해적']];
 function vsWear(x, from, to) {   // from 캐릭터의 아이템 x를 to 캐릭터가 낄 수 있나 → null 또는 못 끼는 이유
   if (/^(무기|보조무기|엠블렘)$/.test(x.slot)) return from.cls === to.cls ? null : '직업이 달라 못 껴요';
   if (/^(모자|상의|하의|신발|장갑|망토|어깨장식)$/.test(x.slot)) {
@@ -2300,7 +2327,7 @@ function renderToy() {
 }
 function fgListHtml() {
   const q = FG.q.trim();
-  const list = ITEMS.filter((x) => (!FG.set || x.set === FG.set) && (!q || x.name.includes(q)));
+  const list = ITEMS.filter((x) => (!FG.set || x.set === FG.set) && (!q || x.name.includes(q)) && (!FG.job || !x.job || x.job === FG.job || x.custom));   // 공용·가져온 장비는 항상
   return list.map((x) => {
     const s = FG.st[x.id];
     const badge = s && (s.star || s.flTotal || s.pot.used || s.addi.used) ? ` <span class="small" style="color:var(--accent)">${s.star ? s.star + '성' : '작업 중'}</span>` : '';
@@ -2645,6 +2672,9 @@ document.querySelector('#tab-toy').addEventListener('click', (e) => {
   const st = e.target.closest('#fgSets button'); if (st) { FG.set = st.dataset.set; fgRender(); }
 });
 $('#fgSearch').addEventListener('input', (e) => { FG.q = e.target.value; $('#fgItems').innerHTML = fgListHtml(); });
+FG.job = LS.get('forgeJob', null) ?? (CH.data && JOB_GROUP[jobOf(CH.data.cls)] ? jobOf(CH.data.cls) : '');   // 처음엔 끼워보기 캐릭터 직업
+$('#fgJobF').value = FG.job; $('#fgItems').innerHTML = fgListHtml();
+$('#fgJobF').addEventListener('change', (e) => { FG.job = e.target.value; LS.set('forgeJob', FG.job); $('#fgItems').innerHTML = fgListHtml(); });
 for (const id of ['#fgFlTarget', '#fgFlChu', '#fgPotSum', '#fgAddiSum']) $(id).addEventListener('input', () => fgGoalHints());
 $('#fgFlame').addEventListener('change', () => fgRender());
 $('#fgCharName').addEventListener('keydown', (e) => { if (e.key === 'Enter') charLoad(false); });
