@@ -254,6 +254,16 @@
   .vs-imp { margin-left: auto; border: 0; background: none; color: var(--accent, #e8772e); font-size: 11px; cursor: pointer; padding: 0; }
   .vs-gain { margin-top: auto; padding-top: 4px; border-top: 1px dashed var(--line, rgba(127,127,127,.25)); }
   .vs-gain .up { color: #1f9d55; } .vs-gain .down { color: var(--bad, #d64545); }
+  .vs-costs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .vs-ctw { overflow-x: auto; }
+  .vs-ct { width: 100%; min-width: 0; border-collapse: collapse; font-size: 12px; }
+  .vs-ct th, .vs-ct td { padding: 4px 5px; border-bottom: 1px solid var(--line, rgba(127,127,127,.15)); text-align: right; white-space: nowrap; }
+  .vs-ct th { color: var(--sub); font-weight: 600; position: static; cursor: default; background: none; }
+  .vs-ct th:first-child, .vs-ct td:first-child { text-align: left; } .vs-ct td { vertical-align: top; }
+  .vs-ct td.nm { white-space: normal; } .vs-ct td.nm div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; max-width: 240px; }
+  @media (max-width: 700px) { .vs-ct td.nm div { max-width: 92px; } .vs-ct th, .vs-ct td { padding: 3px 2px; font-size: 11px; } }
+  .vs-ct tfoot td { font-weight: 700; border-top: 2px solid var(--line, rgba(127,127,127,.3)); border-bottom: 0; }
+  .vs-ct tfoot td:first-child { text-align: left; }
   @media (max-width: 700px) { .vs-all { grid-template-columns: minmax(0, 1fr); } }
   .fg-busy { position: sticky; top: 64px; z-index: 5; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent, #e8772e); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .fg-busy .btn { background: #fff; color: #333; }
@@ -2318,7 +2328,8 @@ function nxValue(x, C) {   // → { sf, fl, pot, add, total, unk } 또는 null(�
   VAL_CACHE.set(key, r); return r;
 }
 const approx = (v) => { const d = Math.pow(10, Math.max(6, Math.floor(Math.log10(Math.max(1, v))) - 2)); return Math.round(v / d) * d; };   // 앞 3자리만
-const valTitle = (v) => [['스타포스', v.sf], ['추옵', v.fl], ['잠재', v.pot], ['에디', v.add]].filter(([, n]) => n > 0).map(([k, n]) => `${k} ${meso(approx(n))}`).join(' · ') + (v.unk ? ' (일부 계산 못 함)' : '');
+const mesoS = (v) => { v = Math.max(0, v || 0); if (v >= 1e12) return (v / 1e12).toFixed(v >= 1e13 ? 0 : 1).replace(/\.0$/, '') + '조'; if (v >= 1e8) return (v / 1e8).toFixed(v >= 1e10 ? 0 : 1).replace(/\.0$/, '') + '억'; if (v >= 1e4) return Math.round(v / 1e4) + '만'; return v ? Math.round(v).toLocaleString() : '0'; };   // 표·카드용 짧은 표기
+const valTitle = (v) => [['스타포스', v.sf], ['추옵', v.fl], ['잠재', v.pot], ['에디', v.add]].filter(([, n]) => n > 0).map(([k, n]) => `${k} ${mesoS(n)}`).join(' · ') + (v.unk ? ' (일부 계산 못 함)' : '');
 // 직업이 달라 못 끼는 아이템 → 내 직업 버전으로 바꿔서 계산 (스탯 역할: 주→주, 부→부, 공↔마 / 무기는 내 무기 종류의 공격력 비율 / 이름도 내 직업으로 바꿔 세트 계산)
 const VS_WATK = (() => {   // 무기 종류 → 아케인 기준 [공격력, 마력] (종류끼리 비율만 씀)
   const t = { 투핸드소드: [295, 0], 스태프: [218, 353], 보우: [276, 0] };
@@ -2393,7 +2404,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용 — ${valTitle(v)}">제작비 ${meso(approx(v.total))}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용 — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2448,6 +2459,24 @@ async function vsLoad(fresh) {
   VS.a = res[0].value; VS.b = res[1].value; LS.set('fgVs', { a: VS.a, b: VS.b });
   vsRender();
 }
+const VS_COST_ORDER = ['무기', '보조무기', '엠블렘', '모자', '상의', '하의', '신발', '장갑', '망토', '어깨장식', '벨트', '얼굴장식', '눈장식', '귀고리', '반지1', '반지2', '반지3', '반지4', '펜던트', '펜던트2', '포켓 아이템', '기계 심장', '뱃지', '훈장'];
+function vsCostHtml(C) {   // 부위별 제작비 내역: 스타포스·추옵·잠재·에디·합계 + 부위 합계
+  const its = C.items.filter((x) => x.slot !== '예비 특수 반지').sort((a, b) => (VS_COST_ORDER.indexOf(a.slot) + 1 || 99) - (VS_COST_ORDER.indexOf(b.slot) + 1 || 99));
+  const sum = { sf: 0, fl: 0, pot: 0, add: 0, total: 0 }; let unk = false, ready = true;
+  const rows = its.map((x) => {
+    const v = nxValue(x, C);
+    const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
+    if (!v) { if (!FG.data.black) ready = false; return `<tr class="muted">${head}<td colspan="5">계산 안 함</td></tr>`; }
+    for (const k of Object.keys(sum)) sum[k] += v[k]; if (v.unk) unk = true;
+    const c = (n) => `<td>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
+    return `<tr>${head}${c(v.sf)}${c(v.fl)}${c(v.pot)}${c(v.add)}<td><b>${mesoS(v.total)}${v.unk ? '*' : ''}</b></td></tr>`;
+  }).join('');
+  if (!ready) return '<div class="muted small">큐브 확률표를 받는 중이에요…</div>';
+  const pct = (n) => sum.total ? `<div class="muted">${Math.round(n / sum.total * 100)}%</div>` : '';
+  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th>스타포스</th><th>추옵</th><th>잠재</th><th>에디</th><th>합계</th></tr></thead><tbody>${rows}</tbody>` +
+    `<tfoot><tr><td>합계</td><td>${mesoS(sum.sf)}${pct(sum.sf)}</td><td>${mesoS(sum.fl)}${pct(sum.fl)}</td><td>${mesoS(sum.pot)}${pct(sum.pot)}</td><td>${mesoS(sum.add)}${pct(sum.add)}</td><td><b>${mesoS(sum.total)}</b></td></tr></tfoot></table></div>` +
+    (unk ? '<div class="muted small">* 일부 줄은 큐브 표에서 못 찾아서 그 부분은 빼고 계산했어요</div>' : '');
+}
 function vsRender() {
   const box = $('#fgVsBox'), A = VS.a, B = VS.b; if (!A || !B) return;
   const def = Number($('#fgVsDef').value) || 380, rows = vsRows(A, B);
@@ -2455,7 +2484,7 @@ function vsRender() {
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
   const valSum = (C) => { let t = 0, n = 0; for (const x of C.items) { if (x.slot === '예비 특수 반지') continue; const v = nxValue(x, C); if (v) { t += v.total; n++; } } return n ? t : null; };
   const head = (C) => { const vs = valSum(C); return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
-    `<div class="small">${vs == null ? '<span class="muted">장비 제작비 계산 준비 중…</span>' : `<span title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용의 합">장비 제작비 약 <b>${meso(approx(vs))}</b></span>`}</div></div></div>`; };
+    `<div class="small">${vs == null ? '<span class="muted">장비 제작비 계산 준비 중…</span>' : `<span title="노작부터 지금 상태까지 메소로 다시 만드는 평균 비용의 합">장비 제작비 약 <b>${mesoS(vs)}</b></span>`}</div></div></div>`; };
   const all = (C, D, me, ok) => {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
@@ -2472,6 +2501,7 @@ function vsRender() {
   box.innerHTML = `<div class="vs-grid">${head(A)}${head(B)}</div>` +
     `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
+    `<details class="vs-sec" open><summary>제작비 내역 <span class="muted small">(부위별 평균 기대값 — 노작부터 지금 상태까지 메소로 다시 만들면)</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
     `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 평균 비용이에요(스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 잠재는 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
