@@ -1494,6 +1494,7 @@ const FL_DOUBLES = [['STR', 'DEX'], ['STR', 'INT'], ['STR', 'LUK'], ['DEX', 'INT
 const fSingle = (L) => L < 200 ? Math.floor(L / 20) + 1 : L < 230 ? 11 : 12;
 const fDouble = (L) => L < 200 ? Math.floor(L / 40) + 1 : L < 250 ? 6 : 7;
 const fHp = (L) => L < 10 ? 3 : L < 200 ? Math.floor(L / 10) * 30 : Math.min(700, 600 + Math.floor((L - 200) / 10) * 20);
+const wBase = (st, t) => { st = st || {}; return t === 'watt' ? (st.P || st.A || 0) : (st.A || st.P || 0); };   // 무기 추옵 공/마%의 기준 (0이면 반대쪽)
 function flamePool(weapon, L) {   // 공식: 장비분류별 옵션 종류 (균등 확률)
   const pool = [...FL_STATS.map((s) => ({ t: 'single', s: [s] })), ...FL_DOUBLES.map((d) => ({ t: 'double', s: d })), { t: 'hp' }, { t: 'mp' }, { t: 'lvl' }, { t: 'def' }];
   if (weapon) { pool.push({ t: 'watt' }, { t: 'wmatt' }, { t: 'dmg' }, { t: 'all' }); if (L >= 90) pool.push({ t: 'boss' }); }
@@ -1528,7 +1529,7 @@ function flameText(l, base) {
     case 'boss': return `보스 몬스터 데미지 +${v}%`;
     case 'dmg': return `데미지 +${v}%`;
     case 'raw': return '원래 추옵 (줄 구성은 몰라서 합계만)';
-    case 'watt': case 'wmatt': { const b = base && typeof base === 'object' ? (o.t === 'watt' ? base.P : base.A) : base; return `${o.t === 'watt' ? '공격력' : '마력'} +${b ? Math.ceil(b * v / 100) : v.toFixed(1) + '%'}${b ? '' : ' <span class="muted">(기본 공격력 대비)</span>'}`; }
+    case 'watt': case 'wmatt': { const b = base && typeof base === 'object' ? wBase(base, o.t) : base; return `${o.t === 'watt' ? '공격력' : '마력'} +${b ? Math.ceil(b * v / 100) : v.toFixed(1) + '%'}${b ? '' : ' <span class="muted">(기본 공격력 대비)</span>'}`; }
   }
 }
 function flameRoll(item, type) {
@@ -1846,7 +1847,7 @@ function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·�
       case 'hp': r.H = v; break; case 'mp': r.M = v; break; case 'lvl': r.lvl = v; break; case 'def': r.F = v; break;
       case 'att': r.P = v; break; case 'matt': r.A = v; break; case 'speed': r.Sp = v; break; case 'jump': r.J = v; break;
       case 'all': r.All = v; break; case 'boss': r.B = v; break; case 'dmg': r.Dm = v; break;
-      case 'watt': if (base.P) r.P = Math.ceil(base.P * v / 100); break; case 'wmatt': if (base.A) r.A = Math.ceil(base.A * v / 100); break;
+      case 'watt': if (wBase(base, 'watt')) r.P = Math.ceil(wBase(base, 'watt') * v / 100); break; case 'wmatt': if (wBase(base, 'wmatt')) r.A = Math.ceil(wBase(base, 'wmatt') * v / 100); break;
     }
     return { r, v };
   };
@@ -1881,6 +1882,7 @@ function charImport(slot) {
   const job = known ? known.job : (has === 0 || has === 4 ? null : ({ STR: '전사', DEX: '궁수', INT: '마법사', LUK: '도적' })[cs ? cs.main : 'STR']);
   const ex = { custom: true, job, slot: x.slot, etc: nxMap(x.etc), exc: nxMap(x.exc), sfoAt: { star: x.star, v: nxMap(x.sfo) } };
   if (known) for (const k of ['sfFix', 'sfStart', 'sfCap', 'sfOn', 'destiny2']) if (known[k] !== undefined) ex[k] = known[k];
+  if (!known && x.star > 0) ex.sfOn = true;   // 스타포스가 붙어 있던 아이템(아스트라 등)은 계속 강화 가능
   const id = `my:${x.slot}:${x.name}`, lv = known ? known.lv : (Number(x.base.base_equipment_level) || 200);
   const def = { id, set: '내 장비', name: x.name, part, lv, icon: x.icon, st: st0, ex };   // 기본 옵션은 넥슨 값 그대로(지금 장비와 정확히 같게)
   const item = fgMakeCustom(def);
@@ -2116,7 +2118,7 @@ function flameStats(item, lines) {   // 추가옵션 → 능력치 키별 합계
     if (t === 'single' || t === 'double') for (const x of l.o.s) add(SK[x], l.v);
     else if (t === 'hp') add('H', l.v); else if (t === 'mp') add('M', l.v);
     else if (t === 'att') add('P', l.v); else if (t === 'matt') add('A', l.v);
-    else if (t === 'watt' || t === 'wmatt') { const b = item.st && item.st[t === 'watt' ? 'P' : 'A']; if (b) add(t === 'watt' ? 'P' : 'A', Math.ceil(b * l.v / 100)); }
+    else if (t === 'watt' || t === 'wmatt') { const b = wBase(item.st, t); if (b) add(t === 'watt' ? 'P' : 'A', Math.ceil(b * l.v / 100)); }
     else if (t === 'def') add('F', l.v); else if (t === 'speed') add('Sp', l.v); else if (t === 'jump') add('J', l.v);
     else if (t === 'boss') add('B', l.v); else if (t === 'dmg') add('Dm', l.v); else if (t === 'all') add('All', l.v);
     else if (t === 'raw') { for (const [k, x] of Object.entries(l.o.vec || {})) if (k === 'lvl') lvl += x; else add(k, x); }
