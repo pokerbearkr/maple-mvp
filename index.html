@@ -2162,7 +2162,8 @@ async function vsLoad(fresh) {
   if (na === nb) return toast('서로 다른 캐릭터를 넣어주세요');
   if (DEMO) return toast('데모 모드에서는 캐릭터를 불러올 수 없어요');
   box.innerHTML = '<span class="muted">넥슨에서 두 캐릭터를 불러오는 중… (처음엔 몇 초 걸려요)</span>';
-  const res = await Promise.allSettled([charFetch(na, fresh), charFetch(nb, fresh)]);
+  const res = [];   // 넥슨 개발용 키는 초당 호출 제한이 있어서 하나씩 차례로
+  for (const nm of [na, nb]) { try { res.push({ status: 'fulfilled', value: await charFetch(nm, fresh) }); } catch (e) { res.push({ status: 'rejected', reason: e }); } }
   const bad = res.map((r, i) => r.status === 'rejected' ? `${[na, nb][i]} — ${r.reason && r.reason.message || r.reason}` : null).filter(Boolean);
   if (bad.length) { box.innerHTML = `<span style="color:var(--bad)">${bad.map(esc).join('<br>')}</span>`; return; }
   VS.a = res[0].value; VS.b = res[1].value; LS.set('fgVs', { a: VS.a, b: VS.b });
