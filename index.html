@@ -2591,7 +2591,7 @@ function calScore(x) {
 // 교환 불가(시세 0): 시드링·이벤트 링·제네시스·데스티니·MVP 템 등 + 수집기가 검색했는데 거래가 0건이었던 템
 const CAL_NOTRADE = /^(MVP |제네시스 |데스티니 )|리스트레인트|컨티뉴어스|웨폰퍼프|레벨퍼프|리스크테이커|크라이시스|오버패스|듀라빌리티|크리데미지|크리디펜스|실드 스와프|링 오브 썸|얼티메이덤|이터널 플레임 링|글로리온|어센던트|테네브리스 원정대|핑크빛 성배/;
 function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제작비 계산용)
-  const st = r.st || {}, slot = CAL_SLOT[st.cat]; if (!slot) return null;
+  const st = r.st || {}, slot = st.c0 === '무기' ? '무기' : st.c0 === '보조무기' ? '보조무기' : CAL_SLOT[st.cat]; if (!slot) return null;   // c0 = 툴팁 첫 분류(무기·보조무기는 끝 분류가 '폴암'·'부적'처럼 종류라서)
   const m = (o) => { const t = {}; for (const [k, v] of Object.entries(o || {})) if (CAL_EK[k]) t[CAL_EK[k]] = String(v); return t; };
   const lv = (Number(st.lv) || 0) + (Number(st.e && st.e.reduceReq) || 0);
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
@@ -2634,7 +2634,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 6 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 7 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -2661,7 +2661,7 @@ async function calBuild() {
     }
     const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 6, key, at: Date.now(), n: rows.length, nj, curves, zero };
+    CAL.key = key; CAL.data = { v: 7, key, at: Date.now(), n: rows.length, nj, curves, zero };
     LS.set('mkCal', CAL.data);
     return true;
   } catch (e) { return false; }
