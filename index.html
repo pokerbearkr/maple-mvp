@@ -2580,9 +2580,14 @@ function calCs(x) {   // 이 템을 사는 사람 기준 주스탯: 직업 템�
   if (!sc[top]) { const ma = [...(x.pot || []), ...(x.add || [])].filter((l) => /^마력 \+\d+%?$/.test(l)).length, at = [...(x.pot || []), ...(x.add || [])].filter((l) => /^공격력 \+\d+%?$/.test(l)).length; return ma > at ? { main: 'INT', mains: ['INT'], mag: true } : at ? { main: 'STR', mains: ['STR'], mag: false } : null; }
   return { main: top, mains: [top], mag: top === 'INT' };
 }
-// 무보엠 잠재 쓸모 점수: 잠재+에디 줄을 같이(에디 공 12%도 메인 공 12%와 효과가 같음) 공(마)% 1 · 보공·뎀 0.4 · 방무 0.3 · 올스탯% 0.3 점
-// 보조무기·엠블렘은 템 레벨마다 큐브값이 크게 달라서 '다시 띄우는 비용'보다 '얼마나 쓸모 있나'가 시세를 정함 (엠블렘 공공공+에디 공공 480~955억)
-function calScore(x) { const all = [...(x.pot || []), ...(x.add || [])], g = potGoal(all, calCs(x)); return g ? all.reduce((t, l) => t + (g.w[famOf(l)] || 0) * numOf(l), 0) : 0; }
+// 무보엠 잠재 쓸모 점수: 공(마)% 1 · 보공·뎀 0.4 · 방무 0.3 · 올스탯% 0.3 점, 에디 줄은 ×1.5 (에디 공%가 훨씬 귀해서 비쌈 — 미트라 실거래 순위 상관이 ×1.5에서 가장 높음 0.881)
+// 보조무기·엠블렘은 템 레벨마다 큐브값이 크게 달라서 '다시 띄우는 비용'보다 '얼마나 쓸모 있나'가 시세를 정함 (엠블렘 공공공+에디 공공 480~955억, 공공+에디 공공공 1,400~1,500억)
+const CAL_ADDK = 1.5;
+function calScore(x) {
+  const all = [...(x.pot || []), ...(x.add || [])], g = potGoal(all, calCs(x)); if (!g) return 0;
+  const s = (ls) => (ls || []).reduce((t, l) => t + (g.w[famOf(l)] || 0) * numOf(l), 0);
+  return s(x.pot) + CAL_ADDK * s(x.add);
+}
 // 교환 불가(시세 0): 시드링·이벤트 링·제네시스·데스티니·MVP 템 등 + 수집기가 검색했는데 거래가 0건이었던 템
 const CAL_NOTRADE = /^(MVP |제네시스 |데스티니 )|리스트레인트|컨티뉴어스|웨폰퍼프|레벨퍼프|리스크테이커|크라이시스|오버패스|듀라빌리티|크리데미지|크리디펜스|실드 스와프|링 오브 썸|얼티메이덤|이터널 플레임 링|글로리온|어센던트|테네브리스 원정대|핑크빛 성배/;
 function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제작비 계산용)
@@ -2629,7 +2634,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 5 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 6 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -2656,7 +2661,7 @@ async function calBuild() {
     }
     const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 5, key, at: Date.now(), n: rows.length, nj, curves, zero };
+    CAL.key = key; CAL.data = { v: 6, key, at: Date.now(), n: rows.length, nj, curves, zero };
     LS.set('mkCal', CAL.data);
     return true;
   } catch (e) { return false; }
