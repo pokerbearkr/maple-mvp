@@ -2559,16 +2559,20 @@ const mkTitle = (m) => `잠재·에디 등급이 같고 메인 잠재가 비슷�
 const CAL = { key: null, data: null, rows: null, rowsKey: null, busy: false };
 const CAL_GN = ['', '레어', '에픽', '유니크', '레전드리'], CAL_EK = { str: 'str', dex: 'dex', int: 'int', luk: 'luk', pad: 'attack_power', mad: 'magic_power', all: 'all_stat', bdr: 'boss_damage', dam: 'damage', mhp: 'max_hp' };
 const CAL_SLOT = { 반지: '반지1', 펜던트: '펜던트', 벨트: '벨트', 얼굴장식: '얼굴장식', 눈장식: '눈장식', 귀고리: '귀고리', 엠블렘: '엠블렘', 모자: '모자', 상의: '상의', 하의: '하의', 신발: '신발', 장갑: '장갑', 망토: '망토', 어깨장식: '어깨장식', 한벌옷: '상의', 보조무기: '보조무기' };
-function calGroup(x) {
-  const n = x.name;
-  for (const [set, re] of SET_RULES.slice(0, 3)) if (re.test(n)) return set.slice(0, 2);   // 여명·칠흑·광휘
+function calGroup(x) {   // 무기·보조·엠블렘은 세트보다 부위 먼저 (미트라도 무보엠 — 잠재 시장이 장신구와 전혀 다름)
   const p = slotPart(x);
-  return p === 1 || p === 2 || p === 3 ? '무보엠' : [6, 7, 8, 9, 10, 11, 12, 14].includes(p) ? '방어구' : '장신구';
+  if (p === 1 || p === 2 || p === 3) return '무보엠';
+  for (const [set, re] of SET_RULES.slice(0, 3)) if (re.test(x.name)) return set.slice(0, 2);   // 여명·칠흑·광휘
+  return [6, 7, 8, 9, 10, 11, 12, 14].includes(p) ? '방어구' : '장신구';
 }
 const calGrade = (g) => g >= 4 ? 4 : g === 3 ? 3 : 2;
 const CAL_JOBSTAT = { 전사: ['STR'], 마법사: ['INT'], 궁수: ['DEX'], 도적: ['LUK'], 해적: ['STR', 'DEX'] };
-function calCs(x) {   // 이 템을 사는 사람 기준 주스탯: 직업 템은 그 직업, 공용 템은 잠재·에디에 가장 많이 붙은 스탯(주인 직업과 상관없이 같은 값)
-  const j = fgJob(x.name);
+function calCs(x) {   // 이 템을 사는 사람 기준 주스탯: 직업 템은 그 직업, 무보엠은 공%·마% 줄이 많은 쪽, 공용 템은 잠재·에디에 가장 많이 붙은 스탯(주인 직업과 상관없이 같은 값)
+  const j = fgJob(x.name), p = slotPart(x), L = [...(x.pot || []), ...(x.add || [])];
+  if ((p === 1 || p === 2 || p === 3) && !(j && CAL_JOBSTAT[j])) {   // 보조무기 '파사부'에 에디 INT 9%가 붙었다고 마법사로 보면 공% 줄이 0점이 됨
+    const at = L.filter((l) => /^공격력 \+\d+%$/.test(l)).length, ma = L.filter((l) => /^마력 \+\d+%$/.test(l)).length;
+    if (at || ma) return ma > at ? { main: 'INT', mains: ['INT'], mag: true } : { main: 'STR', mains: ['STR'], mag: false };
+  }
   if (j && CAL_JOBSTAT[j]) { const m = CAL_JOBSTAT[j]; return { main: m[0], mains: m.length > 1 ? null : m, mag: j === '마법사' }; }
   const sc = { STR: 0, DEX: 0, INT: 0, LUK: 0 };
   for (const l of [...(x.pot || []), ...(x.add || [])]) { let mm; const t = String(l); if ((mm = t.match(/^(STR|DEX|INT|LUK) \+(\d+)%$/))) sc[mm[1]] += +mm[2]; else if ((mm = t.match(/9레벨 당 (STR|DEX|INT|LUK) \+(\d+)$/))) sc[mm[1]] += 3 * mm[2]; }
@@ -2609,7 +2613,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 2 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 3 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -2634,7 +2638,7 @@ async function calBuild() {
     }
     const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 2, key, at: Date.now(), n: rows.length, nj, curves, zero };
+    CAL.key = key; CAL.data = { v: 3, key, at: Date.now(), n: rows.length, nj, curves, zero };
     LS.set('mkCal', CAL.data);
     return true;
   } catch (e) { return false; }
@@ -2644,7 +2648,7 @@ function mkEst(x) {   // → { nj, sf, potM, est, X, v } 또는 null (보정 데
   const d = CAL.data; if (!d || CAL.key !== `${ui.group}|${COST_MODE}`) return null;
   const v = nxValue(x, { cs: calCs(x) }); if (!v) return null;
   if (CAL_NOTRADE.test(x.name) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
-  const g = calGrade(VS_G[x.potG] || 0), cv = d.curves[`${g}|${calGroup(x)}`] || d.curves[`${g}|*`];
+  const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), cv = d.curves[`${g}|${grp}`] || (grp === '무보엠' ? null : d.curves[`${g}|*`]);   // 무보엠은 장신구 위주 전체 곡선을 쓰지 않음(없으면 제작비 그대로)
   const X = v.pot + v.add + v.fl, potM = cv ? calF(cv, X) : X, nj = d.nj[x.name] || 0;
   return { nj, njKnown: x.name in d.nj, sf: v.sf, potM, X, est: nj + v.sf + potM, v, curveOk: !!cv };
 }
@@ -2676,7 +2680,7 @@ function vsCostHtml(C) {   // 부위별: 노작 · 스타포스 · 잠재·에�
     if (m && m.med) { worth += m.med; wA++; mkV += m.med; mkE += est; mkN++; } else { worth += est; wB++; }
     sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
     if (e && e.noTrade) return `<tr class="muted">${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}</tr>`;
-    const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e && e.curveOk ? ` → 시장 보정 ${mesoS(e.potM)}` : '');
+    const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e ? e.curveOk ? ` → 시장 보정 ${mesoS(e.potM)}` : ' (이 부위는 보정할 거래가 아직 없어서 제작비 그대로)' : '');
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
     return `<tr>${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}</tr>`;
