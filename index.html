@@ -2592,17 +2592,30 @@ function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제�
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
     pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0 };
 }
-function calCurve(pts) {   // [[X, Y]] → 구간 중앙값 점들 (같은 개수씩 최대 9구간, 단조 증가)
+function calCurve(pts, per = 25, maxB = 9) {   // [[X, Y]] → 구간 중앙값 점들 (같은 개수씩 최대 maxB구간, 단조 증가)
   if (pts.length < 30) return null;
   pts.sort((a, b) => a[0] - b[0]);
-  const nb = Math.max(3, Math.min(9, Math.floor(pts.length / 25))), out = [];
+  const nb = Math.max(3, Math.min(maxB, Math.floor(pts.length / per))), out = [];
   const md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
   for (let b = 0; b < nb; b++) { const g = pts.slice(Math.floor(b * pts.length / nb), Math.floor((b + 1) * pts.length / nb)); if (g.length) out.push({ x: md(g.map((p) => p[0])), y: md(g.map((p) => p[1])), w: g.length }); }
   for (let i = 0; i < out.length; i++) {   // 앞보다 작으면 합쳐서 평균 (pool adjacent violators)
     out[i].y = Math.max(0, out[i].y);
     while (i > 0 && out[i].y < out[i - 1].y) { const a = out[i - 1], b = out[i], w = a.w + b.w; out.splice(i - 1, 2, { x: (a.x * a.w + b.x * b.w) / w, y: (a.y * a.w + b.y * b.w) / w, w }); i--; }
   }
-  return out.map((o) => [Math.round(o.x), Math.round(o.y), o.w]);
+  return out.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.y), o.w]);
+}
+function calCurveS(pts) {   // 쓸모 점수 곡선: 0점(잠재 없음)은 한 점으로, 나머지는 12건씩 최대 14구간 — 윗부분(공공공+에디 공공 등)을 촘촘하게
+  const z = pts.filter((p) => p[0] <= 0), nz = pts.filter((p) => p[0] > 0);
+  const cv = calCurve(nz, 12, 14); if (!cv) return null;
+  const md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+  return z.length ? [[0, Math.max(0, Math.min(cv[0][1], Math.round(md(z.map((p) => p[1]))))), z.length], ...cv] : cv;
+}
+function calFS(curve, S) {   // 점수 축은 직선 보간, 마지막 점 너머는 마지막 기울기로 늘리되 마지막 값의 2배까지
+  if (!curve || !curve.length) return null;
+  if (S <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) if (S <= curve[i][0]) { const [x0, y0] = curve[i - 1], [x1, y1] = curve[i]; return y0 + (y1 - y0) * (S - x0) / Math.max(1e-9, x1 - x0); }
+  const n = curve.length, [x1, y1] = curve[n - 1], [x0, y0] = n > 1 ? curve[n - 2] : [0, 0];
+  return Math.min(y1 * 2, y1 + Math.max(0, (y1 - y0) / Math.max(1e-9, x1 - x0)) * (S - x1));
 }
 function calF(curve, X) {   // 로그 축에서 직선 보간, 끝은 평평하게
   if (!curve || !curve.length) return null;
@@ -2616,7 +2629,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 4 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 5 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -2641,9 +2654,9 @@ async function calBuild() {
       if (grp === '무보엠') add('S|무보엠', [calScore(x), Number(r.price) - (nj[r.name] || 0) - v.sf - v.fl]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
       else { add(`${g}|${grp}`, [X, Y]); add(`${g}|*`, [X, Y]); }
     }
-    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
+    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 4, key, at: Date.now(), n: rows.length, nj, curves, zero };
+    CAL.key = key; CAL.data = { v: 5, key, at: Date.now(), n: rows.length, nj, curves, zero };
     LS.set('mkCal', CAL.data);
     return true;
   } catch (e) { return false; }
@@ -2655,7 +2668,7 @@ function mkEst(x) {   // → { nj, sf, potM, est, X, v } 또는 null (보정 데
   if (CAL_NOTRADE.test(x.name) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
   const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), X = v.pot + v.add + v.fl, nj = d.nj[x.name] || 0;
   let cv, potM;
-  if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calF(cv, calScore(x)) + v.fl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
+  if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calFS(cv, calScore(x)) + v.fl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
   else { cv = d.curves[`${g}|${grp}`] || d.curves[`${g}|*`]; potM = cv ? calF(cv, X) : X; }
   return { nj, njKnown: x.name in d.nj, sf: v.sf, potM, X, est: nj + v.sf + potM, v, curveOk: !!cv };
 }
