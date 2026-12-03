@@ -2527,11 +2527,17 @@ function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데
   if (!rows.length) return { n: 0, all: 0 };
   const key = [C.name, x.slot, x.name, def, rows.length].join('|'); if (MK.cache.has(key)) return MK.cache.get(key);
   let res = { n: 0, all: rows.length };
-  if (clsStats(C.cls, C.stat)) {
+  const cs = clsStats(C.cls, C.stat);
+  if (cs) {
     const rem = charSwap(C, [{ nx: null, slot: x.slot }], def), own = rem && !rem.error ? Math.max(0, 1 - rem.itemRatio) : 0;   // 이 템이 맡은 데미지 몫
     const tol = Math.max(0.0015, Math.min(0.01, own * 0.1)), near = [];   // 몫의 10% (0.15% ~ 1%)
+    // 데미지가 같아도 메인 잠재가 좋은 템이 훨씬 비싸서(에디로 채운 데미지와 값이 다름): 잠재 등급·에디 등급(에픽 이하·없음은 하나로)이 같고 메인 잠재 점수가 ±20% 안인 것만
+    const myP = VS_G[x.potG] || 0, myA = VS_G[x.addG] || 0, gP = potGoal(x.pot || [], cs);
+    const scP = (lines) => gP ? (lines || []).reduce((t, l) => t + (gP.w[famOf(l)] || 0) * numOf(l), 0) : 0;
+    const same = (r) => (myP <= 2 ? (r.pot_grade || 0) <= 2 : r.pot_grade === myP) && (myA <= 2 ? (r.add_grade || 0) <= 2 : r.add_grade === myA)
+      && (!gP || Math.abs(scP(r.pot) - gP.sum) <= gP.sum * 0.2 + 1e-9);
     for (const r of rows) {
-      if (!r.st || !r.st.t) continue;
+      if (!r.st || !r.st.t || !same(r)) continue;
       const g = charSwap(C, [{ nx: mkNx(r, x), slot: x.slot }], def); if (!g || g.error) continue;
       const d = g.itemRatio - 1; if (Math.abs(d) <= tol) near.push({ r, d });
     }
@@ -2545,7 +2551,7 @@ function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데
   }
   MK.cache.set(key, res); return res;
 }
-const mkTitle = (m) => `내 템 대신 끼웠을 때 데미지 차이 ±${(m.tol * 100).toFixed(2)}% 안인 판매완료 ${m.n}건(최근 60일, 같은 이름 ${m.all}건) ${mesoS(m.lo)} ~ ${mesoS(m.hi)}`;
+const mkTitle = (m) => `잠재·에디 등급이 같고 메인 잠재가 비슷하면서, 내 템 대신 끼웠을 때 데미지 차이 ±${(m.tol * 100).toFixed(2)}% 안인 판매완료 ${m.n}건(최근 60일, 같은 이름 ${m.all}건) ${mesoS(m.lo)} ~ ${mesoS(m.hi)}`;
 function vsWorth(C) {   // 경매장 우선 합계: 비슷한 매물이 있으면 경매장 중앙값, 없으면 제작비
   let t = 0, a = 0, b = 0;
   for (const x of C.items) {
@@ -2580,7 +2586,7 @@ function vsCostHtml(C) {   // 부위별 제작비 내역: 스타포스·추옵·
     `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 제작비 ${mesoS(mkC)} 대비">제작비의 ${Math.round(mkV / Math.max(mkC, 1) * 100)}%</div>` : '-'}</td></tr>` +
     `<tr class="vs-worth"><td colspan="6">경매장 가격 우선 합계 <span class="muted">(경매장 ${wA}부위 · 제작비 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
     (unk ? '<div class="muted small">* 일부 줄은 큐브 표에서 못 찾아서 그 부분은 빼고 계산했어요</div>' : '') +
-    `<div class="muted small">경매장 칸: 최근 60일 판매완료 중 내 템 대신 끼웠을 때 데미지 차이가 작은(그 템 몫의 10%, 0.15~1%) 같은 이름 거래 최대 9건의 중앙값이에요. 이런 매물이 있으면 경매장 가격을, 없으면 제작비를 써요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
+    `<div class="muted small">경매장 칸: 최근 60일 같은 이름 판매완료 중 잠재·에디 등급이 같고(에디 에픽 이하·없음은 같게 봄) 메인 잠재 점수가 ±20% 안이면서, 내 템 대신 끼웠을 때 데미지 차이가 작은(그 템 몫의 10%, 0.15~1%) 거래 최대 9건의 중앙값이에요. 이런 매물이 있으면 경매장 가격을, 없으면 제작비를 써요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
 }
 function vsRender() {
   const box = $('#fgVsBox'), A = VS.a, B = VS.b; if (!A || !B) return;
