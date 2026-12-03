@@ -2433,7 +2433,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const e = mkEst(x); if (e) return `<span class="vs-val" title="노작 ${mesoS(e.nj)} + 스타포스 ${mesoS(e.sf)} + 잠재·에디·추옵(보정) ${mesoS(e.potM)} · 제작비 ${mesoS(e.v.total)}">시세 ${mesoS(e.est)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2552,41 +2552,125 @@ function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데
   MK.cache.set(key, res); return res;
 }
 const mkTitle = (m) => `잠재·에디 등급이 같고 메인 잠재가 비슷하면서, 내 템 대신 끼웠을 때 데미지 차이 ±${(m.tol * 100).toFixed(2)}% 안인 판매완료 ${m.n}건(최근 60일, 같은 이름 ${m.all}건) ${mesoS(m.lo)} ~ ${mesoS(m.hi)}`;
-function vsWorth(C) {   // 경매장 우선 합계: 비슷한 매물이 있으면 경매장 중앙값, 없으면 제작비
+// ===== 추정 시세: 노작 시세 + 스타포스 제작비 + 시장 보정 곡선(잠재·에디·추옵 제작비 → 시장이 쳐주는 값) =====
+// 모은 판매완료 거래로 계산: 노작 = 0성·잠재·에디 없음·주문서 안 바른 거래 중앙값(3건 이상) / 곡선 = 거래마다 (가격 − 노작 − 스타포스 제작비)를 (잠재+에디+추옵 제작비)에 맞춘 구간 중앙값(단조 증가)
+// 잠재 등급(레전드리·유니크·에픽 이하) × 묶음(여명·칠흑·광휘·방어구·무보엠·장신구)별, 데이터가 적으면 등급 전체. 12시간마다 다시(브라우저에 저장)
+const CAL = { key: null, data: null, rows: null, rowsKey: null, busy: false };
+const CAL_GN = ['', '레어', '에픽', '유니크', '레전드리'], CAL_EK = { str: 'str', dex: 'dex', int: 'int', luk: 'luk', pad: 'attack_power', mad: 'magic_power', all: 'all_stat', bdr: 'boss_damage', dam: 'damage', mhp: 'max_hp' };
+const CAL_SLOT = { 반지: '반지1', 펜던트: '펜던트', 벨트: '벨트', 얼굴장식: '얼굴장식', 눈장식: '눈장식', 귀고리: '귀고리', 엠블렘: '엠블렘', 모자: '모자', 상의: '상의', 하의: '하의', 신발: '신발', 장갑: '장갑', 망토: '망토', 어깨장식: '어깨장식', 한벌옷: '상의', 보조무기: '보조무기' };
+function calGroup(x) {
+  const n = x.name;
+  for (const [set, re] of SET_RULES.slice(0, 3)) if (re.test(n)) return set.slice(0, 2);   // 여명·칠흑·광휘
+  const p = slotPart(x);
+  return p === 1 || p === 2 || p === 3 ? '무보엠' : [6, 7, 8, 9, 10, 11, 12, 14].includes(p) ? '방어구' : '장신구';
+}
+const calGrade = (g) => g >= 4 ? 4 : g === 3 ? 3 : 2;
+function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제작비 계산용)
+  const st = r.st || {}, slot = CAL_SLOT[st.cat]; if (!slot) return null;
+  const m = (o) => { const t = {}; for (const [k, v] of Object.entries(o || {})) if (CAL_EK[k]) t[CAL_EK[k]] = String(v); return t; };
+  const lv = (Number(st.lv) || 0) + (Number(st.e && st.e.reduceReq) || 0);
+  return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
+    pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0 };
+}
+function calCurve(pts) {   // [[X, Y]] → 구간 중앙값 점들 (같은 개수씩 최대 9구간, 단조 증가)
+  if (pts.length < 30) return null;
+  pts.sort((a, b) => a[0] - b[0]);
+  const nb = Math.max(3, Math.min(9, Math.floor(pts.length / 25))), out = [];
+  const md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+  for (let b = 0; b < nb; b++) { const g = pts.slice(Math.floor(b * pts.length / nb), Math.floor((b + 1) * pts.length / nb)); if (g.length) out.push({ x: md(g.map((p) => p[0])), y: md(g.map((p) => p[1])), w: g.length }); }
+  for (let i = 0; i < out.length; i++) {   // 앞보다 작으면 합쳐서 평균 (pool adjacent violators)
+    out[i].y = Math.max(0, out[i].y);
+    while (i > 0 && out[i].y < out[i - 1].y) { const a = out[i - 1], b = out[i], w = a.w + b.w; out.splice(i - 1, 2, { x: (a.x * a.w + b.x * b.w) / w, y: (a.y * a.w + b.y * b.w) / w, w }); i--; }
+  }
+  return out.map((o) => [Math.round(o.x), Math.round(o.y), o.w]);
+}
+function calF(curve, X) {   // 로그 축에서 직선 보간, 끝은 평평하게
+  if (!curve || !curve.length) return null;
+  const L = (v) => Math.log10(Math.max(v, 0) + 1e6);
+  if (X <= curve[0][0]) return curve[0][1];
+  const last = curve[curve.length - 1]; if (X >= last[0]) return last[1];
+  for (let i = 1; i < curve.length; i++) if (X <= curve[i][0]) { const [x0, y0] = curve[i - 1], [x1, y1] = curve[i], t = (L(X) - L(x0)) / Math.max(1e-9, L(x1) - L(x0)); return y0 + (y1 - y0) * t; }
+  return last[1];
+}
+async function calBuild() {
+  const key = `${ui.group}|${COST_MODE}`;
+  if (CAL.key === key && CAL.data) return false;
+  const c = LS.get('mkCal', null);
+  if (c && c.key === key && c.v === 1 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
+  CAL.busy = true;
+  try {
+    if (CAL.rowsKey !== ui.group || !CAL.rows) {
+      const since = new Date(Date.now() - 60 * 864e5).toISOString(), rows = [];
+      for (let off = 0; off < 30000; off += 1000) {
+        const r = await api.select('equip_trades', `select=name,price,star,pot_grade,pot,add_grade,add,st&world_group=eq.${encodeURIComponent(ui.group)}&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`);
+        rows.push(...(r || [])); if (!r || r.length < 1000) break;
+      }
+      CAL.rows = rows; CAL.rowsKey = ui.group;
+    }
+    const rows = CAL.rows, md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+    const np = {}; for (const r of rows) if (!r.star && !r.pot_grade && !r.add_grade && !(r.st && r.st.sc)) (np[r.name] = np[r.name] || []).push(Number(r.price));
+    const nj = {}; for (const [n, a] of Object.entries(np)) if (a.length >= 3) nj[n] = Math.round(md(a));
+    const pts = {}, add = (k, p) => (pts[k] = pts[k] || []).push(p);
+    for (let i = 0; i < rows.length; i++) {
+      if (i && i % 300 === 0) await new Promise((r) => setTimeout(r, 0));   // 화면이 멈추지 않게 나눠서
+      const r = rows[i], x = calTradeX(r); if (!x) continue;
+      const v = nxValue(x, null); if (!v || v.unk) continue;
+      const X = v.pot + v.add + v.fl, Y = Number(r.price) - (nj[r.name] || 0) - v.sf, g = calGrade(r.pot_grade || 0);
+      add(`${g}|${calGroup(x)}`, [X, Y]); add(`${g}|*`, [X, Y]);
+    }
+    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = calCurve(a); if (cv) curves[k] = cv; }
+    CAL.key = key; CAL.data = { v: 1, key, at: Date.now(), n: rows.length, nj, curves };
+    LS.set('mkCal', CAL.data);
+    return true;
+  } catch (e) { return false; }
+  finally { CAL.busy = false; }
+}
+function mkEst(x) {   // → { nj, sf, potM, est, X, v } 또는 null (보정 데이터 없으면)
+  const d = CAL.data; if (!d || CAL.key !== `${ui.group}|${COST_MODE}`) return null;
+  const v = nxValue(x, null); if (!v) return null;
+  const g = calGrade(VS_G[x.potG] || 0), cv = d.curves[`${g}|${calGroup(x)}`] || d.curves[`${g}|*`];
+  const X = v.pot + v.add + v.fl, potM = cv ? calF(cv, X) : X, nj = d.nj[x.name] || 0;
+  return { nj, njKnown: x.name in d.nj, sf: v.sf, potM, X, est: nj + v.sf + potM, v, curveOk: !!cv };
+}
+function vsWorth(C) {   // 경매장 우선 합계: 데미지가 비슷한 매물이 있으면 경매장 중앙값, 없으면 추정 시세(보정 전엔 제작비)
   let t = 0, a = 0, b = 0;
   for (const x of C.items) {
     if (x.slot === '예비 특수 반지') continue;
-    const m = mkMatch(x, C), v = nxValue(x, C);
-    if (m && m.med) { t += m.med; a++; } else if (v) { t += v.total; b++; }
+    const m = mkMatch(x, C), e = mkEst(x), v = nxValue(x, C);
+    if (m && m.med) { t += m.med; a++; } else if (e) { t += e.est; b++; } else if (v) { t += v.total; b++; }
   }
   return a + b ? { t, a, b } : null;
 }
-function vsCostHtml(C) {   // 부위별 제작비 내역: 스타포스·추옵·잠재·에디·제작비 + 경매장(데미지가 비슷한 매물) + 경매장 우선 합계
+function vsCostHtml(C) {   // 부위별: 노작 · 스타포스 · 잠재·에디·추옵(시장 보정) · 추정 시세 · 경매장 + 경매장 우선 합계
   const its = C.items.filter((x) => x.slot !== '예비 특수 반지').sort((a, b) => (VS_COST_ORDER.indexOf(a.slot) + 1 || 99) - (VS_COST_ORDER.indexOf(b.slot) + 1 || 99));
-  const sum = { sf: 0, fl: 0, pot: 0, add: 0, total: 0 }; let unk = false, ready = true, mkC = 0, mkV = 0, mkN = 0, mkAny = 0, worth = 0, wA = 0, wB = 0;
   if (its.some((x) => !MK.data.has(x.name)) || MK.g !== ui.group) mkLoad(its.map((x) => x.name)).then((ok) => { if (ok) vsRender(); });
+  if (!FG.data.black) return '<div class="muted small">큐브 확률표를 받는 중이에요…</div>';
+  if (!CAL.data || CAL.key !== `${ui.group}|${COST_MODE}`) calBuild().then((ok) => { if (ok) vsRender(); });
+  const cal = !!(CAL.data && CAL.key === `${ui.group}|${COST_MODE}`);
+  const sum = { nj: 0, sf: 0, pm: 0, est: 0, cost: 0 }; let mkV = 0, mkE = 0, mkN = 0, mkAny = 0, worth = 0, wA = 0, wB = 0;
+  const c = (n, t) => `<td${t ? ` title="${t}"` : ''}>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
   const rows = its.map((x) => {
-    const v = nxValue(x, C);
     const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
     const m = mkMatch(x, C); if (m && m.all) mkAny++;
     const mc = !m ? '<td class="muted">…</td>' : m.med ? `<td title="${mkTitle(m)}"><b>${mesoS(m.med)}</b><div class="muted">${m.n}건</div></td>`
       : `<td class="muted" title="${m.all ? `같은 이름 거래 ${m.all}건 중 데미지가 비슷한 게 없어요` : '아직 모은 거래가 없어요'}">-</td>`;
-    if (m && m.med) { worth += m.med; wA++; } else if (v) { worth += v.total; wB++; }
-    if (!v) { if (!FG.data.black) ready = false; return `<tr class="muted">${head}<td colspan="5">계산 안 함</td>${mc}</tr>`; }
-    for (const k of Object.keys(sum)) sum[k] += v[k]; if (v.unk) unk = true;
-    if (m && m.med) { mkV += m.med; mkC += v.total; mkN++; }
-    const c = (n) => `<td>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
-    const tv = `${mesoS(v.total)}${v.unk ? '*' : ''}`;
-    return `<tr>${head}${c(v.sf)}${c(v.fl)}${c(v.pot)}${c(v.add)}<td${m && m.med ? ' class="muted" title="경매장 가격을 우선해서 써요"' : ''}>${m && m.med ? tv : `<b>${tv}</b>`}</td>${mc}</tr>`;
+    const e = mkEst(x), v = e ? e.v : nxValue(x, null);
+    if (!v) { if (m && m.med) { worth += m.med; wA++; } return `<tr class="muted">${head}<td colspan="4">계산 안 함</td>${mc}</tr>`; }
+    const est = e ? e.est : v.total;
+    if (m && m.med) { worth += m.med; wA++; mkV += m.med; mkE += est; mkN++; } else { worth += est; wB++; }
+    sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
+    const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e && e.curveOk ? ` → 시장 보정 ${mesoS(e.potM)}` : '');
+    const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
+    const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
+    return `<tr>${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}</tr>`;
   }).join('');
-  if (!ready) return '<div class="muted small">큐브 확률표를 받는 중이에요…</div>';
-  const pct = (n) => sum.total ? `<div class="muted">${Math.round(n / sum.total * 100)}%</div>` : '';
-  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th>스타포스</th><th>추옵</th><th>잠재</th><th>에디</th><th>제작비</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th></tr></thead><tbody>${rows}</tbody>` +
-    `<tfoot><tr><td>합계</td><td>${mesoS(sum.sf)}${pct(sum.sf)}</td><td>${mesoS(sum.fl)}${pct(sum.fl)}</td><td>${mesoS(sum.pot)}${pct(sum.pot)}</td><td>${mesoS(sum.add)}${pct(sum.add)}</td><td>${mesoS(sum.total)}</td>` +
-    `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 제작비 ${mesoS(mkC)} 대비">제작비의 ${Math.round(mkV / Math.max(mkC, 1) * 100)}%</div>` : '-'}</td></tr>` +
-    `<tr class="vs-worth"><td colspan="6">경매장 가격 우선 합계 <span class="muted">(경매장 ${wA}부위 · 제작비 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
-    (unk ? '<div class="muted small">* 일부 줄은 큐브 표에서 못 찾아서 그 부분은 빼고 계산했어요</div>' : '') +
-    `<div class="muted small">경매장 칸: 최근 60일 같은 이름 판매완료 중 잠재·에디 등급이 같고(에디 에픽 이하·없음은 같게 봄) 메인 잠재 점수가 ±20% 안이면서, 내 템 대신 끼웠을 때 데미지 차이가 작은(그 템 몫의 10%, 0.15~1%) 거래 최대 9건의 중앙값이에요. 이런 매물이 있으면 경매장 가격을, 없으면 제작비를 써요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
+  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th></tr></thead><tbody>${rows}</tbody>` +
+    `<tfoot><tr><td>합계</td><td>${mesoS(sum.nj)}</td><td>${mesoS(sum.sf)}</td><td>${mesoS(sum.pm)}</td><td>${mesoS(sum.est)}<div class="muted" title="다시 만드는 제작비 합계">제작비 ${mesoS(sum.cost)}</div></td>` +
+    `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 추정 시세 ${mesoS(mkE)} 대비">시세의 ${Math.round(mkV / Math.max(mkE, 1) * 100)}%</div>` : '-'}</td></tr>` +
+    `<tr class="vs-worth"><td colspan="5">경매장 가격 우선 합계 <span class="muted">(경매장 ${wA}부위 · 추정 시세 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
+    `<div class="muted small">${cal ? `추정 시세: 노작 시세 + 스타포스 제작비 + 잠재·에디·추옵 제작비를 판매완료 ${CAL.data.n.toLocaleString()}건으로 보정한 값(좋은 잠재는 다시 띄우는 비용만큼 비싸게 팔리지 않고, 약한 레전드리도 값이 있어서). ` : '실거래로 시세 보정을 계산하는 중이에요(처음 한 번 몇 초). '}` +
+    `경매장 칸: 같은 이름 판매완료 중 잠재·에디 등급이 같고 메인 잠재가 비슷하면서 데미지 차이가 작은 거래 최대 9건의 중앙값 — 있으면 이걸 우선해요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
 }
 function vsRender() {
   const box = $('#fgVsBox'), A = VS.a, B = VS.b; if (!A || !B) return;
@@ -2594,7 +2678,7 @@ function vsRender() {
   const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
   const head = (C) => { const w = FG.data.black ? vsWorth(C) : null; return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
-    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="데미지가 비슷한 매물이 있는 부위는 경매장 가격(${w.a}부위), 없는 부위는 노작부터 다시 만드는 제작비(${w.b}부위)">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div></div></div>`; };
+    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="데미지가 비슷한 매물이 있는 부위는 경매장 가격(${w.a}부위), 없는 부위는 실거래로 보정한 추정 시세(${w.b}부위)">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div></div></div>`; };
   const all = (C, D, me, ok) => {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
@@ -2611,7 +2695,7 @@ function vsRender() {
   box.innerHTML = `<div class="vs-grid">${head(A)}${head(B)}</div>` +
     `<div class="vs-all">${all(A, B, 'a', okA)}${all(B, A, 'b', okB)}</div>` +
     `<details class="vs-sec" open><summary>능력치 비교</summary>${vsStatsHtml(A, B)}</details>` +
-    `<details class="vs-sec" open><summary>제작비 내역 <span class="muted small">(노작부터 지금 상태까지 메소로 다시 만들면 — ${esc(costMode().label)})</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
+    `<details class="vs-sec" open><summary>장비 가치 내역 <span class="muted small">(추정 시세 · 경매장 — 제작비 조건: ${esc(costMode().label)})</span></summary><div class="vs-costs"><div><div class="vs-lb">${esc(A.name)}</div>${vsCostHtml(A)}</div><div><div class="vs-lb">${esc(B.name)}</div>${vsCostHtml(B)}</div></div></details>` +
     `<details class="vs-sec" open><summary>부위별 장비 <span class="muted small">(% = 그 캐릭터가 상대 템으로 바꿔 끼면)</span></summary>${rows.map(rowHtml).join('')}</details>` +
     `<div class="muted small" style="margin-top:8px">보스 상대 데미지 기준(방어율 ${def}%), 세트·럭키 아이템 변화 포함. 직업이 달라 못 끼는 템은 주스탯·부스탯·공격력(마력)을 내 직업 것으로, 무기는 내 무기 종류로 바꾼 '내 직업 버전'으로 계산해요(제논·데몬어벤져는 제외). 제작비는 노작에서 지금 상태까지 메소로 다시 만드는 비용이에요(제작 조건에서 고른 스타포스 이벤트·평균/보통값, 스타포스·추옵 재설정·잠재 재설정 메소, 노작 값 제외, 경매장 시세는 보통 이보다 낮아요, 잠재·에디가 에픽 이하면 주문서로 거의 공짜라 0원, 유니크 이상은 그 캐릭터 직업에 유효한 줄로 '이만큼 좋은 줄'이 나올 때까지 — 공(마)% 1, 보공·데미지 0.4, 방무 0.3 / 주스탯%·올스탯% 1, 크뎀 1.5, 쿨감 1초 6 점으로 환산). ` +
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
