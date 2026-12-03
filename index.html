@@ -2342,8 +2342,9 @@ const VAL_CACHE = new Map();
 function nxValue(x, C) {   // → { sf, fl, pot, add, total, unk } 또는 null(장난감에 없는 부위·옛 형식). C: 주인 캐릭터(그 직업에 유효한 옵션만 셈)
   if (!x || !x.base || !FG.data.black || !FG.data.addi) return null;
   const part = slotPart(x), L = Number(x.base.base_equipment_level) || 0; if (!part || !L) return null;
-  const cs = C ? clsStats(C.cls, C.stat) : null;
-  const cm = costMode(), key = COST_MODE + '|' + x.name + '|' + (C ? C.cls : '') + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
+  const cs = C && 'cs' in C ? C.cs : C ? clsStats(C.cls, C.stat) : null;   // { cs }: 시세 계산용 '시장 기준 직업'
+  const ck = C && 'cs' in C ? 'cs:' + (C.cs ? (C.cs.mains || [C.cs.main]).join('') + (C.cs.mag ? 'm' : '') : '-') : C ? C.cls : '';
+  const cm = costMode(), key = COST_MODE + '|' + x.name + '|' + ck + '|' + JSON.stringify([x.star, x.addo, x.pot, x.add, x.potG, x.addG, x.scroll, x.base]);
   if (VAL_CACHE.has(key)) return VAL_CACHE.get(key);
   const known = nxKnown(x), G = (g) => ({ 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 })[g] || 0;
   const dest = !!(known && known.destiny2);
@@ -2433,7 +2434,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const e = mkEst(x); if (e) return `<span class="vs-val" title="노작 ${mesoS(e.nj)} + 스타포스 ${mesoS(e.sf)} + 잠재·에디·추옵(보정) ${mesoS(e.potM)} · 제작비 ${mesoS(e.v.total)}">시세 ${mesoS(e.est)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const e = mkEst(x); if (e && e.noTrade) return `<span class="vs-val muted" title="교환이 안 되는 템이라 시세 0으로 봐요">교환 불가</span>`; if (e) return `<span class="vs-val" title="노작 ${mesoS(e.nj)} + 스타포스 ${mesoS(e.sf)} + 잠재·에디·추옵(보정) ${mesoS(e.potM)} · 제작비 ${mesoS(e.v.total)}">시세 ${mesoS(e.est)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -2565,6 +2566,18 @@ function calGroup(x) {
   return p === 1 || p === 2 || p === 3 ? '무보엠' : [6, 7, 8, 9, 10, 11, 12, 14].includes(p) ? '방어구' : '장신구';
 }
 const calGrade = (g) => g >= 4 ? 4 : g === 3 ? 3 : 2;
+const CAL_JOBSTAT = { 전사: ['STR'], 마법사: ['INT'], 궁수: ['DEX'], 도적: ['LUK'], 해적: ['STR', 'DEX'] };
+function calCs(x) {   // 이 템을 사는 사람 기준 주스탯: 직업 템은 그 직업, 공용 템은 잠재·에디에 가장 많이 붙은 스탯(주인 직업과 상관없이 같은 값)
+  const j = fgJob(x.name);
+  if (j && CAL_JOBSTAT[j]) { const m = CAL_JOBSTAT[j]; return { main: m[0], mains: m.length > 1 ? null : m, mag: j === '마법사' }; }
+  const sc = { STR: 0, DEX: 0, INT: 0, LUK: 0 };
+  for (const l of [...(x.pot || []), ...(x.add || [])]) { let mm; const t = String(l); if ((mm = t.match(/^(STR|DEX|INT|LUK) \+(\d+)%$/))) sc[mm[1]] += +mm[2]; else if ((mm = t.match(/9레벨 당 (STR|DEX|INT|LUK) \+(\d+)$/))) sc[mm[1]] += 3 * mm[2]; }
+  const top = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0];
+  if (!sc[top]) { const ma = [...(x.pot || []), ...(x.add || [])].filter((l) => /^마력 \+\d+%?$/.test(l)).length, at = [...(x.pot || []), ...(x.add || [])].filter((l) => /^공격력 \+\d+%?$/.test(l)).length; return ma > at ? { main: 'INT', mains: ['INT'], mag: true } : at ? { main: 'STR', mains: ['STR'], mag: false } : null; }
+  return { main: top, mains: [top], mag: top === 'INT' };
+}
+// 교환 불가(시세 0): 시드링·이벤트 링·제네시스·데스티니·MVP 템 등 + 수집기가 검색했는데 거래가 0건이었던 템
+const CAL_NOTRADE = /^(MVP |제네시스 |데스티니 )|리스트레인트|컨티뉴어스|웨폰퍼프|레벨퍼프|리스크테이커|크라이시스|오버패스|듀라빌리티|크리데미지|크리디펜스|실드 스와프|링 오브 썸|얼티메이덤|이터널 플레임 링|글로리온|어센던트|테네브리스 원정대|핑크빛 성배/;
 function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제작비 계산용)
   const st = r.st || {}, slot = CAL_SLOT[st.cat]; if (!slot) return null;
   const m = (o) => { const t = {}; for (const [k, v] of Object.entries(o || {})) if (CAL_EK[k]) t[CAL_EK[k]] = String(v); return t; };
@@ -2596,7 +2609,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 1 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 2 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -2615,12 +2628,13 @@ async function calBuild() {
     for (let i = 0; i < rows.length; i++) {
       if (i && i % 300 === 0) await new Promise((r) => setTimeout(r, 0));   // 화면이 멈추지 않게 나눠서
       const r = rows[i], x = calTradeX(r); if (!x) continue;
-      const v = nxValue(x, null); if (!v || v.unk) continue;
+      const v = nxValue(x, { cs: calCs(x) }); if (!v || v.unk) continue;
       const X = v.pot + v.add + v.fl, Y = Number(r.price) - (nj[r.name] || 0) - v.sf, g = calGrade(r.pot_grade || 0);
       add(`${g}|${calGroup(x)}`, [X, Y]); add(`${g}|*`, [X, Y]);
     }
-    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = calCurve(a); if (cv) curves[k] = cv; }
-    CAL.key = key; CAL.data = { v: 1, key, at: Date.now(), n: rows.length, nj, curves };
+    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
+    let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
+    CAL.key = key; CAL.data = { v: 2, key, at: Date.now(), n: rows.length, nj, curves, zero };
     LS.set('mkCal', CAL.data);
     return true;
   } catch (e) { return false; }
@@ -2628,7 +2642,8 @@ async function calBuild() {
 }
 function mkEst(x) {   // → { nj, sf, potM, est, X, v } 또는 null (보정 데이터 없으면)
   const d = CAL.data; if (!d || CAL.key !== `${ui.group}|${COST_MODE}`) return null;
-  const v = nxValue(x, null); if (!v) return null;
+  const v = nxValue(x, { cs: calCs(x) }); if (!v) return null;
+  if (CAL_NOTRADE.test(x.name) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
   const g = calGrade(VS_G[x.potG] || 0), cv = d.curves[`${g}|${calGroup(x)}`] || d.curves[`${g}|*`];
   const X = v.pot + v.add + v.fl, potM = cv ? calF(cv, X) : X, nj = d.nj[x.name] || 0;
   return { nj, njKnown: x.name in d.nj, sf: v.sf, potM, X, est: nj + v.sf + potM, v, curveOk: !!cv };
@@ -2660,6 +2675,7 @@ function vsCostHtml(C) {   // 부위별: 노작 · 스타포스 · 잠재·에�
     const est = e ? e.est : v.total;
     if (m && m.med) { worth += m.med; wA++; mkV += m.med; mkE += est; mkN++; } else { worth += est; wB++; }
     sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
+    if (e && e.noTrade) return `<tr class="muted">${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}</tr>`;
     const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e && e.curveOk ? ` → 시장 보정 ${mesoS(e.potM)}` : '');
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
