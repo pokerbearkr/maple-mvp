@@ -231,6 +231,13 @@
   .subtabs button span { display: block; font-size: 11px; font-weight: 400; color: var(--sub); }
   .subtabs button.on { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
   @media (max-width: 640px) { .subtabs button span { display: none; } .subtabs button { padding: 8px 14px; border-radius: 99px; } }
+  /* 장비 프리셋 버튼 */
+  .pset { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .pset button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--sub); cursor: pointer; }
+  .pset button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+  .pset button i { font-style: normal; font-size: 10px; margin-left: 5px; padding: 0 5px; border-radius: 99px; background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--sub); font-weight: 600; }
+  .pset button i.dr { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .pset-row { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; margin: 2px 0 6px; } .pset-row .pset { margin-top: 0; }
   /* 내 캐릭터 가치 */
   :root { --c-eq: var(--accent); --c-sym: var(--s1); --c-hx: #8b5cd6; }
   .cv-top { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
@@ -2226,7 +2233,7 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
   const replaced = new Set(swaps.map((w) => w.slot));
   const luckyNow = items.some((x) => isLucky(x.name));
   const luckyAfter = items.some((x) => !replaced.has(x.slot) && isLucky(x.name)) || newNames.some(isLucky);
-  const setDelta = newVec(), setChanges = [], setIedOut = [], setIedIn = [];
+  const setDelta = newVec(), setChanges = [], setIedOut = [], setIedIn = [], setCnt = new Map();
   const touched = new Set([...oldNames, ...newNames].map(setOf).filter(Boolean));
   const cntIn = (names, base, sn) => names.filter((n) => setOf(n) === base && setFits(n, sn)).length;
   const setList = [...C.sets];
@@ -2244,6 +2251,7 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
     const real2 = real - cntIn(oldNames, base, st.name) + cntIn(newNames, base, st.name);
     const cnt2 = real2 + (luckyAfter && !own && real2 >= 3 ? 1 : 0);
     if (cnt2 === st.count) continue;
+    setCnt.set(st.name, cnt2);
     const a = setVec(st.full, st.count, lv), b = setVec(st.full, cnt2, lv);
     vecAdd(setDelta, b); vecAdd(setDelta, a, -1); setIedOut.push(...a.ied); setIedIn.push(...b.ied);
     setChanges.push(`${st.name} ${st.count}→${cnt2}`);
@@ -2254,11 +2262,12 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
   }
   // 스탯: 기본·% 나눠서 다시 계산 — 세트 변화 포함(전체)과 아이템만(세트 그대로) 두 번 계산해서 나눠 보여줌
   const calc = (setDelta, setIedOut, setIedIn) => {
+    const fins = {};   // 바뀐 뒤 최종 스탯(프리셋 바꿔 끼기용)
     const statOf = (name) => {
       const k = KST[name], fin = num(name), ap = num('AP 배분 ' + name);
       const B = ap + all[k] + setNow[k], p = all[k + 'p'] + setNow[k + 'p'], C0 = fin - B * (1 + p / 100);
       const B2 = B - oldV[k] + newV[k] + setDelta[k], p2 = p - oldV[k + 'p'] + newV[k + 'p'] + setDelta[k + 'p'];
-      return [fin, Math.floor(B2 * (1 + p2 / 100) + C0)];
+      const r = [fin, Math.floor(B2 * (1 + p2 / 100) + C0)]; fins[name] = r; return r;
     };
     let M, U, S0, S1;
     if (cs.kind === 'xenon') {   // 제논: 4 × (STR + DEX + LUK)
@@ -2268,7 +2277,7 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
       const fin = num('HP'), pure = Math.min(fin, num('AP 배분 HP') + 90 * lv);   // 순수 HP 추정(AP + 레벨) — 가중치가 0.2라 오차 영향 작음
       const B = pure + all.H + setNow.H, p = all.Hp + setNow.Hp, C0 = fin - B * (1 + p / 100);   // HP %는 순수 HP + 장비·세트 HP에 곱해짐
       const B2 = B - oldV.H + newV.H + setDelta.H, p2 = p - oldV.Hp + newV.Hp + setDelta.Hp;
-      M = [fin, Math.floor(B2 * (1 + p2 / 100) + C0)]; U = cs.sub.map(statOf);
+      M = [fin, Math.floor(B2 * (1 + p2 / 100) + C0)]; fins.HP = M; U = cs.sub.map(statOf);
       const val = (hp, str) => Math.floor(pure / 3.5) + 0.8 * Math.floor(Math.max(0, hp - pure) / 3.5) + str;
       S0 = val(M[0], U[0][0]); S1 = val(M[1], U[0][1]);
     } else {
@@ -2286,10 +2295,11 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
     const CD0 = num('크리티컬 데미지'), CD1 = CD0 - oldV.cd + newV.cd + setDelta.cd;
     const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1) / (100 + BD0)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
     const statAtk = (S1 / S0) * (A1 / A0) * ((100 + num('데미지') - oldV.dmg + newV.dmg + setDelta.dmg) / (100 + num('데미지')));
-    return { M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, If0 };
+    return { M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, If0, fins };
   };
   const full = calc(setDelta, setIedOut, setIedIn), item = setChanges.length ? calc(newVec(), [], []) : full;
-  return { cs, old, olds, ...full, itemRatio: item.ratio, setChanges };
+  const setsAfter = setList.map((st) => setCnt.has(st.name) ? { ...st, count: setCnt.get(st.name) } : st).filter((st) => st.count > 0);
+  return { cs, old, olds, ...full, itemRatio: item.ratio, setChanges, setsAfter };
 }
 
 // ----- 끼워보기 → 지금 끼고 있는 아이템을 장난감으로 가져오기 -----
@@ -2379,7 +2389,7 @@ function charImportAll(C) {   // 불러오기: 끼고 있는 장비를 전부 '�
   fgSaveCustom(); fgSave();
   return { n, skip };
 }
-function charImport(slot, C = CH.data) {   // C: 끼워보기 캐릭터(기본) 또는 비교 중인 다른 캐릭터
+function charImport(slot, C = charView(CH.data)) {   // C: 끼워보기 캐릭터(기본) 또는 비교 중인 다른 캐릭터
   const x = C && C.items.find((i) => i.slot === slot), mine = !!CH.data && CH.data.name === C.name;
   if (!x) return toast('가져올 아이템이 없어요');
   if (!x.base) return toast('예전 형식으로 저장된 정보예요 — 새로고침을 눌러 다시 불러와 주세요');
@@ -2405,7 +2415,7 @@ async function charLoad(fresh) {
     const j = await charFetch(name, fresh);
     CH.data = j; CH.slot = {};
     if (j.items && j.items.some((x) => x.base)) {   // 끼고 있는 장비 전부 '내 장비'로
-      const r = charImportAll(j);
+      const r = charImportAll(charView(j));
       fgRender(); if (r.n) { fgLog(`<b>${esc(j.name)}</b> 장비 ${r.n}개를 '내 장비'에 넣음${r.skip ? ` (직접 돌리던 ${r.skip}개는 그대로)` : ''}`); toast(`끼고 있는 장비 ${r.n}개를 장난감 '내 장비'에 넣었어요`); }
     }
     try { localStorage.setItem('fgChar', JSON.stringify(j)); } catch { /* 저장 못 해도 괜찮음 */ }
@@ -2448,12 +2458,12 @@ function charMultiHtml(C) {   // 함께 바꾸기 목록 + 합친 결과
     (r.error ? `<div style="color:var(--bad)">${esc(r.error)}</div>` : charResHtml(r, `${swaps.length}개 같이 바꾸면`)) + '</div>';
 }
 function charRender() {
-  const box = $('#fgCharBox'), C = CH.data; if (!C) return;
+  const C0 = CH.data, box = $('#fgCharBox'), C = charView(C0); if (!C) return;
   if ($('#fgCharName').value.trim() === '') $('#fgCharName').value = C.name;
   const t = new Date(C.fetched_at || Date.now());
   const head = `<div class="fg-char-head"><img src="${esc(C.image || '')}" alt="">
     <div><b style="font-size:15px">${esc(C.name)}</b> <span class="muted">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</span><br>
-    <span class="muted">전투력 ${Number(C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준${C.note ? ' · ' + esc(C.note) : ''}</span></div></div>`;
+    <span class="muted">전투력 ${Number(C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준${C.note ? ' · ' + esc(C.note) : ''}</span></div></div>${presetBar(C0)}${presetNote(C, C0)}`;
   const item = fgItem();
   if (!item) { box.innerHTML = head + '<div class="muted">위에서 아이템을 고르면 비교해 드려요</div>'; return; }
   const opts = FORGE_SLOT[item.part] || [];
@@ -2757,6 +2767,71 @@ function vsStatsHtml(A, B) {
     return `<tr><td>${lb}</td><td${w(a, b)}>${f(a, A)}</td><td${w(b, a)}>${f(b, B)}</td></tr>`;
   }).join('') + '</table>';
 }
+// ----- 장비 프리셋: 사냥·드메셋을 끼고 로그아웃해도 보스 프리셋으로 계산 -----
+// 넥슨 기본 장비 = 마지막에 끼고 있던 것. 프리셋 1~3도 같이 받아서, 아이템 드롭률·메소 획득량 줄이 가장 적은 프리셋을 기본으로(같으면 지금 착용)
+const DROP_RE = /아이템 드롭률|메소 획득량/;
+const dropLines = (its) => its.reduce((a, x) => a + [...(x.pot || []), ...(x.add || [])].filter((l) => DROP_RE.test(l)).length, 0);
+function itemSig(x, slot = true) { return [slot ? x.slot : '', x.name, x.star, x.potG, (x.pot || []).join('/'), x.addG, (x.add || []).join('/'), JSON.stringify(x.addo || {}), x.scroll].join('|'); }
+const PRESET_SEL = LS.get('presetSel', {});
+function presetInfo(C) {   // → [{ no, items, drop, cur }]
+  if (!C || !Array.isArray(C.presets)) return [];
+  return C.presets.map((its, i) => ({ no: i + 1, items: its || [], drop: dropLines(its || []), cur: C.presetNo === i + 1 })).filter((p) => p.items.length);
+}
+function presetAuto(C) {
+  const ps = presetInfo(C); if (!ps.length) return null;
+  const min = Math.min(...ps.map((p) => p.drop));
+  return (ps.find((p) => p.cur && p.drop === min) || ps.find((p) => p.drop === min)).no;
+}
+function presetChosen(C) { const ps = presetInfo(C); if (!ps.length) return null; const s = PRESET_SEL[C.name]; return ps.some((p) => p.no === s) ? s : presetAuto(C); }
+const PV = new WeakMap();
+function charView(C) {   // 고른 프리셋 장비로 바꾼 캐릭터. 능력치·세트는 '지금 착용 → 그 프리셋'으로 바꿔 낀 것으로 다시 계산
+  if (!C) return C;
+  const no = presetChosen(C); if (!no || no === C.presetNo) return C;
+  const memo = PV.get(C) || {}; if (memo[no]) return memo[no];
+  const pre = C.presets[no - 1] || [], bySlot = new Map(pre.map((x) => [x.slot, x]));
+  const items = C.items.map((x) => bySlot.get(x.slot) || x);   // 프리셋에 없는 칸은 지금 것 그대로
+  for (const x of pre) if (!C.items.some((y) => y.slot === x.slot)) items.push(x);
+  const swaps = [];
+  for (const sl of new Set([...C.items, ...items].map((x) => x.slot))) {
+    const a = C.items.find((x) => x.slot === sl), b = items.find((x) => x.slot === sl);
+    if (!a || !b || itemSig(a) !== itemSig(b)) swaps.push({ nx: b || null, slot: sl });
+  }
+  let V = { ...C, items, viewPreset: no, viewAdj: false };
+  if (swaps.length) {
+    const r = charSwap(C, swaps, 380);
+    if (r && !r.error) {
+      const st = { ...C.stat };
+      for (const [k, v] of Object.entries(r.fins || {})) st[k] = String(v[1]);
+      st[r.cs.mag ? '마력' : '공격력'] = String(r.A[1]);
+      st['보스 몬스터 데미지'] = String((Number(C.stat['보스 몬스터 데미지']) || 0) + r.BD[1] - r.BD[0]);
+      st['방어율 무시'] = String(r.IED[1]); st['크리티컬 데미지'] = String(r.CD[1]);
+      V = { ...V, stat: st, sets: r.setsAfter || C.sets, viewAdj: true };
+    }
+  }
+  memo[no] = V; PV.set(C, memo); return V;
+}
+function presetExtras(V, C) {   // 고른 프리셋에 없는 다른 프리셋 장비(같은 템은 한 번만) — '프리셋 전체 합치기'용
+  const have = new Map(); for (const x of V.items) { const k = itemSig(x, false); have.set(k, (have.get(k) || 0) + 1); }
+  const out = [];
+  for (const p of presetInfo(C)) {
+    if (p.no === (V.viewPreset || C.presetNo)) continue;
+    const seen = new Map();
+    for (const x of p.items) {
+      if (x.slot === '예비 특수 반지') continue;
+      const k = itemSig(x, false), n = (seen.get(k) || 0) + 1; seen.set(k, n);
+      if (n > (have.get(k) || 0)) { out.push({ ...x, fromPreset: p.no }); have.set(k, (have.get(k) || 0) + 1); }
+    }
+  }
+  return out;
+}
+const withExtra = (C, x) => x.fromPreset ? { ...C, items: C.items.map((y) => y.slot === x.slot ? x : y), viewPreset: `${C.viewPreset || C.presetNo}+${x.fromPreset}` } : C;
+function presetBar(C) {   // 캐릭터 머리글: 프리셋 1·2·3 버튼
+  const ps = presetInfo(C); if (ps.length < 2) return '';
+  const ch = presetChosen(C), auto = presetAuto(C);
+  return `<div class="pset" title="넥슨 정보는 마지막에 끼고 있던 장비라, 사냥·드메셋을 끼고 로그아웃하면 그게 잡혀요. 아이템 드롭률·메소 획득량 줄이 가장 적은 프리셋을 기본으로 써요">` +
+    ps.map((p) => `<button class="${p.no === ch ? 'on' : ''}" data-preset="${esc(C.name)}|${p.no}">프리셋 ${p.no}${p.cur ? '<i>착용</i>' : ''}${p.drop ? `<i class="dr">드메 ${p.drop}줄</i>` : ''}${p.no === auto ? '<i>자동</i>' : ''}</button>`).join('') + `</div>`;
+}
+const presetNote = (V, C) => V && V.viewPreset && V.viewPreset !== C.presetNo ? `<div class="muted small">넥슨 정보는 프리셋 ${C.presetNo}${dropLines(C.items) ? `(드메 ${dropLines(C.items)}줄)` : ''}을 끼고 있던 상태라, 프리셋 ${V.viewPreset} 장비로 바꿔 끼운 것으로 능력치를 다시 계산했어요${V.viewAdj ? '' : ' (이 직업은 능력치 재계산을 못 해서 장비만 바꿨어요)'}. 전투력 숫자는 착용 기준이에요.</div>` : '';
 const VS = { a: null, b: null };
 { const v = LS.get('fgVs', null); if (v && v.a && v.b) { VS.a = v.a; VS.b = v.b; } }
 async function charFetch(name, fresh) {
@@ -2817,7 +2892,7 @@ function mkNx(r, x) {   // 거래 → 넥슨 장비 모양 (툴팁 합계는 기
 function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데미지 차이가 작은 같은 이름 판매완료 → 중앙값
   const rows = MK.data.get(x.name); if (!rows) return null;
   if (!rows.length) return { n: 0, all: 0 };
-  const key = [C.name, x.slot, x.name, def, rows.length].join('|'); if (MK.cache.has(key)) return MK.cache.get(key);
+  const key = [C.name, C.viewPreset || '', itemSig(x), def, rows.length].join('|'); if (MK.cache.has(key)) return MK.cache.get(key);
   let res = { n: 0, all: rows.length };
   const cs = clsStats(C.cls, C.stat);
   if (cs) {
@@ -2992,7 +3067,7 @@ function vsWorth(C) {   // 경매장 우선 합계: 데미지가 비슷한 매�
   let t = 0, a = 0, b = 0;
   for (const x of C.items) {
     if (x.slot === '예비 특수 반지') continue;
-    const m = mkMatch(x, C), e = mkEst(x), v = nxValue(x, C);
+    const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), v = nxValue(x, C);
     if (m && m.med) { t += m.med; a++; } else if (e) { t += e.est; b++; } else if (v) { t += v.total; b++; }
   }
   return a + b ? { t, a, b } : null;
@@ -3006,8 +3081,8 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
   const sum = { nj: 0, sf: 0, pm: 0, est: 0, cost: 0 }; let mkV = 0, mkE = 0, mkN = 0, mkAny = 0, worth = 0, wA = 0, wB = 0;
   const c = (n, t) => `<td${t ? ` title="${t}"` : ''}>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
   const rows = its.map((x) => {
-    const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
-    const m = mkMatch(x, C); if (m && m.all) mkAny++;
+    const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.fromPreset ? ` <span class="tag" title="다른 프리셋에 있는 템">P${x.fromPreset}</span>` : ''}${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
+    const m = mkMatch(x, withExtra(C, x)); if (m && m.all) mkAny++;
     const mc = !m ? '<td class="muted">…</td>' : m.med ? `<td title="${mkTitle(m)}"><b>${mesoS(m.med)}</b><div class="muted">${m.n}건</div></td>`
       : `<td class="muted" title="${m.all ? `같은 이름 거래 ${m.all}건 중 데미지가 비슷한 게 없어요` : '아직 모은 거래가 없어요'}">-</td>`;
     const e = mkEst(x), v = e ? e.v : nxValue(x, null);
@@ -3029,12 +3104,12 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
     `경매장 칸: 같은 이름 판매완료 중 잠재·에디 등급이 같고 메인 잠재가 비슷하면서 데미지 차이가 작은 거래 최대 9건의 중앙값 — 있으면 이걸 우선해요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
 }
 function vsRender() {
-  const box = $('#fgVsBox'), A = VS.a, B = VS.b; if (!A || !B) return;
+  const box = $('#fgVsBox'), A = charView(VS.a), B = charView(VS.b); if (!A || !B) return;
   const def = Number($('#fgVsDef').value) || 380, rows = vsRows(A, B);
   const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
   const head = (C) => { const w = FG.data.black ? vsWorth(C) : null; return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
-    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="데미지가 비슷한 매물이 있는 부위는 경매장 가격(${w.a}부위), 없는 부위는 실거래로 보정한 추정 시세(${w.b}부위)">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div></div></div>`; };
+    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="데미지가 비슷한 매물이 있는 부위는 경매장 가격(${w.a}부위), 없는 부위는 실거래로 보정한 추정 시세(${w.b}부위)">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div>${presetBar(C === A ? VS.a : VS.b)}</div></div>`; };
   const all = (C, D, me, ok) => {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
@@ -3173,17 +3248,20 @@ async function cvLoad(fresh) {
   catch (e) { $('#cvBox').innerHTML = `<span style="color:var(--bad)">${esc(e && e.message || '불러오지 못했어요')}</span>`; }
 }
 function cvRender() {
-  const box = $('#cvBox'), C = CV.data; if (!C || !box) return;
+  const box = $('#cvBox'), C0 = CV.data; if (!C0 || !box) return;
+  const C = charView(C0), allP = !!LS.get('cvAll', false), extras = allP ? presetExtras(C, C0) : [];
+  const CE = extras.length ? { ...C, items: [...C.items, ...extras] } : C;   // 프리셋 전체 합치기: 다른 프리셋에만 있는 템도 장비 가치에
   if ($('#cvName').value.trim() === '') $('#cvName').value = C.name;
   if (document.activeElement !== $('#cvFrag')) $('#cvFrag').value = LS.get('cvFrag', '') || '';
   const t = new Date(C.fetched_at || Date.now());
   const head = `<div class="fg-char-head"><img src="${esc(C.image || '')}" alt=""><div><b style="font-size:15px">${esc(C.name)}</b> <span class="muted">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</span><br>
-    <span class="muted">전투력 ${Number(C.stat && C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span></div></div>`;
+    <span class="muted">전투력 ${Number(C.stat && C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span></div></div>` +
+    (presetInfo(C0).length > 1 ? `<div class="pset-row">${presetBar(C0)}<label class="c small"><input type="checkbox" id="cvAll"${allP ? ' checked' : ''}> 프리셋 전체 합치기 <span class="muted">(다른 프리셋에만 있는 템도 장비 가치에, 같은 템은 한 번)</span></label></div>${presetNote(C, C0)}` : '');
   if (!C.symbols && !C.hexa) { box.innerHTML = head + '<div class="muted">예전에 불러온 정보라 심볼·HEXA가 없어요 — 새로고침을 눌러 주세요</div>'; return; }
   const fp = cvFragPrice(), sy = cvSymbols(C), hx = cvHexa(C, cvClsCores(C.cls));
   const symM = sy.reduce((p, x) => p + x.done, 0), symLeft = sy.reduce((p, x) => p + x.left, 0);
   const hxM = fp ? hx.fr * fp.p : null;
-  const w = FG.data.black ? vsWorth(C) : null;
+  const w = FG.data.black ? vsWorth(CE) : null;
   const eq = w ? w.t : null, total = (eq || 0) + symM + (hxM || 0);
   const pct = (v) => total > 0 && v ? Math.max(0, v / total * 100) : 0;
   const tile = (k, col, v, sub) => `<div><div class="cv-k"><span class="cv-sw" style="background:${col}"></span>${k}</div><div class="cv-v">${v == null ? '<span class="muted small">계산 중…</span>' : mesoT(v)}</div><div class="muted small">${sub}</div></div>`;
@@ -3191,7 +3269,7 @@ function cvRender() {
     <div class="hero"><div class="k">총 가치${eq == null || hxM == null ? ' (일부 계산 전)' : ''}</div><div><span class="v">${mesoT(total)}</span></div>
       <div class="cv-bar">${[[eq, 'var(--c-eq)', '장비'], [symM, 'var(--c-sym)', '심볼'], [hxM, 'var(--c-hx)', 'HEXA']].filter(([v]) => v > 0).map(([v, c, l]) => `<i style="width:${pct(v).toFixed(1)}%;background:${c}" title="${l} ${mesoC(v)} (${pct(v).toFixed(0)}%)"></i>`).join('')}</div>
       <div class="s" style="margin-top:4px">장비 ${pct(eq).toFixed(0)}% · 심볼 ${pct(symM).toFixed(0)}% · HEXA ${pct(hxM).toFixed(0)}%</div></div>
-    ${tile('장비', 'var(--c-eq)', eq, w ? `경매장 ${w.a}부위 · 추정 시세 ${w.b}부위` : '시세 불러오는 중')}
+    ${tile('장비', 'var(--c-eq)', eq, (w ? `경매장 ${w.a}부위 · 추정 시세 ${w.b}부위` : '시세 불러오는 중') + (C.viewPreset ? ` · 프리셋 ${C.viewPreset}` : C0.presetNo && presetInfo(C0).length > 1 ? ` · 프리셋 ${C0.presetNo}` : '') + (extras.length ? ` + 다른 프리셋 ${extras.length}개` : ''))}
     ${tile('심볼', 'var(--c-sym)', symM, `강화에 쓴 메소 · 만렙까지 ${mesoC(symLeft)} 더`)}
     ${tile('HEXA', 'var(--c-hx)', hxM, (fp ? `조각 ${hx.fr.toLocaleString()}개 × ${mesoC(fp.p)}` : `조각 ${hx.fr.toLocaleString()}개 — 조각 시세를 넣어 주세요`) + `<br>만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` (${mesoC(hx.rfr * fp.p)})` : ''}`)}
   </div>`;
@@ -3219,11 +3297,12 @@ function cvRender() {
     <tfoot><tr><td>합계</td><td></td><td>${hx.se.toLocaleString()}</td><td>${hx.fr.toLocaleString()}</td><td>${hxM == null ? '-' : mesoT(hxM)}</td><td class="rem">${hx.rse.toLocaleString()}</td><td class="rem">${hx.rfr.toLocaleString()}</td><td class="rem">${fp ? mesoT(hx.rfr * fp.p) : '-'}</td></tr></tfoot></table></div>` : '<div class="muted">6차 전직 전이거나 HEXA 정보가 없어요</div>';
   box.innerHTML = head + top +
     `<div class="cv-secs">` +
-    `<details class="vs-sec" open><summary>장비 <b>${eq == null ? '' : mesoC(eq)}</b> <span class="muted small">(경매장 가격 우선 · 없으면 추정 시세 — 제작비 조건: ${esc(costMode().label)})</span></summary>${vsCostHtml(C, cvRender)}</details>` +
+    `<details class="vs-sec" open><summary>장비 <b>${eq == null ? '' : mesoC(eq)}</b> <span class="muted small">(경매장 가격 우선 · 없으면 추정 시세 — 제작비 조건: ${esc(costMode().label)})</span></summary>${vsCostHtml(CE, cvRender)}</details>` +
     `<details class="vs-sec" open><summary>심볼 <b>${mesoC(symM)}</b> <span class="muted small">(강화에 쓴 메소 · 만렙까지 ${mesoC(symLeft)})</span></summary>${symHtml}</details>` +
     `<details class="vs-sec" open><summary>HEXA <b>${hxM == null ? '' : mesoC(hxM)}</b> <span class="muted small">(조각 1개 ${fp ? `${mesoC(fp.p)} — ${esc(fp.src)}` : '시세 없음'} · 만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` · ${mesoC(hx.rfr * fp.p)}` : ''})</span></summary>${hxHtml}</details>` +
     `</div>` +
     `<details class="fg-note"><summary>계산 기준 보기</summary><ul>
+      <li><b>프리셋</b> — 넥슨 정보는 마지막에 끼고 있던 장비라 사냥·드메셋이 잡힐 수 있어요. 아이템 드롭률·메소 획득량 줄이 가장 적은 프리셋을 기본으로 쓰고(버튼으로 바꿀 수 있음), 능력치는 그 프리셋으로 바꿔 낀 것으로 다시 계산해요. '프리셋 전체 합치기'를 켜면 다른 프리셋에만 있는 템(드메 장신구 등)도 더해요.</li>
       <li><b>장비</b> — 두 캐릭터 비교와 같은 방법: 데미지가 비슷한 판매완료 매물이 있으면 그 중앙값, 없으면 추정 시세(노작 + 스타포스 + 잠재·에디·추옵을 실거래로 보정). 교환 불가 템은 0.</li>
       <li><b>심볼</b> — 지금 레벨까지 강화에 쓴 메소(아케인은 2026년 9월 30% 인하 후 가격). 심볼 자체(일퀘로 모은 것)는 사고팔 수 없어서 안 셈.</li>
       <li><b>HEXA</b> — 지금 레벨까지 쓴 솔 에르다 조각 × 조각 시세. 솔 에르다는 교환이 안 돼서 개수만 보여줘요. 스킬 코어는 넥슨이 주는 순서대로 오리진(1레벨 무료) · 어센트 · 세 번째 스킬 코어 표를 써요.</li>
@@ -3656,13 +3735,20 @@ function fgAct(act) {
   fgSave(); fgRender(fx);
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
+  const pb = e.target.closest('[data-preset]');
+  if (pb) {
+    const [nm, no] = pb.dataset.preset.split('|'); PRESET_SEL[nm] = Number(no); LS.set('presetSel', PRESET_SEL);
+    if (CV.data) cvRender(); if (VS.a && VS.b) vsRender(); if (CH.data) charRender();
+    return;
+  }
+  if (e.target.id === 'cvAll') { LS.set('cvAll', e.target.checked); cvRender(); return; }
   const wa = e.target.closest('[data-wact]');
   if (wa) return cvLoad(wa.dataset.wact === 'refresh');
   const va = e.target.closest('[data-vact]');
   if (va) {
     const c = va.dataset.vact;
     if (c === 'flip') { const a = $('#fgVsA').value; $('#fgVsA').value = $('#fgVsB').value; $('#fgVsB').value = a; if (VS.a && VS.b) { [VS.a, VS.b] = [VS.b, VS.a]; LS.set('fgVs', { a: VS.a, b: VS.b }); vsRender(); } return; }
-    if (c === 'imp') { if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요'); return charImport(va.dataset.slot, VS[va.dataset.side]); }
+    if (c === 'imp') { if (fgBusy) return toast('목표까지 돌리는 중이에요 — 멈추기를 누르면 멈춰요'); return charImport(va.dataset.slot, charView(VS[va.dataset.side])); }
     return vsLoad(c === 'refresh');
   }
   const ca = e.target.closest('[data-cact]');
