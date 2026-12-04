@@ -60,6 +60,10 @@
   tr.dim td { color: var(--sub); }
   .num { font-family: var(--mono); font-size: 13px; }
   .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .pn { display: flex; align-items: center; gap: 8px; }
+  .pn > span:last-child { min-width: 0; }
+  .pic { width: 30px; height: 30px; object-fit: contain; flex: none; border-radius: 6px; }
+  .pic.none { display: inline-flex; align-items: center; justify-content: center; background: var(--line); color: var(--sub); font-size: 12px; font-weight: 600; }
   .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--sub); margin-left: 4px; vertical-align: 1px; }
   .tag.warn { border-color: var(--warn); color: var(--warn); }
   .tag.bad { border-color: var(--bad); color: var(--bad); }
@@ -677,6 +681,10 @@ function saleInfo(p) {   // 판매 종료일까지 남은 날 (서울 날짜 기
   const days = Math.round((Date.parse(p.sale_end) - Date.parse(seoulToday())) / 864e5);
   return { days, ended: days < 0 };
 }
+// 상품 그림: 수집기가 옥션에서 가져온 그림(0.4.2~) 또는 maplestory.io 그림, 없으면 이름 첫 글자
+const itemPic = (it) => it && /^https:\/\/[^\s"'<>]+$/.test(it.icon || '')
+  ? `<img class="pic" src="${esc(it.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`
+  : `<span class="pic none">${esc(((it && it.name) || '?').slice(0, 1))}</span>`;
 function saleTag(p) {
   const s = saleInfo(p); if (!s) return '';
   const md = p.sale_end.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
@@ -810,7 +818,7 @@ function renderRank() {
     const vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1 ? 'good' : c.vsMarket < 0.85 ? 'bad' : '';
     const lossCls = c.loss10k == null ? '' : c.loss10k <= 0 ? 'good' : c.loss10k > 2500 ? 'bad' : '';
     return `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
-      <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
+      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</span></span></td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
       <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
       <td class="num">${meso(c.meso)}</td>
@@ -924,7 +932,7 @@ function renderCredit() {
     if (p.sale_end) tags.push(saleTag(p));
     const n = have && p.cash_price ? Math.floor(have / p.cash_price) : 0;
     return `<tr class="row ${c.perCredit == null ? 'dim' : ''}" data-id="${p.id}">
-      <td>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</td>
+      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</span></span></td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
       <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
       <td class="num">${meso(c.meso)}</td>
