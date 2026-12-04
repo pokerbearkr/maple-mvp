@@ -2943,7 +2943,7 @@ const mkTitle = (m) => `잠재·에디 등급이 같고 메인 잠재가 비슷�
 // ===== 추정 시세: 노작 시세 + 스타포스 제작비 + 시장 보정 곡선(잠재·에디·추옵 제작비 → 시장이 쳐주는 값) =====
 // 모은 판매완료 거래로 계산: 노작 = 0성·잠재·에디 없음·주문서 안 바른 거래 중앙값(3건 이상) / 곡선 = 거래마다 (가격 − 노작 − 스타포스 제작비)를 (잠재+에디+추옵 제작비)에 맞춘 구간 중앙값(단조 증가)
 // 잠재 등급(레전드리·유니크·에픽 이하) × 묶음(여명·칠흑·광휘·방어구·무보엠·장신구)별, 데이터가 적으면 등급 전체. 12시간마다 다시(브라우저에 저장)
-const CAL = { key: null, data: null, rows: null, rowsKey: null, busy: false };
+const CAL = { key: null, data: null, rows: null, rowsKey: null, busy: false, wait: new Set() };
 const CAL_GN = ['', '레어', '에픽', '유니크', '레전드리'], CAL_EK = { str: 'str', dex: 'dex', int: 'int', luk: 'luk', pad: 'attack_power', mad: 'magic_power', all: 'all_stat', bdr: 'boss_damage', dam: 'damage', mhp: 'max_hp' };
 const CAL_SLOT = { 반지: '반지1', 펜던트: '펜던트', 벨트: '벨트', 얼굴장식: '얼굴장식', 눈장식: '눈장식', 귀고리: '귀고리', 엠블렘: '엠블렘', 모자: '모자', 상의: '상의', 하의: '하의', 신발: '신발', 장갑: '장갑', 망토: '망토', 어깨장식: '어깨장식', 한벌옷: '상의', 보조무기: '보조무기' };
 function calGroup(x) {   // 무기·보조·엠블렘은 세트보다 부위 먼저 (미트라도 무보엠 — 잠재 시장이 장신구와 전혀 다름)
@@ -3068,6 +3068,7 @@ async function calBuild() {
       if (Math.abs(Math.log(f)) > 0.05) CAL.data.adj[n] = Math.round(f * 1000) / 1000;
     }
     LS.set('mkCal', CAL.data);
+    setTimeout(() => { for (const f of CAL.wait) { try { f(); } catch (e) { console.error(e); } } CAL.wait.clear(); }, 0);   // 계산 중에 기다린 화면 전부 다시 그림
     return true;
   } catch (e) { return false; }
   finally { CAL.busy = false; }
@@ -3133,7 +3134,7 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
   const its = C.items.filter((x) => x.slot !== '예비 특수 반지').sort((a, b) => (VS_COST_ORDER.indexOf(a.slot) + 1 || 99) - (VS_COST_ORDER.indexOf(b.slot) + 1 || 99));
   if (its.some((x) => !MK.data.has(x.name)) || MK.g !== ui.group) mkLoad(its.map((x) => x.name)).then((ok) => { if (ok) rr(); });
   if (!FG.data.black) return '<div class="muted small">큐브 확률표를 받는 중이에요…</div>';
-  if (!CAL.data || CAL.key !== `${ui.group}|${COST_MODE}`) calBuild().then((ok) => { if (ok) rr(); });
+  if (!CAL.data || CAL.key !== `${ui.group}|${COST_MODE}`) { CAL.wait.add(rr); calBuild().then((ok) => { if (ok) rr(); }); }
   const cal = !!(CAL.data && CAL.key === `${ui.group}|${COST_MODE}`);
   const sum = { nj: 0, sf: 0, pm: 0, est: 0, cost: 0 }; let mkV = 0, mkE = 0, mkN = 0, mkAny = 0, worth = 0, wA = 0, wB = 0;
   const c = (n, t) => `<td${t ? ` title="${t}"` : ''}>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
