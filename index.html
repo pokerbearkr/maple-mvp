@@ -244,8 +244,8 @@
   .xd-vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
   .xd-kv { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
   .xd-kv span { color: var(--sub); font-size: 11px; } .xd-kv b { font-size: 14px; } .xd-kv em { font-style: normal; color: var(--sub); font-size: 11px; line-height: 1.4; }
-  .xd-tr { width: 100%; border-collapse: collapse; } .xd-tr td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: 11px; vertical-align: top; }
-  .xd-tr td.xd-pl { white-space: normal; }
+  .xd-tr { width: 100%; border-collapse: collapse; } .vs-ct .xd-tr td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: 11px; vertical-align: top; }
+  .vs-ct .xd-tr td.xd-pl { white-space: normal; width: 100%; } .vs-ct .xd-tr tr:last-child td { border-bottom: 0; }
   /* 장비 프리셋 버튼 */
   .pset { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   .pset button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--sub); cursor: pointer; }
