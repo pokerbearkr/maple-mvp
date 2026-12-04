@@ -450,6 +450,7 @@
     <nav id="nav">
       <button data-tab="rank" class="on">효율 랭킹</button>
       <button data-tab="credit">크레딧</button>
+      <button data-tab="crank">캐릭터 랭킹</button>
       <button data-tab="manage">상품 관리</button>
       <button data-tab="plan">목표 등급</button>
       <button data-tab="toy">장난감</button>
@@ -505,6 +506,23 @@
       <div class="tablewrap cardable"><table id="creditTable"></table></div>
       <div class="cards" id="creditCards"></div>
       <p class="note" id="creditNote"></p>
+    </div>
+  </section>
+
+  <!-- 캐릭터 가치 랭킹 -->
+  <section id="tab-crank" hidden>
+    <div class="card">
+      <h2>캐릭터 가치 랭킹 <span class="muted small">— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)</span></h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <div class="sortchips" id="crSort" style="margin:0"></div>
+        <input id="crQ" placeholder="캐릭터·직업 찾기" maxlength="12" style="width:150px">
+        <span class="spacer"></span>
+        <button class="btn" id="crGo" title="장난감 › 내 캐릭터 가치에서 내 캐릭터를 불러오면 여기에 올라가요">내 캐릭터 올리기</button>
+      </div>
+      <div id="crTop"></div>
+      <div class="tablewrap cardable"><table id="crTable"></table></div>
+      <div class="cards" id="crCards"></div>
+      <p class="note" id="crNote"></p>
     </div>
   </section>
 
@@ -798,7 +816,7 @@ let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: fal
 const saveUi = () => LS.set('ui', ui);
 // 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
 if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
-if (!['rank', 'credit', 'manage', 'plan', 'toy', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (!['rank', 'credit', 'crank', 'manage', 'plan', 'toy', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
@@ -1457,11 +1475,12 @@ async function act(fn, okMsg) {
 }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
-  for (const t of ['rank', 'credit', 'manage', 'plan', 'toy', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  for (const t of ['rank', 'credit', 'crank', 'manage', 'plan', 'toy', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
   $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
   renderRunStatus();
   if (ui.tab === 'rank') renderRank();
   if (ui.tab === 'credit') renderCredit();
+  if (ui.tab === 'crank') renderCrank();
   if (ui.tab === 'manage') renderManage();
   if (ui.tab === 'plan') renderPlan();
   if (ui.tab === 'settings') renderSettings();
@@ -1476,6 +1495,12 @@ async function refresh() {
 }
 
 // ---------------- 이벤트 ----------------
+$('#tab-crank').addEventListener('click', (e) => {
+  const sb = e.target.closest('[data-crsort]'); if (sb) { CR.sort = sb.dataset.crsort; renderCrank(); return; }
+  if (e.target.id === 'crGo') { ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); render(); $('#cvName').focus(); return; }
+  const r = e.target.closest('[data-cr]'); if (r) crOpen(r.dataset.cr);
+});
+$('#crQ').addEventListener('input', (e) => { CR.q = e.target.value; renderCrank(); });
 $('#nav').onclick = (e) => { const b = e.target.closest('button'), t = b?.dataset.tab; if (t) { ui.tab = t; saveUi(); render(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
 // 화면 테마: 자동(기기 설정) → 라이트 → 다크
 const THEME_ICON = {
@@ -3193,6 +3218,61 @@ function vsRender() {
     `무기를 바꿔도 지금 소울은 그대로라고 보고, 시드링 스킬·보스 장신구 세트·링크·유니온 등은 빼고 계산한 추정치예요. 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 기준(실시간 아님).</div>`;
 }
 
+// ===== 캐릭터 가치 랭킹: '내 캐릭터 가치'에서 계산이 다 끝나면 올림(char_rank). HEXA는 조각 개수만 저장하고 지금 조각 시세로 곱함 =====
+const CR = { rows: null, at: 0, g: null, sort: 'total', q: '', p: null };
+function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을 같이 기다림
+  if (DEMO) { CR.rows = []; CR.g = ui.group; CR.at = Date.now(); return Promise.resolve(); }
+  if (CR.p) return CR.p;
+  const g = ui.group;
+  CR.p = api.select('char_rank', `select=*&world_group=eq.${encodeURIComponent(g)}&order=equip.desc&limit=1000`)
+    .then((rows) => { CR.rows = rows || []; CR.g = g; CR.at = Date.now(); }).finally(() => { CR.p = null; });
+  return CR.p;
+}
+function renderCrank() {
+  const stale = !CR.rows || CR.g !== ui.group || Date.now() - CR.at > 60e3;
+  if (stale && !CR.p) crLoad().then(() => { if (ui.tab === 'crank') renderCrank(); }).catch((e) => { $('#crTable').innerHTML = `<tbody><tr><td class="bad">못 불러왔어요: ${esc(e.message)}</td></tr></tbody>`; });
+  if (!CR.rows || CR.g !== ui.group) { $('#crTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>'; return; }
+  const fp = cvFragPrice(), q = CR.q.trim();
+  const all = CR.rows.map((r) => { const hexa = fp ? r.frag * fp.p : 0; return { ...r, hexa, total: Number(r.equip) + Number(r.symbol) + hexa }; });
+  const rankOf = new Map(all.slice().sort((a, b) => b.total - a.total).map((r, i) => [r.name, i + 1]));
+  const key = { total: (r) => r.total, equip: (r) => Number(r.equip), symbol: (r) => Number(r.symbol), hexa: (r) => r.frag, level: (r) => r.level }[CR.sort] || ((r) => r.total);
+  const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)).sort((a, b) => key(b) - key(a));
+  const max = Math.max(1, ...rows.map(key));
+  $('#crSort').innerHTML = [['total', '총 가치'], ['equip', '장비'], ['symbol', '심볼'], ['hexa', 'HEXA'], ['level', '레벨']].map(([k, l]) => `<button data-crsort="${k}" class="${CR.sort === k ? 'on' : ''}">${l}</button>`).join('');
+  const who = (r, big) => `<span class="pn">${r.image ? `<img class="pic" src="${esc(r.image)}" alt="" loading="lazy" style="${big ? 'width:44px;height:44px' : ''};object-fit:cover;object-position:50% 30%">` : `<span class="pic none">${esc(r.name[0])}</span>`}<span><b>${esc(r.name)}</b><div class="muted small">${esc(r.world || '')} · ${esc(r.cls || '')} · Lv.${r.level || '-'}</div></span></span>`;
+  const top = rows.slice(0, 3);
+  $('#crTop').innerHTML = top.length && !q && CR.sort === 'total' ? `<div class="top3 noext">${top.map((r, i) => i === 0
+    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">1등 · 캐릭터 가치</div><div class="nm1">${who(r, true)}</div><div><span class="v">${mesoC(r.total)}</span></div>
+        <div class="chips"><span class="chip">장비 ${mesoC(Number(r.equip))}</span><span class="chip">심볼 ${mesoC(Number(r.symbol))}</span><span class="chip">HEXA ${fp ? mesoC(r.hexa) : r.frag.toLocaleString() + '조각'}</span></div></section>`
+    : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${mesoC(r.total)}</div>
+        <div class="muted small">장비 ${mesoC(Number(r.equip))} · 심볼 ${mesoC(Number(r.symbol))}</div></section>`).join('')}</div>` : '';
+  const bar = (r) => `<span class="barw" style="width:80px"><i style="width:${Math.max(3, key(r) / max * 100).toFixed(0)}%;background:var(--accent)"></i></span>`;
+  const body = rows.map((r) => { const rk = rankOf.get(r.name);
+    return `<tr class="row" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><td class="rkc"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span></td><td>${who(r)}</td>
+      <td class="l num"><b>${mesoT(r.total)}</b>${bar(r)}</td><td class="num">${mesoT(Number(r.equip))}</td><td class="num">${mesoT(Number(r.symbol))}</td>
+      <td class="num" title="쓴 솔 에르다 조각 ${r.frag.toLocaleString()}개 · 솔 에르다 ${r.sol.toLocaleString()}개">${fp ? mesoT(r.hexa) : '-'}<div class="muted small">${r.frag.toLocaleString()}조각</div></td>
+      <td class="num muted">${ago(r.updated_at)}</td></tr>`; }).join('');
+  $('#crTable').innerHTML = `<thead><tr><th></th><th class="l">캐릭터</th><th class="l">총 가치</th><th>장비</th><th>심볼</th><th>HEXA</th><th>갱신</th></tr></thead><tbody>${body || `<tr><td colspan="7" class="muted">${q ? '찾는 캐릭터가 없어요' : '아직 올라온 캐릭터가 없어요 — 장난감 › 내 캐릭터 가치에서 캐릭터를 불러오면 올라가요'}</td></tr>`}</tbody>`;
+  $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
+    return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${mesoC(r.total)}</b><span>총 가치</span></span></div>
+      <div class="ic-b">${bar(r)}</div><div class="ic-m">장비 ${mesoC(Number(r.equip))} · 심볼 ${mesoC(Number(r.symbol))} · HEXA ${fp ? mesoC(r.hexa) : r.frag.toLocaleString() + '조각'} · ${ago(r.updated_at)}</div></article>`; }).join('') || '<div class="muted">아직 올라온 캐릭터가 없어요</div>';
+  $('#crNote').innerHTML = `총 가치 = 장비(경매장 가격 우선, 없으면 추정 시세 · 보스 프리셋) + 심볼 강화에 쓴 메소 + HEXA에 쓴 솔 에르다 조각 × ${fp ? `조각 시세 ${mesoC(fp.p)} (${esc(fp.src)})` : '조각 시세(아직 없어서 HEXA는 빼고 셈)'}. ` +
+    `장난감 › 내 캐릭터 가치에서 캐릭터를 불러와 계산이 끝나면 자동으로 올라가고, 다시 불러오면 갱신돼요. 거래 그룹(${esc($('#group').selectedOptions[0]?.textContent || '')})별로 따로 매겨요. 이름을 누르면 그 캐릭터의 가치 내역을 볼 수 있어요.`;
+}
+function crOpen(name) {   // 랭킹에서 누르면 내 캐릭터 가치로
+  ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); $('#cvName').value = name; render(); cvLoad(false); scrollTo(0, 0);
+}
+function cvSubmit(C0, C, symM, hx) {   // 계산이 다 끝났을 때만 랭킹에 올림 (보정 곡선 + 이 캐릭터 템들의 경매장 거래까지 불러온 뒤)
+  if (DEMO || !C0 || !FG.data.black) return;
+  const ready = CAL.data && CAL.key === `${ui.group}|${COST_MODE}` && MK.g === ui.group && C.items.every((x) => x.slot === '예비 특수 반지' || MK.data.has(x.name));
+  if (!ready) return;
+  const w = vsWorth(C); if (!w) return;
+  const sig = [C0.name, ui.group, COST_MODE, Math.round(w.t / 1e7), Math.round(symM / 1e7), hx.fr, C.viewPreset || C0.presetNo].join('|');
+  if (CV.sent === sig) return; CV.sent = sig;
+  api.rpc('submit_char_rank', { p: { name: C0.name, equip: Math.round(w.t), symbol: Math.round(symM), frag: hx.fr, sol: hx.se, preset: C.viewPreset || C0.presetNo, world_group: Number(ui.group), cost_mode: COST_MODE } })
+    .then((r) => { if (r === 'ok' || r === 'too_soon') { CR.at = 0; CV.sentName = C0.name; const el = $('#cvRankNote'); if (el) el.textContent = '캐릭터 랭킹에 올라가 있어요'; } else CV.sent = null; }).catch(() => { CV.sent = null; });
+}
+
 // ===== 내 캐릭터 가치: 장비(경매장·추정 시세) + 심볼 강화 메소 + HEXA(쓴 솔 에르다 조각 × 경매장 시세) =====
 // 심볼 강화 메소(레벨 n→n+1, 천 메소): 아케인은 2026-09-17 30% 인하 반영, 어센틱·그랜드 어센틱은 인벤 강화표(지역 합계가 요약표와 일치)
 const SYM_COST = {"소멸의 여로":[679,861,1162,1582,2142,2828,3654,4620,5726,6993,8407,9982,11718,13615,15694,17941,20370,22981,25774],"츄츄 아일랜드":[847,1071,1442,1960,2646,3486,4494,5670,7014,8547,10255,12152,14238,16513,18998,21679,24570,27671,30982],"레헬른":[1015,1281,1722,2338,3150,4144,5334,6720,8302,10101,12103,14322,16758,19411,22302,25417,28770,32361,36190],"아르카나":[1183,1491,2002,2716,3654,4802,6174,7770,9590,11655,13951,16492,19278,22309,25606,29155,32970,37051,41398],"모라스":[1351,1701,2282,3094,4158,5460,7014,8820,10878,13209,15799,18662,21798,25207,28910,32893,37170,41741,46606],"에스페라":[1519,1911,2562,3472,4662,6118,7854,9870,12166,14763,17647,20832,24318,28105,32214,36631,41370,46431,51814],"세르니움":[36500,91200,160700,241900,331500,426200,522900,618200,709000,792000],"아르크스":[41700,104800,186100,282200,390000,506100,627400,750700,872600,990000],"오디움":[46900,118500,211500,322500,448500,586000,732000,883200,1036200,1188000],"도원경":[52200,132200,236800,362800,507000,666000,836600,1015600,1199800,1386000],"아르테리아":[57400,145900,262200,403200,565500,745900,941200,1148100,1363500,1584000],"카르시온":[62600,159600,287600,443500,624000,825800,1045800,1280600,1527100,1782000],"탈라하트":[113600,293300,535800,837700,1196000,1607200,2068300,2576000,3126900,3718000],"기어드락":[139700,361700,662700,1039300,1488500,2006800,2591200,3238400,3945000,4708000]};
@@ -3329,7 +3409,8 @@ function cvRender() {
   const top = `<div class="cv-top">
     <div class="hero"><div class="k">총 가치${eq == null || hxM == null ? ' (일부 계산 전)' : ''}</div><div><span class="v">${mesoT(total)}</span></div>
       <div class="cv-bar">${[[eq, 'var(--c-eq)', '장비'], [symM, 'var(--c-sym)', '심볼'], [hxM, 'var(--c-hx)', 'HEXA']].filter(([v]) => v > 0).map(([v, c, l]) => `<i style="width:${pct(v).toFixed(1)}%;background:${c}" title="${l} ${mesoC(v)} (${pct(v).toFixed(0)}%)"></i>`).join('')}</div>
-      <div class="s" style="margin-top:4px">장비 ${pct(eq).toFixed(0)}% · 심볼 ${pct(symM).toFixed(0)}% · HEXA ${pct(hxM).toFixed(0)}%</div></div>
+      <div class="s" style="margin-top:4px">장비 ${pct(eq).toFixed(0)}% · 심볼 ${pct(symM).toFixed(0)}% · HEXA ${pct(hxM).toFixed(0)}%</div>
+      <div class="s" id="cvRankNote" style="margin-top:2px;opacity:.8">${CV.sentName === C0.name ? '캐릭터 랭킹에 올라가 있어요' : '계산이 끝나면 캐릭터 랭킹에 올라가요'}</div></div>
     ${tile('장비', 'var(--c-eq)', eq, (w ? `경매장 ${w.a}부위 · 추정 시세 ${w.b}부위` : '시세 불러오는 중') + (C.viewPreset ? ` · 프리셋 ${C.viewPreset}` : C0.presetNo && presetInfo(C0).length > 1 ? ` · 프리셋 ${C0.presetNo}` : '') + (extras.length ? ` + 다른 프리셋 ${extras.length}개` : ''))}
     ${tile('심볼', 'var(--c-sym)', symM, `강화에 쓴 메소 · 만렙까지 ${mesoC(symLeft)} 더`)}
     ${tile('HEXA', 'var(--c-hx)', hxM, (fp ? `조각 ${hx.fr.toLocaleString()}개 × ${mesoC(fp.p)}` : `조각 ${hx.fr.toLocaleString()}개 — 조각 시세를 넣어 주세요`) + `<br>만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` (${mesoC(hx.rfr * fp.p)})` : ''}`)}
@@ -3356,6 +3437,7 @@ function cvRender() {
       <tr><th rowspan="2">코어</th><th rowspan="2">레벨</th><th colspan="3" class="grp">지금까지 쓴 것</th><th colspan="3" class="grp rem">만렙까지 남은 것</th></tr>
       <tr><th title="교환이 안 돼서 메소로 안 셈">솔 에르다</th><th>조각</th><th>메소</th><th class="rem">솔 에르다</th><th class="rem">조각</th><th class="rem">메소</th></tr></thead><tbody>${coreRows}${statRows}</tbody>
     <tfoot><tr><td>합계</td><td></td><td>${hx.se.toLocaleString()}</td><td>${hx.fr.toLocaleString()}</td><td>${hxM == null ? '-' : mesoT(hxM)}</td><td class="rem">${hx.rse.toLocaleString()}</td><td class="rem">${hx.rfr.toLocaleString()}</td><td class="rem">${fp ? mesoT(hx.rfr * fp.p) : '-'}</td></tr></tfoot></table></div>` : '<div class="muted">6차 전직 전이거나 HEXA 정보가 없어요</div>';
+  setTimeout(() => cvSubmit(C0, C, symM, hx), 0);
   box.innerHTML = head + top +
     `<div class="cv-secs">` +
     `<details class="vs-sec" open><summary>장비 <b>${eq == null ? '' : mesoC(eq)}</b> <span class="muted small">(경매장 가격 우선 · 없으면 추정 시세 — 제작비 조건: ${esc(costMode().label)})</span></summary>${vsCostHtml(CE, cvRender)}</details>` +
