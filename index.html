@@ -60,6 +60,57 @@
   tr.dim td { color: var(--sub); }
   .num { font-family: var(--mono); font-size: 13px; }
   .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  /* 1·2·3등 카드, 기준선 박스, 순위 배지, 막대, 폰 카드 목록 (12-04 시안) */
+  .top3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr .9fr; gap: 12px; margin: 4px 0 14px; }
+  .top3.noext { grid-template-columns: 1.4fr 1fr 1fr; }
+  .top3 > * { border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .top3 [data-id] { cursor: pointer; }
+  .hero { background: #1f1d1a; color: #fff; }
+  .hero .k { font-size: 12px; font-weight: 700; color: #f6c29a; }
+  .hero .s, .hero .u { color: #cfc8be; font-size: 12px; }
+  .hero .v { font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1.05; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 3px 10px; border-radius: 99px; background: #3a352f; color: #fff; font-size: 12px; white-space: nowrap; }
+  .chip.good { background: #1e7a46; font-weight: 700; } .chip.bad { background: #a8322a; font-weight: 700; }
+  .podium { background: var(--card); border: 1px solid var(--line); }
+  .podium .k { font-size: 12px; font-weight: 700; color: var(--sub); display: flex; align-items: center; gap: 6px; }
+  .podium .v { font-size: 26px; font-weight: 800; letter-spacing: -.6px; margin-top: auto; line-height: 1.1; }
+  .basebox { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+  .basebox .k { font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+  .basebox .v { font-size: 20px; font-weight: 800; }
+  .nm1 { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .rk { width: 24px; height: 24px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800;
+        background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--sub); flex: none; font-family: inherit; }
+  .rk.r1 { background: var(--accent); color: #fff; } .rk.r2 { background: #d9d6d0; color: #1f1d1a; } .rk.r3 { background: #e8c6a4; color: #1f1d1a; }
+  td.rkc { width: 34px; padding-right: 0; }
+  .barw { display: inline-block; width: 90px; height: 7px; border-radius: 99px; background: color-mix(in srgb, var(--line) 80%, transparent); overflow: hidden; vertical-align: 2px; margin-left: 8px; }
+  .barw i { display: block; height: 100%; border-radius: 99px; }
+  tr.divider td { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 70%, var(--ink)); font-size: 11px; font-weight: 700; text-align: center; padding: 4px; }
+  .cards { display: none; }
+  .sortchips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sortchips button { height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+  .sortchips button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+  .ic { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .ic.dim { opacity: .65; }
+  .ic-h { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 12px 12px 6px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .ic-n { flex: 1; min-width: 0; } .ic-n b { font-size: 15px; } .ic-n .tag { margin: 2px 4px 0 0; }
+  .ic-v { text-align: right; flex: none; } .ic-v b { display: block; font-size: 19px; letter-spacing: -.4px; } .ic-v span { font-size: 10px; color: var(--sub); }
+  .ic-b { display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; font-weight: 700; }
+  .ic-b .barw { flex: 1; width: auto; margin: 0; }
+  .ic-m { padding: 4px 12px 12px; font-size: 12px; color: var(--sub); }
+  .ic-d { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 12px;
+          background: color-mix(in srgb, var(--bg) 50%, var(--card)); }
+  .ic-d > div { display: flex; justify-content: space-between; gap: 6px; } .ic-d > div span:first-child { color: var(--sub); }
+  .ic-d .acts { grid-column: 1 / -1; justify-content: flex-end; }
+  .cards .divider { text-align: center; font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); padding: 2px 0; }
+  @media (prefers-color-scheme: dark) { .hero { background: #2b2830; border: 1px solid var(--line); } .rk.r2 { background: #8f8a84; } .rk.r3 { background: #a97c52; } }
+  @media (max-width: 900px) { .top3 { grid-template-columns: 1fr 1fr; } .top3 .hero { grid-column: 1 / -1; } }
+  @media (max-width: 640px) {
+    .top3 { grid-template-columns: 1fr 1fr; gap: 8px; } .top3 .podium { display: none; } .top3 .hero { padding: 16px; }
+    .top3 .basebox { grid-column: 1 / -1; padding: 10px 14px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+    .basebox .v { font-size: 16px; } .basebox .k2 { display: none; } .basebox > div { display: flex; align-items: baseline; gap: 6px; }
+    .tablewrap.cardable { display: none; } .cards { display: flex; flex-direction: column; gap: 8px; }
+  }
   .pn { display: flex; align-items: center; gap: 8px; }
   .pn > span:last-child { min-width: 0; }
   .pic { width: 30px; height: 30px; object-fit: contain; flex: none; border-radius: 6px; }
@@ -334,7 +385,9 @@
         <span class="status" id="runStatus"></span>
         <button class="btn primary" id="reqRefresh" title="켜져 있는 수집기에 지금 옥션 시세를 모아달라고 요청해요">시세 갱신하기</button>
       </div>
-      <div class="tablewrap"><table id="rankTable"></table></div>
+      <div id="rankTop"></div>
+      <div class="tablewrap cardable"><table id="rankTable"></table></div>
+      <div class="cards" id="rankCards"></div>
       <p class="note" id="rankNote"></p>
     </div>
   </section>
@@ -349,7 +402,9 @@
         <span class="spacer"></span>
         <span class="status">기준 시세·수수료·거래 그룹은 랭킹 탭과 같아요</span>
       </div>
-      <div class="tablewrap"><table id="creditTable"></table></div>
+      <div id="creditTop"></div>
+      <div class="tablewrap cardable"><table id="creditTable"></table></div>
+      <div class="cards" id="creditCards"></div>
       <p class="note" id="creditNote"></p>
     </div>
   </section>
@@ -664,6 +719,59 @@ async function loadAll() {
 }
 
 // ---------------- 표시 도우미 ----------------
+// 표·카드용 짧은 숫자 (4.74억, 44.9억, 8,778만) — 정확한 값은 title로
+function mesoC(v) {
+  if (v == null || !isFinite(v)) return '-';
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  if (a >= 1e12) return s + (a / 1e12).toFixed(a >= 1e13 ? 1 : 2) + '조';
+  if (a >= 1e8) return s + (a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2) + '억';
+  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
+  return s + Math.round(a).toLocaleString('ko-KR');
+}
+const mesoT = (v) => v == null || !isFinite(v) ? '-' : `<span title="${meso(v)}">${mesoC(v)}</span>`;
+const ratioPct = (r) => r == null ? '-' : (r * 100).toFixed(0) + '%';
+function vsChip(r, who) { if (r == null) return ''; const d = Math.round((r - 1) * 100); return d > 0 ? `${who}보다 +${d}%` : d < 0 ? `${who}보다 −${-d}%` : `${who}와 같음`; }
+function barHtml(r, ref) {   // r: 기준 대비 비율(1 = 같음). 92%~110%를 막대 길이로
+  if (r == null) return '<span class="barw"></span>';
+  const w = Math.max(5, Math.min(100, (r - 0.92) / 0.18 * 100)), col = r >= 1.005 ? 'var(--good)' : r <= 0.995 ? 'var(--bad)' : 'var(--sub)';
+  return `<span class="barw" title="${ref || ''}"><i style="width:${w.toFixed(0)}%;background:${col}"></i></span>`;
+}
+const cardOpen = new Set();   // 폰 카드에서 펼친 상품
+function cardHtml(o) {   // o: { id, rank, pic, name, tags, main, mainLabel, bar, vsTxt, vsCls, meta, detail: [[k, v]], dim }
+  const open = cardOpen.has(o.id);
+  return `<article class="ic ${o.dim ? 'dim' : ''}" data-card="${o.id}">
+    <button class="ic-h" aria-expanded="${open}"><span class="rk ${o.rank && o.rank <= 3 ? 'r' + o.rank : ''}">${o.rank || '-'}</span>${o.pic}
+      <span class="ic-n"><b>${o.name}</b><br>${o.tags}</span><span class="ic-v"><b>${o.main}</b><span>${o.mainLabel}</span></span></button>
+    <div class="ic-b">${o.bar}<span class="${o.vsCls || ''}">${o.vsTxt || ''}</span></div>
+    <div class="ic-m">${o.meta}</div>
+    ${open ? `<div class="ic-d">${o.detail.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}
+      <div class="acts"><button class="btn small" data-detail="${o.id}">추이 보기</button><button class="btn small" data-hide="${o.id}">숨기기</button></div></div>` : ''}
+  </article>`;
+}
+function cardsClick(e, rerender) {   // 폰 카드: 누르면 펼치기, 추이 보기, 숨기기, 정렬
+  const sb = e.target.closest('[data-csort]');
+  if (sb) { const k = sb.dataset.csort; if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = -1; } saveUi(); rerender(); return; }
+  const hb = e.target.closest('[data-hide]');
+  if (hb) { hidden.add(Number(hb.dataset.hide)); LS.set('hidden', [...hidden]); rerender(); toast('내 표에서 숨겼어요 (설정에서 되돌리기)'); return; }
+  const db = e.target.closest('[data-detail]'); if (db) { openDetail(Number(db.dataset.detail)); return; }
+  const card = e.target.closest('[data-card]'); if (!card) return;
+  const id = Number(card.dataset.card); cardOpen.has(id) ? cardOpen.delete(id) : cardOpen.add(id); rerender();
+}
+function topHtml(list, lab, extra) {   // list: [{ c, main, sub, chips }] 1~3등, extra: 기준선 박스 html
+  if (!list.length) return extra ? `<div class="top3">${extra}</div>` : '';
+  const [a, ...rest] = list;
+  const hero = `<section class="hero" data-id="${a.c.p.id}" title="눌러서 시세 추이 보기">
+      <div class="k">1등 · 지금 제일 효율 좋은 상품</div>
+      <div class="nm1">${itemPic(a.c.item)}<span style="min-width:0"><span style="display:block">${esc(a.c.p.name)}${a.c.p.qty > 1 ? ` <span class="s">×${a.c.p.qty}</span>` : ''}</span><span class="s" style="display:block;font-weight:400">${a.sub}</span></span></div>
+      <div><span class="v">${a.main}</span> <span class="u">${lab}</span></div>
+      <div class="chips">${a.chips}</div></section>`;
+  const pods = rest.map((x, i) => `<section class="podium" data-id="${x.c.p.id}" title="눌러서 시세 추이 보기">
+      <div class="k"><span class="rk r${i + 2}">${i + 2}</span>${i + 2}등</div>
+      <div class="nm1">${itemPic(x.c.item)}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.c.p.name)}${x.c.p.qty > 1 ? ` <span class="muted small">×${x.c.p.qty}</span>` : ''}</span></div>
+      <div class="muted small">${x.sub}</div>
+      <div class="v">${x.main}</div><div class="small" style="font-weight:700">${x.chips}</div></section>`).join('');
+  return `<div class="top3 ${extra ? '' : 'noext'}">${hero}${pods}${extra || ''}</div>`;
+}
 function volText(c) {
   if (c.vol == null) return '-';
   if (!c.volEst) return n0(c.vol);
@@ -770,9 +878,11 @@ function compute(p) {
 }
 
 // ---------------- 렌더: 랭킹 ----------------
+// 12-04 시안: 위에 1·2·3등 + 기준선 박스, 표는 짧은 숫자 + 순위 배지 + 만원당 메소 막대(메소마켓 대비), 메소마켓 기준선은 표 안 점선 줄.
+// 메소/원·엄거래 대비·만원당 소모는 만원당 메소 칸에 마우스를 올리거나 폰 카드를 펼치면 보임. 폰(640px 이하)은 카드 목록
 const RANK_COLS = [
-  ['name', '상품', 'l'], ['cash', '캐시가'], ['unit', '개당 시세'], ['meso', '회수 메소'],
-  ['per10k', '만원당 메소'], ['mpw', '메소/원'], ['vs', '메소마켓 대비'], ['vsRmt', '엄거래 대비'], ['loss', '만원당 소모'], ['vol', '7일 거래'], ['at', '갱신'], ['x', '', ''],
+  ['rank', '', ''], ['name', '상품', 'l'], ['cash', '캐시가'], ['unit', '개당 시세'], ['meso', '회수 메소'],
+  ['per10k', '만원당 메소', 'l'], ['vs', '메소마켓 대비'], ['vol', '7일 거래'], ['x', '', ''],
 ];
 function sortKey(c, k) {
   switch (k) {
@@ -782,7 +892,22 @@ function sortKey(c, k) {
     case 'at': return c.pr ? -new Date(c.pr.collected_at).getTime() : 0; default: return 0;
   }
 }
+function rankTags(c) {
+  const p = c.p, pr = c.pr, tags = [];
+  if (p.kind === '뽑기') tags.push('<span class="tag">뽑기</span>');
+  if (c.item.status === 'no_market') tags.push('<span class="tag bad">경매장 거래 없음</span>');
+  else if (c.item.status === 'pending' && !pr) tags.push('<span class="tag warn">수집 대기</span>');
+  if (!p.cash_price) tags.push('<span class="tag warn">캐시가 입력 필요</span>');
+  else if (!p.price_checked && p.shop !== 'credit') tags.push('<span class="tag warn">캐시가 확인 필요</span>');
+  if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn" title="${p.qty}개 묶음 매물 기록이 없어서 모든 묶음을 섞은 시세로 계산했어요">${p.qty}개 묶음 기록 없음</span>`);
+  if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
+  if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
+  if (pr && c.stale) tags.push(`<span class="tag" title="이 시세는 ${ago(pr.collected_at)} 수집">${ago(pr.collected_at)} 시세</span>`);
+  if (p.sale_end) tags.push(saleTag(p));
+  return tags.join('');
+}
 function renderRank() {
+  if (['mpw', 'vsRmt', 'loss', 'at'].includes(ui.sort)) { ui.sort = 'per10k'; ui.dir = -1; }   // 표에서 빠진 칸으로 정렬돼 있었으면
   const rows = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit' && onSale(p)).map(compute);
   const k = ui.sort, dir = ui.dir;
   rows.sort((a, b) => {
@@ -791,52 +916,68 @@ function renderRank() {
     const x = sortKey(a, k), y = sortKey(b, k);
     return (x < y ? -1 : x > y ? 1 : 0) * (k === 'loss' ? -dir : dir);
   });
-  const th = RANK_COLS.map(([key, label, cls]) =>
+  const byPer = rows.filter((c) => c.per10k != null).sort((a, b) => b.per10k - a.per10k);
+  const rankOf = new Map(byPer.map((c, i) => [c.p.id, i + 1]));
+  const mmPer = mesoMarketPer10k(), rp = rmtPer10k(), w = wonPer100m();
+  const extraOf = (c) => `정확히 ${meso(c.per10k)} · ${c.per10k == null ? '-' : n0(c.per10k / 1e4)} 메소/원 · 엄거래 대비 ${ratioPct(c.vsRmt)} · 만원당 소모 ${c.loss10k == null ? '-' : won(c.loss10k)}`;
+  // 위: 1·2·3등 + 기준선
+  const base = `<section class="basebox"><div class="k">기준선 <span class="k2">(만원당 메소)</span></div>
+      <div><div class="muted small">메소마켓</div><div class="v">${mmPer ? mesoT(mmPer) : '<span class="muted small">설정에서 입력</span>'}</div></div>
+      ${rp ? `<div><div class="muted small">엄거래</div><div class="v">${mesoT(rp)}</div></div>` : ''}
+      <div class="muted small k2" style="margin-top:auto">${mesoMarket().updated_at ? '메소마켓 ' + ago(mesoMarket().updated_at) : ''}</div></section>`;
+  $('#rankTop').innerHTML = topHtml(byPer.slice(0, 3).map((c, i) => ({
+    c, main: mesoC(c.per10k),
+    sub: i ? `${c.p.kind === '뽑기' ? '뽑기 · ' : ''}${n0(c.p.cash_price)}원` : `${c.p.kind === '뽑기' ? '뽑기 · ' : ''}${n0(c.p.cash_price)}원 → 회수 ${mesoC(c.meso)}`,
+    chips: i ? `<span class="${c.vsMarket >= 1.005 ? 'good' : c.vsMarket <= 0.995 ? 'bad' : ''}">${vsChip(c.vsMarket, '메소마켓')}</span>`
+      : `${c.vsMarket != null ? `<span class="chip ${c.vsMarket >= 1.005 ? 'good' : c.vsMarket <= 0.995 ? 'bad' : ''}">${vsChip(c.vsMarket, '메소마켓')}</span>` : ''}${c.vsRmt != null ? `<span class="chip">엄거래의 ${ratioPct(c.vsRmt)}</span>` : ''}`,
+  })), '만원당 메소', base);
+  // 표
+  const th = RANK_COLS.map(([key, label, cls]) => key === 'rank' || key === 'x' ? `<th class="${cls ?? ''}"></th>` :
     `<th class="${cls ?? ''} ${ui.sort === key ? 'sorted' : ''}" data-sort="${key}">${label}${ui.sort === key ? (ui.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('');
-  const mmPer = mesoMarketPer10k();
-  const base = `<tr class="base"><td>메소마켓 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
-    <td class="num">${mmPer ? meso(mmPer) : '<span class="muted">설정에서 입력</span>'}</td><td class="num">${mmPer ? n0(mmPer / 1e4) : '-'}</td><td class="num">100%</td><td class="num">${mmPer && rmtPer10k() ? (mmPer / rmtPer10k() * 100).toFixed(0) + '%' : '-'}</td>
-    <td class="num">${mmPer && wonPer100m() ? won(10000 - mmPer * wonPer100m() / 1e8) : '-'}</td><td></td>
-    <td class="muted small">${mesoMarket().updated_at ? ago(mesoMarket().updated_at) : ''}</td><td></td></tr>`;
-  const rp = rmtPer10k();
-  const rmtRow = rp ? `<tr class="base"><td>엄거래 <span class="tag accent">기준선</span></td><td></td><td></td><td></td>
-    <td class="num">${meso(rp)}</td><td class="num">${n0(rp / 1e4)}</td><td class="num">${mmPer ? (rp / mmPer * 100).toFixed(0) + '%' : '-'}</td><td class="num">100%</td>
-    <td class="num">${wonPer100m() ? won(10000 - rp * wonPer100m() / 1e8) : '-'}</td><td></td>
-    <td class="muted small">${mesoMarket().rmt_updated_at ? ago(mesoMarket().rmt_updated_at) : ''}</td><td></td></tr>` : '';
+  const showDiv = mmPer && ui.sort === 'per10k' && ui.dir < 0;
+  let divDone = false;
+  const divRow = (cards) => {
+    if (!showDiv || divDone) return '';
+    divDone = true;
+    return cards ? `<div class="divider">┄ 메소마켓 기준선 ${mesoC(mmPer)} — 아래는 메소마켓보다 손해 ┄</div>`
+      : `<tr class="divider"><td colspan="${RANK_COLS.length}">메소마켓 기준선 ${mesoC(mmPer)} — 아래는 메소마켓보다 손해</td></tr>`;
+  };
+  const below = (c) => showDiv && c.per10k != null && c.per10k < mmPer;
   const body = rows.map((c) => {
-    const p = c.p, pr = c.pr;
-    const tags = [];
-    if (p.kind === '뽑기') tags.push('<span class="tag">뽑기</span>');
-    if (c.item.status === 'no_market') tags.push('<span class="tag bad">경매장 거래 없음</span>');
-    else if (c.item.status === 'pending' && !pr) tags.push('<span class="tag warn">수집 대기</span>');
-    if (!p.cash_price) tags.push('<span class="tag warn">캐시가 입력 필요</span>');
-    else if (!p.price_checked) tags.push('<span class="tag warn">캐시가 확인 필요</span>');
-    if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn" title="${p.qty}개 묶음 매물 기록이 없어서 모든 묶음을 섞은 시세로 계산했어요">${p.qty}개 묶음 기록 없음</span>`);
-    if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
-    if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
-    if (p.sale_end) tags.push(saleTag(p));
-    const vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1 ? 'good' : c.vsMarket < 0.85 ? 'bad' : '';
-    const lossCls = c.loss10k == null ? '' : c.loss10k <= 0 ? 'good' : c.loss10k > 2500 ? 'bad' : '';
-    return `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
-      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</span></span></td>
+    const p = c.p, rk = rankOf.get(p.id);
+    const vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1.005 ? 'good' : c.vsMarket <= 0.995 ? 'bad' : '';
+    return (below(c) ? divRow(false) : '') + `<tr class="row ${c.per10k == null ? 'dim' : ''}" data-id="${p.id}">
+      <td class="rkc"><span class="rk ${rk && rk <= 3 ? 'r' + rk : ''}">${rk || '-'}</span></td>
+      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${rankTags(c)}</span></span></td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
-      <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'}">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
-      <td class="num">${meso(c.meso)}</td>
-      <td class="num"><b>${meso(c.per10k)}</b></td>
-      <td class="num">${c.per10k == null ? '-' : n0(c.per10k / 1e4)}</td>
-      <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket * 100).toFixed(0) + '%'}</td>
-      <td class="num ${c.vsRmt == null ? '' : c.vsRmt >= 1 ? 'good' : c.vsRmt < 0.85 ? 'bad' : ''}">${c.vsRmt == null ? '-' : (c.vsRmt * 100).toFixed(0) + '%'}</td>
-      <td class="num ${lossCls}">${c.loss10k == null ? '-' : won(c.loss10k)}</td>
+      <td class="num" title="${c.bucket ? p.qty + '개 묶음 매물 기준' : '전체 매물 기준'} · ${meso(c.unit)}">${mesoC(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
+      <td class="num">${mesoT(c.meso)}</td>
+      <td class="l num" title="${extraOf(c)}"><b>${mesoC(c.per10k)}</b>${barHtml(c.vsMarket, '메소마켓 대비')}</td>
+      <td class="num ${vsCls}">${c.vsMarket == null ? '-' : (c.vsMarket >= 1 ? '+' : '') + ((c.vsMarket - 1) * 100).toFixed(0) + '%'}</td>
       <td class="num">${volText(c)}</td>
-      <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
-  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${base}${rmtRow}${body || '<tr><td colspan="12" class="muted">켜진 상품이 없어요</td></tr>'}</tbody>`;
+  $('#rankTable').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${RANK_COLS.length}" class="muted">켜진 상품이 없어요</td></tr>`}</tbody>`;
+  // 폰 카드
+  divDone = false;
+  const chips = [['per10k', '만원당 메소'], ['vs', '메소마켓 대비'], ['vol', '7일 거래']].map(([key, l]) =>
+    `<button data-csort="${key}" class="${ui.sort === key ? 'on' : ''}">${l}${ui.sort === key ? (ui.dir < 0 ? ' ↓' : ' ↑') : ''}</button>`).join('');
+  $('#rankCards').innerHTML = `<div class="sortchips">${chips}</div>` + (rows.map((c) => {
+    const p = c.p, vsCls = c.vsMarket == null ? '' : c.vsMarket >= 1.005 ? 'good' : c.vsMarket <= 0.995 ? 'bad' : '';
+    return (below(c) ? divRow(true) : '') + cardHtml({
+      id: p.id, rank: rankOf.get(p.id), pic: itemPic(c.item), dim: c.per10k == null,
+      name: esc(p.name) + (p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''), tags: rankTags(c),
+      main: mesoC(c.per10k), mainLabel: '만원당 메소', bar: barHtml(c.vsMarket, '메소마켓 대비'), vsTxt: vsChip(c.vsMarket, '메소마켓'), vsCls,
+      meta: [`${p.cash_price ? n0(p.cash_price) + '원' : '캐시가 없음'}`, `개당 ${mesoC(c.unit)}`, c.vol != null ? `7일 ${volText(c).replace(/<[^>]+>/g, '')}` : ''].filter(Boolean).join(' · '),
+      detail: [['캐시가', p.cash_price ? n0(p.cash_price) + '원' : '-'], ['개당 시세', meso(c.unit)], ['회수 메소', meso(c.meso)], ['만원당 메소', meso(c.per10k)],
+        ['메소/원', c.per10k == null ? '-' : n0(c.per10k / 1e4)], ['메소마켓 대비', ratioPct(c.vsMarket)], ['엄거래 대비', ratioPct(c.vsRmt)], ['만원당 소모', c.loss10k == null ? '-' : won(c.loss10k)],
+        ['7일 거래', volText(c).replace(/<[^>]+>/g, '')], ['갱신', c.pr ? ago(c.pr.collected_at) : '-']],
+    });
+  }).join('') || '<div class="muted">켜진 상품이 없어요</div>');
   const hiddenCount = D.products.filter((p) => p.enabled && hidden.has(p.id)).length;
   $('#rankNote').innerHTML =
-    `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. 메소/원 = 1원당 돌려받는 메소. ` +
-    `만원당 소모 = 1만 원 중 메소로 못 돌려받는 돈${settings.mesoMode === 'market' ? ' (메소 가치는 메소마켓 구매가 기준)' : settings.mesoMode === 'rmt' ? ' (메소 가치는 엄거래 시세 기준)' : ` (1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
-    `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. ▲▼는 최근 7일 안 가장 오래된 수집보다 오르고 내린 비율. 7일 거래의 "약"은 판매 속도로 추정한 값(수집이 최근 100건까지라서). 회색 갱신 시각은 ${STALE_H}시간 넘게 지난 시세.` +
+    `만원당 메소 = (개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%)) ÷ 실제 낸 돈 × 1만. 막대는 메소마켓 대비(가운데쯤 = 같음). 숫자는 짧게(4.74억) 보여주고, 마우스를 올리면 정확한 값·메소/원·엄거래 대비·만원당 소모가 나와요${settings.mesoMode === 'market' ? '' : settings.mesoMode === 'rmt' ? ' (만원당 소모의 메소 가치는 엄거래 시세 기준)' : ` (만원당 소모는 1억 메소 = ${n0(settings.mesoWon)}원 기준)`}. ` +
+    `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. ▲▼는 최근 7일 안 가장 오래된 수집보다 오르고 내린 비율. 7일 거래의 "약"은 판매 속도로 추정한 값(수집이 최근 100건까지라서). "○시간 전 시세" 태그는 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
 
@@ -918,35 +1059,49 @@ function renderCredit() {
   const all = D.products.filter((p) => p.shop === 'credit');
   const rows = all.filter((p) => p.enabled && !hidden.has(p.id) && onSale(p)).map(compute)
     .sort((a, b) => (b.perCredit ?? -1) - (a.perCredit ?? -1));
-  const cols = ['<th class="l">상품</th>', '<th>크레딧</th>', '<th>개당 시세</th>', '<th>회수 메소</th>', '<th class="sorted">1크레딧당 메소 ▼</th>', '<th>1만 크레딧당</th>']
-    .concat(cw ? ['<th>메소/원</th>'] : []).concat(have ? ['<th>보유 크레딧으로</th>'] : []).concat(['<th>7일 거래</th>', '<th>갱신</th>', '<th></th>']);
+  const best = rows.find((c) => c.perCredit != null)?.perCredit;
+  const rel = (c) => c.perCredit == null || !best ? null : 0.92 + 0.18 * c.perCredit / best;   // 1등 = 막대 꽉 참
+  const top = rows.filter((c) => c.perCredit != null).slice(0, 3);
+  $('#creditTop').innerHTML = topHtml(top.map((c, i) => ({
+    c, main: n0(c.perCredit),
+    sub: `${c.p.kind === '뽑기' ? '뽑기 · ' : ''}${n0(c.p.cash_price)}크레딧${i ? '' : ` → 회수 ${mesoC(c.meso)}`}`,
+    chips: i ? `<span class="muted">1등의 ${Math.round(c.perCredit / best * 100)}%</span>`
+      : `<span class="chip">1만 크레딧이면 ${mesoC(c.perCredit * 1e4)}</span>${cw ? `<span class="chip">메소/원 ${n0(c.perCredit / cw)}</span>` : ''}`,
+  })), '1크레딧당 메소', '');
+  const cols = ['<th></th>', '<th class="l">상품</th>', '<th>크레딧</th>', '<th>개당 시세</th>', '<th>회수 메소</th>', '<th class="sorted l">1크레딧당 메소 ▼</th>', '<th>1만 크레딧당</th>']
+    .concat(cw ? ['<th>메소/원</th>'] : []).concat(have ? ['<th>보유 크레딧으로</th>'] : []).concat(['<th>7일 거래</th>', '<th></th>']);
   const body = rows.map((c, i) => {
-    const p = c.p, pr = c.pr, tags = [];
-    if (i === 0 && c.perCredit != null) tags.push('<span class="tag accent">최고</span>');
-    if (p.kind === '뽑기') tags.push('<span class="tag">뽑기</span>');
-    if (c.item.status === 'no_market') tags.push('<span class="tag bad">경매장 거래 없음</span>');
-    else if (c.item.status === 'pending' && !pr) tags.push('<span class="tag warn">수집 대기</span>');
-    if (c.noBucket && p.qty > 1) tags.push(`<span class="tag warn">${p.qty}개 묶음 기록 없음</span>`);
-    if (c.thin) tags.push('<span class="tag warn">시세 밀릴 수 있음</span>');
-    if (pr?.source === 'manual') tags.push('<span class="tag">수동</span>');
-    if (p.sale_end) tags.push(saleTag(p));
+    const p = c.p, rk = c.perCredit == null ? null : i + 1;
     const n = have && p.cash_price ? Math.floor(have / p.cash_price) : 0;
     return `<tr class="row ${c.perCredit == null ? 'dim' : ''}" data-id="${p.id}">
-      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${tags.join('')}</span></span></td>
+      <td class="rkc"><span class="rk ${rk && rk <= 3 ? 'r' + rk : ''}">${rk || '-'}</span></td>
+      <td><span class="pn">${itemPic(c.item)}<span>${esc(p.name)}${p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''}${rankTags(c)}</span></span></td>
       <td class="num">${p.cash_price ? n0(p.cash_price) : '-'}</td>
-      <td class="num">${meso(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
-      <td class="num">${meso(c.meso)}</td>
-      <td class="num"><b>${c.perCredit == null ? '-' : n0(c.perCredit)}</b></td>
-      <td class="num">${c.perCredit == null ? '-' : meso(c.perCredit * 1e4)}</td>
+      <td class="num" title="${meso(c.unit)}">${mesoC(c.unit)}${c.unitSrc && c.unitSrc !== ui.basis ? '<span class="muted small">*</span>' : ''}${trendText(c)}</td>
+      <td class="num">${mesoT(c.meso)}</td>
+      <td class="l num"><b>${c.perCredit == null ? '-' : n0(c.perCredit)}</b>${barHtml(rel(c), '1등 대비')}</td>
+      <td class="num">${c.perCredit == null ? '-' : mesoT(c.perCredit * 1e4)}</td>
       ${cw ? `<td class="num">${c.perCredit == null ? '-' : n0(c.perCredit / cw)}</td>` : ''}
-      ${have ? `<td class="num">${n && c.meso != null ? `${n}개 → ${meso(n * c.meso)}` : '-'}</td>` : ''}
+      ${have ? `<td class="num">${n && c.meso != null ? `${n}개 → ${mesoT(n * c.meso)}` : '-'}</td>` : ''}
       <td class="num">${volText(c)}</td>
-      <td class="small ${c.stale ? 'muted' : ''}">${pr ? ago(pr.collected_at) : '-'}</td>
       <td><button class="x" data-hide="${p.id}" title="내 표에서 숨기기">✕</button></td></tr>`;
   }).join('');
   $('#creditTable').innerHTML = `<thead><tr>${cols.join('')}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="muted">켜진 크레딧 상품이 없어요 — 상품 관리에서 상점을 '메이플 크레딧'으로 추가하세요</td></tr>`}</tbody>`;
+  $('#creditCards').innerHTML = rows.map((c, i) => {
+    const p = c.p, n = have && p.cash_price ? Math.floor(have / p.cash_price) : 0;
+    return cardHtml({
+      id: p.id, rank: c.perCredit == null ? null : i + 1, pic: itemPic(c.item), dim: c.perCredit == null,
+      name: esc(p.name) + (p.qty > 1 ? ` <span class="muted small">×${p.qty}</span>` : ''), tags: rankTags(c),
+      main: c.perCredit == null ? '-' : n0(c.perCredit), mainLabel: '1크레딧당 메소', bar: barHtml(rel(c), '1등 대비'),
+      vsTxt: c.perCredit != null && best ? (i ? `1등의 ${Math.round(c.perCredit / best * 100)}%` : '1등') : '', vsCls: '',
+      meta: [`${p.cash_price ? n0(p.cash_price) + '크레딧' : '가격 없음'}`, `개당 ${mesoC(c.unit)}`, n && c.meso != null ? `보유로 ${n}개 → ${mesoC(n * c.meso)}` : ''].filter(Boolean).join(' · '),
+      detail: [['크레딧', p.cash_price ? n0(p.cash_price) : '-'], ['개당 시세', meso(c.unit)], ['회수 메소', meso(c.meso)], ['1크레딧당 메소', c.perCredit == null ? '-' : n0(c.perCredit)],
+        ['1만 크레딧당', c.perCredit == null ? '-' : meso(c.perCredit * 1e4)], ['메소/원', cw && c.perCredit != null ? n0(c.perCredit / cw) : '-'],
+        ['7일 거래', volText(c).replace(/<[^>]+>/g, '')], ['갱신', c.pr ? ago(c.pr.collected_at) : '-']],
+    });
+  }).join('') || '<div class="muted">켜진 크레딧 상품이 없어요</div>';
   const off = all.filter((p) => !p.enabled).length;
-  $('#creditNote').innerHTML = `1크레딧당 메소 = 개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%) ÷ 크레딧 가격. 클수록 이득이에요.` +
+  $('#creditNote').innerHTML = `1크레딧당 메소 = 개당 시세 × 수량 × (1 − 수수료 ${settings.fee}%) ÷ 크레딧 가격. 클수록 이득이에요. 막대는 1등 대비.` +
     (have ? ' "보유 크레딧으로"는 그 상품만 살 때 몇 개 사서 메소를 얼마 받는지예요 (남는 크레딧은 버림).' : '') +
     (off ? ` 꺼져 있는 크레딧 상품 ${off}개(판매 중단 등)는 빠져 있어요 — 상품 관리에서 켜면 다음 수집부터 시세가 붙어요.` : '') +
     ' 크레딧 전용 아이템은 옥션 검색 횟수를 아끼려고 하루 한 번만 수집해요.';
@@ -1259,6 +1414,10 @@ $('#mmSave').onclick = async () => {
 for (const id of ['planNow', 'planTarget', 'planCap']) $('#' + id).addEventListener('input', renderPlan);
 $('#crHave').addEventListener('input', (e) => { settings.creditHave = Number(e.target.value) || 0; LS.set('settings', settings); renderCredit(); });
 $('#crWon').addEventListener('input', (e) => { settings.creditWon = Number(e.target.value) || 0; LS.set('settings', settings); renderCredit(); });
+$('#rankCards').onclick = (e) => cardsClick(e, renderRank);
+$('#creditCards').onclick = (e) => cardsClick(e, renderCredit);
+$('#rankTop').onclick = (e) => { const t = e.target.closest('[data-id]'); if (t) openDetail(Number(t.dataset.id)); };
+$('#creditTop').onclick = (e) => { const t = e.target.closest('[data-id]'); if (t) openDetail(Number(t.dataset.id)); };
 $('#creditTable').onclick = (e) => {
   const hb = e.target.closest('[data-hide]');
   if (hb) { e.stopPropagation(); hidden.add(Number(hb.dataset.hide)); LS.set('hidden', [...hidden]); renderCredit(); toast('내 표에서 숨겼어요 (설정에서 되돌리기)'); return; }
