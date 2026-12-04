@@ -231,6 +231,21 @@
   .subtabs button span { display: block; font-size: 11px; font-weight: 400; color: var(--sub); }
   .subtabs button.on { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
   @media (max-width: 640px) { .subtabs button span { display: none; } .subtabs button { padding: 8px 14px; border-radius: 99px; } }
+  /* 장비 표: 눌러서 아이템 정보 */
+  .vs-ct tr.xrow { cursor: pointer; } .vs-ct tr.xrow:hover td { background: var(--accent-soft); } .vs-ct tr.xon td { background: var(--accent-soft); border-bottom-color: transparent; }
+  .vs-ct tr.xd > td { text-align: left; white-space: normal; padding: 4px 6px 12px; background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+  .xd-wrap { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; font-size: 12px; }
+  .xd-card { flex: 0 1 300px; min-width: 240px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .xd-top { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; } .xd-top img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; }
+  .xd-top b { font-size: 14px; }
+  .xd-sec { border-top: 1px dashed var(--line); padding-top: 5px; margin-top: 5px; line-height: 1.6; } .xd-h { font-weight: 700; margin-bottom: 2px; }
+  .xd-drop { color: var(--warn); font-weight: 600; }
+  .xd-side { flex: 1 1 320px; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+  .xd-vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+  .xd-kv { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+  .xd-kv span { color: var(--sub); font-size: 11px; } .xd-kv b { font-size: 14px; } .xd-kv em { font-style: normal; color: var(--sub); font-size: 11px; line-height: 1.4; }
+  .xd-tr { width: 100%; border-collapse: collapse; } .xd-tr td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: 11px; vertical-align: top; }
+  .xd-tr td.xd-pl { white-space: normal; }
   /* 장비 프리셋 버튼 */
   .pset { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   .pset button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--sub); cursor: pointer; }
@@ -2600,8 +2615,13 @@ function flameExpect(x, L, weapon, cs, med) {
   }
   return p ? FLAMES.reset.meso * geoN(p, med) : null;
 }
+const DROP_W = { '아이템 드롭률 +#%': 1, '메소 획득량 +#%': 1 };
 function potGoal(lines, cs) {   // 잠재 줄 → 가중 점수 '이 점수 이상' 목표. cs(주인 직업)가 있으면 그 직업에 유효한 줄만 점수
   const fams = lines.map(famOf), has = (re) => fams.some((f) => re.test(f));
+  if (fams.some((f) => DROP_W[f])) {   // 드메템: 아이템 드롭률·메소 획득량 합계가 목표(스탯 줄보다 훨씬 귀해서 값이 여기서 나옴)
+    const ds = lines.reduce((a, l) => a + (DROP_W[famOf(l)] || 0) * numOf(l), 0);
+    if (ds > 0) return { mode: 'sum', w: DROP_W, sum: ds, drop: true };
+  }
   let w;
   if (has(/^(공격력|마력) \+#%$|^보스 몬스터 데미지 \+#%$|^몬스터 방어율 무시 \+#%$|^데미지 \+#%$/)) {   // 무기·보조·엠블렘: 주 공격(마법사면 마력)% 1, 보공·데미지 0.4, 방무 0.3, 올스탯% 0.3
     const P = cs ? (cs.mag ? '마력' : '공격력') : fams.filter((f) => f === '마력 +#%').length > fams.filter((f) => f === '공격력 +#%').length ? '마력' : '공격력';
@@ -2913,7 +2933,8 @@ function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데
     res.tol = tol;
     if (top.length) {
       const ps = top.map((o) => Number(o.r.price)).sort((a, b) => a - b), h = ps.length >> 1;
-      res = { ...res, med: ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2, n: ps.length, lo: ps[0], hi: ps[ps.length - 1] };
+      res = { ...res, med: ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2, n: ps.length, lo: ps[0], hi: ps[ps.length - 1],
+        list: top.map((o) => ({ p: Number(o.r.price), t: o.r.traded_at, star: o.r.star, pg: o.r.pot_grade, pot: o.r.pot || [], ag: o.r.add_grade, add: o.r.add || [], d: o.d })) };
     }
   }
   MK.cache.set(key, res); return res;
@@ -3000,7 +3021,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 9 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 10 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -3028,7 +3049,7 @@ async function calBuild() {
     }
     const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 9, key, at: Date.now(), n: rows.length, nj, curves, zero, adj: {} };
+    CAL.key = key; CAL.data = { v: 10, key, at: Date.now(), n: rows.length, nj, curves, zero, adj: {} };
     // 템별 보정: 같은 묶음이라도 마이스터 임모탈 링(시세의 2배)·이벤트 장신구(절반)처럼 템마다 시장이 달라서, 거래가 15건 이상이면
     // 그 템 실거래 중앙값 비율 가격 ÷ 추정 시세를 곱함. 거래가 적을수록 1에 가깝게(k ÷ (k + 20)), 1/3 ~ 3배
     // (반씩 나눠 검증: ±50% 안 66% → 71%, 그 밖의 장신구 36% → 50%, 무보엠 65% → 70%)
@@ -3072,6 +3093,39 @@ function vsWorth(C) {   // 경매장 우선 합계: 데미지가 비슷한 매�
   }
   return a + b ? { t, a, b } : null;
 }
+const XOPEN = new Set();   // 장비 표에서 펼친 아이템
+const ADDO_L = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK', max_hp: '최대 HP', max_mp: '최대 MP', attack_power: '공격력', magic_power: '마력', armor: '방어력', speed: '이동속도', jump: '점프력',
+  boss_damage: ['보스 몬스터 데미지', '%'], damage: ['데미지', '%'], all_stat: ['올스탯', '%'], ignore_monster_armor: ['방어율 무시', '%'], equipment_level_decrease: '착용 레벨 감소', max_hp_rate: ['최대 HP', '%'] };
+const GRADE_C = { 레어: 'g1', 에픽: 'g2', 유니크: 'g3', 레전드리: 'g4' };
+function itemDetailHtml(x, C) {   // 장비 표에서 누르면: 아이템 툴팁 + 가치 계산 + 맞춘 경매장 거래
+  const lines = (g, ls, t) => ls && ls.length ? `<div class="xd-sec"><div class="xd-h">${t} <b class="${GRADE_C[g] || ''}">${esc(g || '')}</b></div>${ls.map((l) => `<div class="${DROP_RE.test(l) ? 'xd-drop' : ''}">${esc(l)}</div>`).join('')}</div>` : `<div class="xd-sec muted">${t} 없음</div>`;
+  const fl = Object.entries(x.addo || {}).filter(([k]) => ADDO_L[k]).map(([k, v]) => { const L = ADDO_L[k]; return Array.isArray(L) ? `${L[0]} +${v}${L[1]}` : k === 'equipment_level_decrease' ? `${L} -${v}` : `${L} +${v}`; });
+  const card = `<div class="xd-card"><div class="xd-top">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : ''}<div><b>${esc(x.name)}</b>${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}
+      <div class="muted">${esc(x.slot)}${x.base && x.base.base_equipment_level ? ` · Lv.${x.base.base_equipment_level}` : ''}${x.scroll ? ` · 주문서 ${x.scroll}회` : ''}${x.fromPreset ? ` · 프리셋 ${x.fromPreset}` : ''}</div></div></div>
+    ${lines(x.potG, x.pot, '잠재')}${lines(x.addG, x.add, '에디')}
+    <div class="xd-sec"><div class="xd-h">추가옵션</div>${fl.length ? `<div>${fl.map(esc).join(' · ')}</div>` : '<div class="muted">없음</div>'}</div>
+    ${x.soul ? `<div class="xd-sec"><div class="xd-h">소울</div><div>${esc(x.soul)}</div></div>` : ''}</div>`;
+  const e = mkEst(x), v = e ? e.v : nxValue(x, null), m = mkMatch(x, C);
+  const row = (k, val, sub) => `<div class="xd-kv"><span>${k}</span><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  let val = '';
+  if (e && e.noTrade) val = row('시세', '0', `교환이 안 되는 템 (다시 만드는 제작비 ${mesoS(v.total)})`);
+  else if (v) {
+    const drop = potGoal(x.pot || [], null);
+    val = row('노작', e && e.njKnown ? mesoS(e.nj) : '-', '0성·잠재 없음 판매완료 중앙값') + row('스타포스', v.sf ? mesoS(v.sf) : '-', '제작비')
+      + row('잠재·에디·추옵', mesoS(e ? e.potM : v.pot + v.add + v.fl), `제작비 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)}${e && e.curveOk ? ' → 실거래로 보정' : ''}${drop && drop.drop ? ` (드메 ${drop.sum}% 기준)` : ''}`)
+      + (e && e.adj && e.adj !== 1 ? row('이 템 보정', '×' + e.adj, '이 템 실거래 비율') : '')
+      + row('추정 시세', `<span class="${m && m.med ? 'muted' : ''}">${mesoS(e ? e.est : v.total)}</span>`, e ? '' : '보정 계산 전이라 제작비');
+  } else val = '<div class="muted">이 부위는 가치 계산을 안 해요</div>';
+  let mk = '';
+  if (!m) mk = '<div class="muted">경매장 거래를 불러오는 중…</div>';
+  else if (!m.all) mk = '<div class="muted">아직 모은 판매완료 거래가 없어요</div>';
+  else if (!m.med) mk = `<div class="muted">같은 이름 거래 ${m.all}건 중 잠재·에디 등급과 데미지가 비슷한 게 없어요</div>`;
+  else mk = `<div class="xd-h">경매장 <b>${mesoS(m.med)}</b> <span class="muted">(비슷한 판매완료 ${m.n}건 중앙값, ${mesoS(m.lo)} ~ ${mesoS(m.hi)})</span></div>` +
+    `<table class="xd-tr"><tbody>${(m.list || []).map((r) => `<tr><td><b>${mesoS(r.p)}</b></td><td class="muted">${r.t ? new Date(r.t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : ''}</td><td>${r.star ? `★${r.star}` : ''}</td>
+      <td class="xd-pl"><span class="${GRADE_C[CAL_GN[r.pg]] || ''}">${esc((r.pot || []).join(' · ') || '-')}</span>${(r.add || []).length ? `<br><span class="muted">에디 ${esc(r.add.join(' · '))}</span>` : ''}</td>
+      <td class="muted" title="내 템 대신 끼웠을 때 데미지 차이">${r.d >= 0 ? '+' : ''}${(r.d * 100).toFixed(2)}%</td></tr>`).join('')}</tbody></table>`;
+  return `<div class="xd-wrap">${card}<div class="xd-side"><div class="xd-vals">${val}</div>${mk}</div></div>`;
+}
 function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 · 잠재·에디·추옵(시장 보정) · 추정 시세 · 경매장 + 경매장 우선 합계
   const its = C.items.filter((x) => x.slot !== '예비 특수 반지').sort((a, b) => (VS_COST_ORDER.indexOf(a.slot) + 1 || 99) - (VS_COST_ORDER.indexOf(b.slot) + 1 || 99));
   if (its.some((x) => !MK.data.has(x.name)) || MK.g !== ui.group) mkLoad(its.map((x) => x.name)).then((ok) => { if (ok) rr(); });
@@ -3080,21 +3134,24 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
   const cal = !!(CAL.data && CAL.key === `${ui.group}|${COST_MODE}`);
   const sum = { nj: 0, sf: 0, pm: 0, est: 0, cost: 0 }; let mkV = 0, mkE = 0, mkN = 0, mkAny = 0, worth = 0, wA = 0, wB = 0;
   const c = (n, t) => `<td${t ? ` title="${t}"` : ''}>${n >= 1e6 ? mesoS(n) : '<span class="muted">-</span>'}</td>`;
+  const tag = rr === cvRender ? 'cv' : 'vs';
   const rows = its.map((x) => {
+    const xk = `${C.name}|${itemSig(x)}`, open = XOPEN.has(xk);
+    const tr = (cls, cells) => `<tr class="xrow ${cls || ''} ${open ? 'xon' : ''}" data-xk="${esc(xk)}" data-rr="${tag}" title="눌러서 아이템 정보 보기">${cells}</tr>` + (open ? `<tr class="xd"><td colspan="6">${itemDetailHtml(x, withExtra(C, x))}</td></tr>` : '');
     const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.fromPreset ? ` <span class="tag" title="다른 프리셋에 있는 템">P${x.fromPreset}</span>` : ''}${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
     const m = mkMatch(x, withExtra(C, x)); if (m && m.all) mkAny++;
     const mc = !m ? '<td class="muted">…</td>' : m.med ? `<td title="${mkTitle(m)}"><b>${mesoS(m.med)}</b><div class="muted">${m.n}건</div></td>`
       : `<td class="muted" title="${m.all ? `같은 이름 거래 ${m.all}건 중 데미지가 비슷한 게 없어요` : '아직 모은 거래가 없어요'}">-</td>`;
     const e = mkEst(x), v = e ? e.v : nxValue(x, null);
-    if (!v) { if (m && m.med) { worth += m.med; wA++; } return `<tr class="muted">${head}<td colspan="4">계산 안 함</td>${mc}</tr>`; }
+    if (!v) { if (m && m.med) { worth += m.med; wA++; } return tr('muted', `${head}<td colspan="4">계산 안 함</td>${mc}`); }
     const est = e ? e.est : v.total;
     if (m && m.med) { worth += m.med; wA++; mkV += m.med; mkE += est; mkN++; } else { worth += est; wB++; }
     sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
-    if (e && e.noTrade) return `<tr class="muted">${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}</tr>`;
+    if (e && e.noTrade) return tr('muted', `${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}`);
     const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e ? e.curveOk ? (calGroup(x) === '무보엠' ? ` → 쓸모 점수 ${Math.round(calScore(x) * 10) / 10}점 기준 시세 ${mesoS(e.potM)}` : ` → 시장 보정 ${mesoS(e.potM)}`) : ' (이 부위는 보정할 거래가 아직 없어서 제작비 그대로)' : '');
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${e && e.adj !== 1 ? ` · 이 템 실거래로 ×${e.adj} 보정` : ''}${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
-    return `<tr>${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}</tr>`;
+    return tr('', `${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}`);
   }).join('');
   return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th></tr></thead><tbody>${rows}</tbody>` +
     `<tfoot><tr><td>합계</td><td>${mesoS(sum.nj)}</td><td>${mesoS(sum.sf)}</td><td>${mesoS(sum.pm)}</td><td>${mesoS(sum.est)}<div class="muted" title="다시 만드는 제작비 합계">제작비 ${mesoS(sum.cost)}</div></td>` +
@@ -3735,6 +3792,12 @@ function fgAct(act) {
   fgSave(); fgRender(fx);
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
+  const xr = e.target.closest('tr[data-xk]');
+  if (xr && !e.target.closest('a,button,input,select')) {
+    const k = xr.dataset.xk; XOPEN.has(k) ? XOPEN.delete(k) : XOPEN.add(k);
+    xr.dataset.rr === 'cv' ? cvRender() : vsRender();
+    return;
+  }
   const pb = e.target.closest('[data-preset]');
   if (pb) {
     const [nm, no] = pb.dataset.preset.split('|'); PRESET_SEL[nm] = Number(no); LS.set('presetSel', PRESET_SEL);
