@@ -3070,12 +3070,19 @@ const HEXA_COST = {
 };
 HEXA_COST['솔 헤카테'] = HEXA_COST['솔 야누스'];
 const HEXA_STAT_FRAG = (m) => (m <= 2 ? 10 : m <= 6 ? 20 : m <= 8 ? 30 : 50);   // HEXA 스탯 강화 1번에 드는 조각(메인 스탯 레벨별)
-function cvSymbols(C) {   // → [{ kind, region, level, max, done, left }]
+// 심볼 성장치: 레벨 n→n+1에 아케인 n²+11개, 어센틱·그랜드 어센틱 9n²+20n개 (넥슨 API 필요 성장치와 일치)
+const symNeed = (kind, n) => (/아케인/.test(kind) ? n * n + 11 : 9 * n * n + 20 * n);
+function cvSymbols(C) {   // → [{ kind, region, level, max, done, left, growth, need, toNext, toMax }]
   return (C.symbols || []).map((x) => {
     const [kind, region] = String(x.name).split(' : '), t = SYM_COST[region];
     if (!t) return { kind, region: region || x.name, level: x.level, max: null, done: 0, left: 0, unk: true, icon: x.icon };
-    const lv = Math.max(1, Math.min(x.level, t.length + 1)), sum = (a) => a.reduce((p, c) => p + c, 0) * 1000;
-    return { kind, region, level: x.level, max: t.length + 1, done: sum(t.slice(0, lv - 1)), left: sum(t.slice(lv - 1)), icon: x.icon };
+    const max = t.length + 1, lv = Math.max(1, Math.min(x.level, max)), sum = (a) => a.reduce((p, c) => p + c, 0) * 1000;
+    let need = 0, toNext = 0, toMax = 0;
+    if (lv < max) {
+      need = x.need || symNeed(kind, lv); toNext = Math.max(0, need - (x.growth || 0)); toMax = toNext;
+      for (let n = lv + 1; n < max; n++) toMax += symNeed(kind, n);
+    }
+    return { kind, region, level: x.level, max, done: sum(t.slice(0, lv - 1)), left: sum(t.slice(lv - 1)), icon: x.icon, growth: x.growth || 0, need, toNext, toMax };
   });
 }
 function cvHexa(C) {   // → { cores: [{ name, type, level, se, fr, rse, rfr, icon, note }], stats: [...], se, fr, rse, rfr }
@@ -3157,9 +3164,11 @@ function cvRender() {
   // 심볼 표
   const ic = (u, l) => u ? `<img class="cv-ic" src="${esc(u)}" alt="" loading="lazy">` : `<span class="cv-ic none">${esc((l || '?')[0])}</span>`;
   const symRows = sy.map((x) => `<tr><td class="nm"><span class="cv-nm">${ic(x.icon, x.region)}<span><b>${esc(x.region)}</b><div class="muted">${esc(x.kind)}</div></span></span></td><td class="lv">${x.level}${x.max ? ` / ${x.max}` : ''}<span class="bar1"><i style="width:${x.max ? Math.round(x.level / x.max * 100) : 0}%;background:var(--c-sym)"></i></span></td>
-    <td>${x.unk ? '<span class="muted">표 없음</span>' : x.done ? mesoT(x.done) : '-'}</td><td class="muted">${x.left ? mesoC(x.left) : x.unk ? '' : '만렙'}</td></tr>`).join('');
-  const symHtml = sy.length ? `<div class="vs-ctw"><table class="vs-ct cv-ct"><thead><tr><th>심볼</th><th>레벨</th><th>쓴 메소</th><th>만렙까지</th></tr></thead><tbody>${symRows}</tbody>
-    <tfoot><tr><td>합계</td><td></td><td>${mesoT(symM)}</td><td>${mesoC(symLeft)}</td></tr></tfoot></table></div>` : '<div class="muted">심볼 정보가 없어요</div>';
+    ${x.unk ? '<td colspan="3" class="muted">표 없음</td>' : x.level >= x.max ? '<td class="muted">만렙</td><td class="muted">-</td>' :
+      `<td title="지금 ${x.growth.toLocaleString()} / 필요 ${x.need.toLocaleString()}"><b>${x.toNext.toLocaleString()}개</b><div class="muted">${x.growth.toLocaleString()} / ${x.need.toLocaleString()}</div></td><td><b>${x.toMax.toLocaleString()}개</b></td>`}
+    ${x.unk ? '' : `<td>${x.done ? mesoT(x.done) : '-'}</td>`}<td class="rem">${x.left ? mesoT(x.left) : x.unk ? '' : '<span class="muted">만렙</span>'}</td></tr>`).join('');
+  const symHtml = sy.length ? `<div class="vs-ctw"><table class="vs-ct cv-ct"><thead><tr><th>심볼</th><th>레벨</th><th title="다음 레벨까지 더 모아야 하는 심볼 개수">다음 레벨까지</th><th title="만렙까지 더 모아야 하는 심볼 개수 (지금 모은 것 뺌)">만렙까지 개수</th><th>쓴 메소</th><th class="rem">만렙까지 메소</th></tr></thead><tbody>${symRows}</tbody>
+    <tfoot><tr><td>합계</td><td></td><td></td><td></td><td>${mesoT(symM)}</td><td class="rem">${mesoT(symLeft)}</td></tr></tfoot></table></div>` : '<div class="muted">심볼 정보가 없어요</div>';
   // HEXA 표
   const fm = (fr) => fp && fr ? mesoT(fr * fp.p) : fr ? '-' : '<span class="muted">-</span>';
   const n0z = (v) => v ? v.toLocaleString() : '<span class="muted">-</span>';
@@ -3184,6 +3193,7 @@ function cvRender() {
       <li><b>심볼</b> — 지금 레벨까지 강화에 쓴 메소(아케인은 2026년 9월 30% 인하 후 가격). 심볼 자체(일퀘로 모은 것)는 사고팔 수 없어서 안 셈.</li>
       <li><b>HEXA</b> — 지금 레벨까지 쓴 솔 에르다 조각 × 조각 시세. 솔 에르다는 교환이 안 돼서 개수만 보여줘요. 스킬 코어는 넥슨이 주는 순서대로 오리진(1레벨 무료) · 어센트 · 세 번째 스킬 코어 표를 써요.</li>
       <li><b>HEXA 스탯</b> — 강화 횟수만큼만 돌렸다고 본 최소치(메인 레벨에 따라 1번에 10~50개). 초기화해서 다시 돌린 조각은 알 수 없어 빠져요. 2·3번째 코어 활성화 비용은 첫 코어와 같다고 봤어요.</li>
+      <li><b>심볼 개수</b> — 레벨 n에서 다음 레벨까지 아케인 n²+11개, 어센틱·그랜드 어센틱 9n²+20n개. '다음 레벨까지'는 지금 모아 둔 성장치를 뺀 개수, '만렙까지 개수'는 그 뒤 레벨들까지 더한 개수.</li>
       <li><b>만렙까지</b> — 코어는 지금 레벨에서 30레벨까지, 아직 안 연 코어(모든 직업 공통: 스킬 3 · 마스터리 4 · 강화 4 · 솔 야누스 · 솔 헤카테 · 직업군 공용 1)는 활성화부터 30레벨까지. HEXA 스탯은 코어마다 20번 강화까지(메인이 지금 비율대로 오른다고 본 최소치). 심볼은 각 심볼 만렙까지 강화 메소.</li>
       <li>캐시 장비·펫·유니온·링크·레벨(경험치)은 빠져 있어요.</li></ul></details>`;
 }
