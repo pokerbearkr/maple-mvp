@@ -232,9 +232,20 @@
   .subtabs button.on { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
   @media (max-width: 640px) { .subtabs button span { display: none; } .subtabs button { padding: 8px 14px; border-radius: 99px; } }
   /* 캐릭터 얼굴: 넥슨 캐릭터 그림(256칸 가운데에 작게 서 있음)을 잘라서 */
-  .cimg { width: 36px; height: 36px; flex: none; overflow: hidden; border-radius: 8px; background: var(--soft); border: 1px solid var(--line); position: relative; }
-  .cimg img { position: absolute; width: 108px; height: 108px; left: -36px; top: -38px; max-width: none; image-rendering: pixelated; }
-  .cimg.big { width: 48px; height: 48px; } .cimg.big img { width: 144px; height: 144px; left: -48px; top: -52px; }
+  /* 넥슨 캐릭터 그림은 300×300, 얼굴이 대략 (150, 147). 줄이면 뭉개져서 원래 크기(1배)로 얼굴만 자름 */
+  .cimg { width: 40px; height: 40px; flex: none; overflow: hidden; border-radius: 9px; background: var(--soft); border: 1px solid var(--line); position: relative; cursor: zoom-in; }
+  .cimg img { position: absolute; width: 300px; height: 300px; left: -130px; top: -127px; max-width: none; image-rendering: pixelated; }
+  .cimg.big { width: 56px; height: 56px; } .cimg.big img { left: -122px; top: -119px; }
+  .cimg.xl { width: 72px; height: 72px; } .cimg.xl img { left: -114px; top: -113px; }
+  .cimg:hover { outline: 2px solid var(--accent); }
+  #cpic { width: min(434px, 94vw); }
+  .cpic-box { width: 100%; aspect-ratio: 1; overflow: hidden; position: relative; border-radius: 12px; border: 1px solid var(--line);
+              background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent-soft) 90%, var(--card)), var(--card) 70%); }
+  .cpic-box { max-width: 400px; margin: 0 auto; }
+  .cpic-box img { position: absolute; width: 150%; height: 150%; left: -25%; top: -24%; max-width: none; image-rendering: pixelated; }   /* 400칸이면 정확히 2배 */
+  .cpic-k { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+  .cpic-k > div { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; } .cpic-k span { display: block; font-size: 11px; color: var(--sub); } .cpic-k b { font-size: 14px; }
+  @media (max-width: 480px) { .cpic-k { grid-template-columns: repeat(2, 1fr); } }
   /* 장비 표: 눌러서 아이템 정보 */
   .vs-ct tr.xrow { cursor: pointer; } .vs-ct tr.xrow:hover td { background: var(--accent-soft); } .vs-ct tr.xon td { background: var(--accent-soft); border-bottom-color: transparent; }
   .vs-ct tr.xd > td { text-align: left; white-space: normal; padding: 4px 6px 12px; background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
@@ -753,6 +764,10 @@
   </section>
 </main>
 
+<dialog id="cpic">
+  <div class="dlg-h"><b id="cpicTitle"></b><span class="spacer"></span><button class="x" id="cpicClose" title="닫기">✕</button></div>
+  <div class="dlg-b" id="cpicBody"></div>
+</dialog>
 <dialog id="dlg">
   <div class="dlg-h"><b id="dlgTitle"></b><span id="dlgTags"></span><span class="spacer"></span><button class="x" id="dlgClose" title="닫기">✕</button></div>
   <div class="dlg-b" id="dlgBody"></div>
@@ -1500,6 +1515,14 @@ async function refresh() {
 
 // ---------------- 이벤트 ----------------
 $('#tab-crank').addEventListener('click', (e) => {
+  const pc = e.target.closest('[data-cpic]');
+  if (pc) {   // 그림은 크게 보기, 나머지는 가치 내역으로
+    const r = (CR.rows || []).find((x) => x.name === pc.dataset.cpic); if (!r) return;
+    const fp = cvFragPrice(), hexa = fp ? r.frag * fp.p : 0, all = CR.rows.map((x) => Number(x.equip) + Number(x.symbol) + (fp ? x.frag * fp.p : 0));
+    const total = Number(r.equip) + Number(r.symbol) + hexa;
+    cpicOpen({ ...r, equip: Number(r.equip), symbol: Number(r.symbol), hexa, total, rank: all.filter((t) => t > total).length + 1, go: true });
+    return;
+  }
   const sb = e.target.closest('[data-crsort]'); if (sb) { CR.sort = sb.dataset.crsort; renderCrank(); return; }
   if (e.target.id === 'crGo') { ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); render(); $('#cvName').focus(); return; }
   const r = e.target.closest('[data-cr]'); if (r) crOpen(r.dataset.cr);
@@ -1598,6 +1621,11 @@ $('#creditTable').onclick = (e) => {
   const tr = e.target.closest('tr.row'); if (tr) openDetail(Number(tr.dataset.id));
 };
 $('#dlgClose').onclick = () => $('#dlg').close();
+$('#cpicClose').onclick = () => $('#cpic').close();
+$('#cpic').addEventListener('click', (e) => {
+  if (e.target === $('#cpic')) return $('#cpic').close();   // 바깥 누르면 닫기
+  const g = e.target.closest('[data-cpic-go]'); if (g) { $('#cpic').close(); crOpen(g.dataset.cpicGo); }
+});
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg').close(); });
 
 // ---------------- 데모 데이터 ----------------
@@ -3243,7 +3271,7 @@ function renderCrank() {
   const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)).sort((a, b) => key(b) - key(a));
   const max = Math.max(1, ...rows.map(key));
   $('#crSort').innerHTML = [['total', '총 가치'], ['equip', '장비'], ['symbol', '심볼'], ['hexa', 'HEXA'], ['level', '레벨']].map(([k, l]) => `<button data-crsort="${k}" class="${CR.sort === k ? 'on' : ''}">${l}</button>`).join('');
-  const who = (r, big) => `<span class="pn">${r.image ? `<span class="cimg${big ? ' big' : ''}"><img src="${esc(r.image)}" alt="" loading="lazy"></span>` : `<span class="pic none">${esc(r.name[0])}</span>`}<span><b>${esc(r.name)}</b><div class="muted small">${esc(r.world || '')} · ${esc(r.cls || '')} · Lv.${r.level || '-'}</div></span></span>`;
+  const who = (r, big) => `<span class="pn">${r.image ? `<span class="cimg${big ? ' big' : ''}" data-cpic="${esc(r.name)}" title="눌러서 크게 보기"><img src="${esc(r.image)}" alt="" loading="lazy"></span>` : `<span class="pic none">${esc(r.name[0])}</span>`}<span><b>${esc(r.name)}</b><div class="muted small">${esc(r.world || '')} · ${esc(r.cls || '')} · Lv.${r.level || '-'}</div></span></span>`;
   const top = rows.slice(0, 3);
   $('#crTop').innerHTML = top.length && !q && CR.sort === 'total' ? `<div class="top3 noext">${top.map((r, i) => i === 0
     ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">1등 · 캐릭터 가치</div><div class="nm1">${who(r, true)}</div><div><span class="v">${mesoC(r.total)}</span></div>
@@ -3262,6 +3290,15 @@ function renderCrank() {
       <div class="ic-b">${bar(r)}</div><div class="ic-m">장비 ${mesoC(Number(r.equip))} · 심볼 ${mesoC(Number(r.symbol))} · HEXA ${fp ? mesoC(r.hexa) : r.frag.toLocaleString() + '조각'} · ${ago(r.updated_at)}</div></article>`; }).join('') || '<div class="muted">아직 올라온 캐릭터가 없어요</div>';
   $('#crNote').innerHTML = `총 가치 = 장비(경매장 가격 우선, 없으면 추정 시세 · 보스 프리셋) + 심볼 강화에 쓴 메소 + HEXA에 쓴 솔 에르다 조각 × ${fp ? `조각 시세 ${mesoC(fp.p)} (${esc(fp.src)})` : '조각 시세(아직 없어서 HEXA는 빼고 셈)'}. ` +
     `장난감 › 내 캐릭터 가치에서 캐릭터를 불러와 계산이 끝나면 자동으로 올라가고, 다시 불러오면 갱신돼요. 거래 그룹(${esc($('#group').selectedOptions[0]?.textContent || '')})별로 따로 매겨요. 이름을 누르면 그 캐릭터의 가치 내역을 볼 수 있어요.`;
+}
+function cpicOpen(o) {   // 캐릭터 그림 크게: o = { name, image, world, cls, level, total, equip, symbol, hexa, frag, rank }
+  $('#cpicTitle').textContent = o.name;
+  const k = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+  $('#cpicBody').innerHTML = `<div class="cpic-box"><img src="${esc(o.image)}" alt="${esc(o.name)}"></div>
+    <div class="muted" style="margin-top:8px;text-align:center">${esc(o.world || '')} · ${esc(o.cls || '')} · Lv.${o.level || '-'}${o.rank ? ` · 캐릭터 랭킹 ${o.rank}위` : ''}</div>
+    ${o.total != null ? `<div class="cpic-k">${k('총 가치', mesoC(o.total))}${k('장비', mesoC(o.equip))}${k('심볼', mesoC(o.symbol))}${k('HEXA', o.hexa ? mesoC(o.hexa) : (o.frag || 0).toLocaleString() + '조각')}</div>` : ''}
+    ${o.go ? `<div style="text-align:right;margin-top:10px"><button class="btn primary" data-cpic-go="${esc(o.name)}">가치 내역 보기</button></div>` : ''}`;
+  $('#cpic').showModal();
 }
 function crOpen(name) {   // 랭킹에서 누르면 내 캐릭터 가치로
   ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); $('#cvName').value = name; render(); cvLoad(false); scrollTo(0, 0);
@@ -3399,7 +3436,7 @@ function cvRender() {
   if ($('#cvName').value.trim() === '') $('#cvName').value = C.name;
   if (document.activeElement !== $('#cvFrag')) $('#cvFrag').value = LS.get('cvFrag', '') || '';
   const t = new Date(C.fetched_at || Date.now());
-  const head = `<div class="fg-char-head"><img src="${esc(C.image || '')}" alt=""><div><b style="font-size:15px">${esc(C.name)}</b> <span class="muted">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</span><br>
+  const head = `<div class="fg-char-head">${C.image ? `<span class="cimg xl" data-cvpic="1" title="눌러서 크게 보기"><img src="${esc(C.image)}" alt=""></span>` : ''}<div><b style="font-size:15px">${esc(C.name)}</b> <span class="muted">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</span><br>
     <span class="muted">전투력 ${Number(C.stat && C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span></div></div>` +
     (presetInfo(C0).length > 1 ? `<div class="pset-row">${presetBar(C0)}<label class="c small"><input type="checkbox" id="cvAll"${allP ? ' checked' : ''}> 프리셋 전체 합치기 <span class="muted">(다른 프리셋에만 있는 템도 장비 가치에, 같은 템은 한 번)</span></label></div>${presetNote(C, C0)}` : '');
   if (!C.symbols && !C.hexa) { box.innerHTML = head + '<div class="muted">예전에 불러온 정보라 심볼·HEXA가 없어요 — 새로고침을 눌러 주세요</div>'; return; }
@@ -3882,6 +3919,7 @@ function fgAct(act) {
   fgSave(); fgRender(fx);
 }
 document.querySelector('#tab-toy').addEventListener('click', (e) => {
+  if (e.target.closest('[data-cvpic]') && CV.data) { const C = CV.data; cpicOpen({ name: C.name, image: C.image, world: C.world, cls: C.cls, level: C.level }); return; }
   const xr = e.target.closest('tr[data-xk]');
   if (xr && !e.target.closest('a,button,input,select')) {
     const k = xr.dataset.xk; XOPEN.has(k) ? XOPEN.delete(k) : XOPEN.add(k);
