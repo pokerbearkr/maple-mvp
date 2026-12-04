@@ -251,7 +251,9 @@
   .cv-ct thead tr + tr th:first-child { text-align: right; }
   .cv-ct thead th[rowspan] { vertical-align: bottom; }
   .cv-ct .rem { background: color-mix(in srgb, var(--c-hx) 7%, transparent); }
-  .cv-ct tr.dimr td { color: var(--sub); } .cv-ct tr.dimr .cv-ic.none { opacity: .6; }
+  .cv-ct tr.dimr td { color: var(--sub); } .cv-ct tr.dimr .cv-ic { opacity: .55; }
+  .cv-ic.hexg { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 800;
+                background: var(--c-hx); clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); border-radius: 0; }
   .cv-ct .bar1 { display: inline-block; width: 46px; height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--line) 80%, transparent); overflow: hidden; vertical-align: 2px; margin-left: 5px; }
   .cv-ct .bar1 i { display: block; height: 100%; }
   @media (max-width: 800px) { .cv-top { grid-template-columns: 1fr 1fr 1fr; } .cv-top > :first-child { grid-column: 1 / -1; } .cv-v { font-size: 18px; } }
@@ -3072,6 +3074,12 @@ HEXA_COST['솔 헤카테'] = HEXA_COST['솔 야누스'];
 const HEXA_STAT_FRAG = (m) => (m <= 2 ? 10 : m <= 6 ? 20 : m <= 8 ? 30 : 50);   // HEXA 스탯 강화 1번에 드는 조각(메인 스탯 레벨별)
 // 심볼 성장치: 레벨 n→n+1에 아케인 n²+11개, 어센틱·그랜드 어센틱 9n²+20n개 (넥슨 API 필요 성장치와 일치)
 const symNeed = (kind, n) => (/아케인/.test(kind) ? n * n + 11 : 9 * n * n + 20 * n);
+const NXI = 'https://open.api.nexon.com/static/maplestory/';
+const SYM_ICON = { '소멸의 여로': 'JHOA', '츄츄 아일랜드': 'JHOD', '레헬른': 'JHOC', '아르카나': 'JHOF', '모라스': 'JHOE', '에스페라': 'JHOH',
+  '세르니움': 'IHOB', '아르크스': 'IHOA', '오디움': 'IHOD', '도원경': 'IHOC', '아르테리아': 'IHOF', '카르시온': 'IHOE', '탈라하트': 'PHOB', '기어드락': 'PHOA' };
+const symIcon = (r) => SYM_ICON[r] ? NXI + 'item/icon/KEID' + SYM_ICON[r] : null;
+const HEXA_ICON = { '솔 야누스': 'KAPCLHPBMA', '솔 헤카테': 'KAPCLHPBMF', 'HEXA 스탯': 'KAPCLAPBMA' };
+const hexaIconFix = (n) => HEXA_ICON[n] ? NXI + 'skill/icon/' + HEXA_ICON[n] : null;
 const SYM_REQ = { '소멸의 여로': 200, '츄츄 아일랜드': 210, '레헬른': 220, '아르카나': 225, '모라스': 230, '에스페라': 235, '세르니움': 260, '아르크스': 265, '오디움': 270, '도원경': 275, '아르테리아': 280, '카르시온': 285, '탈라하트': 290, '기어드락': 295 };
 const symKind = (r) => SYM_REQ[r] < 260 ? '아케인심볼' : SYM_REQ[r] < 290 ? '어센틱심볼' : '그랜드 어센틱심볼';
 function cvSymbols(C) {   // → [{ kind, region, level, max, done, left, growth, need, toNext, toMax }] — 아직 없는 심볼도(넥슨은 가진 것만 줌)
@@ -3084,18 +3092,18 @@ function cvSymbols(C) {   // → [{ kind, region, level, max, done, left, growth
       need = x.need || symNeed(kind, lv); toNext = Math.max(0, need - (x.growth || 0)); toMax = toNext;
       for (let n = lv + 1; n < max; n++) toMax += symNeed(kind, n);
     }
-    return { kind, region, level: x.level, max, done: sum(t.slice(0, lv - 1)), left: sum(t.slice(lv - 1)), icon: x.icon, growth: x.growth || 0, need, toNext, toMax };
+    return { kind, region, level: x.level, max, done: sum(t.slice(0, lv - 1)), left: sum(t.slice(lv - 1)), icon: x.icon || symIcon(region), growth: x.growth || 0, need, toNext, toMax };
   });
   const got = new Set(have.map((x) => x.region));
   const lacking = Object.keys(SYM_COST).filter((r) => !got.has(r)).map((r) => {   // 받으면 1레벨부터
     const kind = symKind(r), t = SYM_COST[r], max = t.length + 1;
     let toMax = 0; for (let n = 1; n < max; n++) toMax += symNeed(kind, n);
-    return { kind, region: r, level: 0, max, done: 0, left: t.reduce((p, c) => p + c, 0) * 1000, toMax, lacking: true, req: SYM_REQ[r], canGet: (C.level || 0) >= SYM_REQ[r] };
+    return { kind, region: r, level: 0, max, done: 0, left: t.reduce((p, c) => p + c, 0) * 1000, toMax, lacking: true, req: SYM_REQ[r], canGet: (C.level || 0) >= SYM_REQ[r], icon: symIcon(r) };
   });
   return [...have, ...lacking];
 }
-function cvHexa(C) {   // → { cores: [{ name, type, level, se, fr, rse, rfr, icon, note }], stats: [...], se, fr, rse, rfr }
-  const icons = C.hexaIcons || {}, iconOf = (c) => (c.skills || []).map((k) => icons[k]).find(Boolean) || icons[c.name] || null;
+function cvHexa(C, cls) {   // cls: 같은 직업 캐릭터들이 연 코어 [{ name, type, icon }] → { cores: [...], stats: [...], se, fr, rse, rfr }
+  const icons = C.hexaIcons || {}, iconOf = (c) => (c.skills || []).map((k) => icons[k]).find(Boolean) || icons[c.name] || hexaIconFix(c.name) || null;
   const sumT = (t, a, b) => { let se = 0, fr = 0; for (let i = a; i < Math.min(b, t.length); i++) { se += t[i][0]; fr += t[i][1]; } return [se, fr]; };
   let nSkill = 0;
   const cores = (C.hexa || []).filter((c) => c.level > 0).map((c) => {
@@ -3117,7 +3125,16 @@ function cvHexa(C) {   // → { cores: [{ name, type, level, se, fr, rse, rfr, i
   for (const [ty, n] of [['마스터리 코어', 4], ['강화 코어', 4]]) for (let k = has((c) => c.type === ty); k < n; k++) miss.push({ name: ty, type: ty, t: HEXA_COST[ty] });
   for (const nm of ['솔 야누스', '솔 헤카테']) if (!has((c) => c.name === nm)) miss.push({ name: nm, type: '공용 코어', t: HEXA_COST[nm] });
   if (!has((c) => c.type === '공용 코어' && !HEXA_COST[c.name])) miss.push({ name: '직업군 공용 코어', type: '공용 코어', t: HEXA_COST['공용 코어'] });
-  for (const m of miss) { const [rse, rfr] = sumT(m.t, 0, 30); cores.push({ name: m.name, type: m.type, level: 0, se: 0, fr: 0, rse, rfr, missing: true, icon: null }); }
+  const used = new Set(cores.map((c) => c.name));
+  for (const m of miss) {
+    const [rse, rfr] = sumT(m.t, 0, 30);
+    let name = m.name, icon = hexaIconFix(m.name), known = !!icon;
+    if (!icon && cls) {   // 같은 직업 캐릭터가 연 같은 종류 코어 중 이 캐릭터에 없는 것
+      const r = cls.find((x) => x.type === m.type && !used.has(x.name) && !HEXA_COST[x.name]);
+      if (r) { name = r.name; icon = r.icon; known = true; used.add(r.name); }
+    }
+    cores.push({ name, type: m.type, level: 0, se: 0, fr: 0, rse, rfr, missing: true, known, icon });
+  }
   // HEXA 스탯: 코어마다 20번 강화. 메인이 고르게 오른다고 보고 그때 메인 레벨의 비용(다시 돌린 조각은 모름)
   const F = (n, m) => { let f = 0; for (let i = 0; i < n; i++) f += HEXA_STAT_FRAG(Math.floor(i * m / Math.max(n, 1))); return f; };
   const stats = [];
@@ -3125,7 +3142,7 @@ function cvHexa(C) {   // → { cores: [{ name, type, level, se, fr, rse, rfr, i
     const x = (list || [])[0], [m, a, b] = (x && x.lv) || [0, 0, 0], n = m + a + b;
     const on = !!x && (n > 0 || x.grade > 0), mEnd = n ? Math.min(10, Math.round(m * 20 / n)) : 5;
     const fr = on ? 10 + F(n, m) : 0, total = 10 + F(20, Math.max(mEnd, m));
-    stats.push({ core: ci + 1, on, main: x && x.main, s1: x && x.s1, s2: x && x.s2, lv: [m, a, b], se: on ? 5 : 0, fr, rse: on ? 0 : 5, rfr: Math.max(0, total - fr), icon: icons['HEXA 스탯'] || null });
+    stats.push({ core: ci + 1, on, main: x && x.main, s1: x && x.s1, s2: x && x.s2, lv: [m, a, b], se: on ? 5 : 0, fr, rse: on ? 0 : 5, rfr: Math.max(0, total - fr), icon: icons['HEXA 스탯'] || hexaIconFix('HEXA 스탯') });
   });
   const add = (k) => cores.reduce((p, c) => p + (c[k] || 0), 0) + stats.reduce((p, c) => p + (c[k] || 0), 0);
   return { cores, stats, se: add('se'), fr: add('fr'), rse: add('rse'), rfr: add('rfr') };
@@ -3138,7 +3155,15 @@ function cvFragPrice() {   // 솔 에르다 조각 1개 메소: 직접 넣은 �
   const p = ui.basis === 'sold' ? (pr.sold_median || pr.list_min) : (pr.list_min || pr.sold_median);
   return p ? { p, src: `경매장 ${ui.basis === 'sold' ? '판매완료 중앙값' : '판매중 최저가'} · ${ago(pr.collected_at)}` } : null;
 }
-const CV = { data: LS.get('cvChar', null) };
+const CV = { data: LS.get('cvChar', null), cls: {} };
+function cvClsCores(cls) {   // 같은 직업 캐릭터들이 연 HEXA 코어(이름·종류·그림) — 한 번 불러와서 기억
+  if (!cls || DEMO) return null;
+  if (CV.cls[cls] === undefined) {
+    CV.cls[cls] = null;
+    api.rpc('hexa_class_cores', { p_cls: cls }).then((rows) => { CV.cls[cls] = rows || []; cvRender(); }).catch(() => { CV.cls[cls] = []; });
+  }
+  return CV.cls[cls];
+}
 async function cvLoad(fresh) {
   const name = $('#cvName').value.trim();
   if (!name) return toast('캐릭터 이름을 넣어주세요');
@@ -3155,7 +3180,7 @@ function cvRender() {
   const head = `<div class="fg-char-head"><img src="${esc(C.image || '')}" alt=""><div><b style="font-size:15px">${esc(C.name)}</b> <span class="muted">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</span><br>
     <span class="muted">전투력 ${Number(C.stat && C.stat['전투력'] || 0).toLocaleString()} · 넥슨 데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span></div></div>`;
   if (!C.symbols && !C.hexa) { box.innerHTML = head + '<div class="muted">예전에 불러온 정보라 심볼·HEXA가 없어요 — 새로고침을 눌러 주세요</div>'; return; }
-  const fp = cvFragPrice(), sy = cvSymbols(C), hx = cvHexa(C);
+  const fp = cvFragPrice(), sy = cvSymbols(C), hx = cvHexa(C, cvClsCores(C.cls));
   const symM = sy.reduce((p, x) => p + x.done, 0), symLeft = sy.reduce((p, x) => p + x.left, 0);
   const hxM = fp ? hx.fr * fp.p : null;
   const w = FG.data.black ? vsWorth(C) : null;
@@ -3171,8 +3196,8 @@ function cvRender() {
     ${tile('HEXA', 'var(--c-hx)', hxM, (fp ? `조각 ${hx.fr.toLocaleString()}개 × ${mesoC(fp.p)}` : `조각 ${hx.fr.toLocaleString()}개 — 조각 시세를 넣어 주세요`) + `<br>만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` (${mesoC(hx.rfr * fp.p)})` : ''}`)}
   </div>`;
   // 심볼 표
-  const ic = (u, l) => u ? `<img class="cv-ic" src="${esc(u)}" alt="" loading="lazy">` : `<span class="cv-ic none">${esc((l || '?')[0])}</span>`;
-  const symRows = sy.map((x) => x.lacking ? `<tr class="dimr"><td class="nm"><span class="cv-nm">${ic(null, x.region)}<span><b>${esc(x.region)}</b><div class="muted">${esc(x.kind)} · ${x.canGet ? '아직 안 받음' : `Lv.${x.req}부터`}</div></span></span></td><td class="lv">없음</td>
+  const ic = (u, l, hex) => u ? `<img class="cv-ic" src="${esc(u)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;cv-ic none&quot;>${esc((l || '?')[0])}</span>'">` : hex ? `<span class="cv-ic hexg">${esc((l || '?')[0])}</span>` : `<span class="cv-ic none">${esc((l || '?')[0])}</span>`;
+  const symRows = sy.map((x) => x.lacking ? `<tr class="dimr"><td class="nm"><span class="cv-nm">${ic(x.icon, x.region)}<span><b>${esc(x.region)}</b><div class="muted">${esc(x.kind)} · ${x.canGet ? '아직 안 받음' : `Lv.${x.req}부터`}</div></span></span></td><td class="lv">없음</td>
     <td title="받으면 1레벨부터">${x.canGet ? '받으면 1레벨' : `Lv.${x.req}부터`}</td><td>${x.toMax.toLocaleString()}개</td><td class="muted">-</td><td class="rem">${mesoT(x.left)}</td></tr>` : `<tr><td class="nm"><span class="cv-nm">${ic(x.icon, x.region)}<span><b>${esc(x.region)}</b><div class="muted">${esc(x.kind)}</div></span></span></td><td class="lv">${x.level}${x.max ? ` / ${x.max}` : ''}<span class="bar1"><i style="width:${x.max ? Math.round(x.level / x.max * 100) : 0}%;background:var(--c-sym)"></i></span></td>
     ${x.unk ? '<td colspan="3" class="muted">표 없음</td>' : x.level >= x.max ? '<td class="muted">만렙</td><td class="muted">-</td>' :
       `<td title="지금 ${x.growth.toLocaleString()} / 필요 ${x.need.toLocaleString()}"><b>${x.toNext.toLocaleString()}개</b><div class="muted">${x.growth.toLocaleString()} / ${x.need.toLocaleString()}</div></td><td><b>${x.toMax.toLocaleString()}개</b></td>`}
@@ -3183,7 +3208,7 @@ function cvRender() {
   const fm = (fr) => fp && fr ? mesoT(fr * fp.p) : fr ? '-' : '<span class="muted">-</span>';
   const n0z = (v) => v ? v.toLocaleString() : '<span class="muted">-</span>';
   const lvBar = (lv, mx) => `${lv} / ${mx}<span class="bar1"><i style="width:${Math.round(lv / mx * 100)}%;background:var(--c-hx)"></i></span>`;
-  const coreRows = hx.cores.map((c) => `<tr class="${c.missing ? 'dimr' : ''}"><td class="nm"><span class="cv-nm">${ic(c.icon, c.name)}<span><b>${esc(c.name)}</b><div class="muted">${esc(c.type)}${c.missing ? ' · 아직 안 염' : c.note ? ' · ' + esc(c.note) : ''}</div></span></span></td><td class="lv">${lvBar(c.level, 30)}</td>
+  const coreRows = hx.cores.map((c) => `<tr class="${c.missing ? 'dimr' : ''}"><td class="nm"><span class="cv-nm">${ic(c.icon, c.missing && !c.known ? c.type : c.name, true)}<span><b>${esc(c.name)}</b><div class="muted">${esc(c.type)}${c.missing ? ' · 아직 안 염' : c.note ? ' · ' + esc(c.note) : ''}</div></span></span></td><td class="lv">${lvBar(c.level, 30)}</td>
     ${c.unk ? '<td colspan="6" class="muted">비용표 없음</td>' : `<td>${n0z(c.se)}</td><td>${n0z(c.fr)}</td><td>${fm(c.fr)}</td><td class="rem">${n0z(c.rse)}</td><td class="rem">${n0z(c.rfr)}</td><td class="rem">${fm(c.rfr)}</td>`}</tr>`).join('');
   const statRows = hx.stats.map((x) => `<tr class="${x.on ? '' : 'dimr'}"><td class="nm"><span class="cv-nm">${ic(x.icon, 'H')}<span><b>HEXA 스탯 ${['Ⅰ', 'Ⅱ', 'Ⅲ'][x.core - 1] || x.core}</b><div class="muted"${x.on ? ` title="메인 ${esc(x.main)} ${x.lv[0]} · ${esc(x.s1)} ${x.lv[1]} · ${esc(x.s2)} ${x.lv[2]}">${esc(x.main)} ${x.lv[0]} · ${esc(x.s1)} ${x.lv[1]} · ${esc(x.s2)} ${x.lv[2]}` : '>아직 안 염'}</div></span></span></td>
     <td class="lv">${lvBar(x.lv[0] + x.lv[1] + x.lv[2], 20)}</td><td>${n0z(x.se)}</td><td title="다시 돌린 횟수는 모르니 강화 횟수만큼만 돌렸다고 본 최소치">${x.fr ? '~' + x.fr.toLocaleString() : n0z(0)}</td><td>${fm(x.fr)}</td>
