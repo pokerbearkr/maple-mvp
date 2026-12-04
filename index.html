@@ -2847,7 +2847,9 @@ function vsStatsHtml(A, B) {
 // ----- 장비 프리셋: 사냥·드메셋을 끼고 로그아웃해도 보스 프리셋으로 계산 -----
 // 넥슨 기본 장비 = 마지막에 끼고 있던 것. 프리셋 1~3도 같이 받아서, 아이템 드롭률·메소 획득량 줄이 가장 적은 프리셋을 기본으로(같으면 지금 착용)
 const DROP_RE = /아이템 드롭률|메소 획득량/;
-const dropLines = (its) => its.reduce((a, x) => a + [...(x.pot || []), ...(x.add || [])].filter((l) => DROP_RE.test(l)).length, 0);
+const dropKey = (pot) => { let d = 0, m = 0; for (const l of pot || []) { if (/^아이템 드롭률 \+\d+%$/.test(l)) d++; else if (/^메소 획득량 \+\d+%$/.test(l)) m++; } return d || m ? `${d}${m}` : ''; };   // 잠재 드롭·메획 줄 수 ('20' = 드드, '11' = 드메, '02' = 메메) — 레전드리 20%만 있음
+const dropName = (k) => k ? (+k[0] ? `드롭 ${k[0]}줄` : '') + (+k[0] && +k[1] ? ' · ' : '') + (+k[1] ? `메획 ${k[1]}줄` : '') : '';
+const dropLines =(its) => its.reduce((a, x) => a + [...(x.pot || []), ...(x.add || [])].filter((l) => DROP_RE.test(l)).length, 0);
 function itemSig(x, slot = true) { return [slot ? x.slot : '', x.name, x.star, x.potG, (x.pot || []).join('/'), x.addG, (x.add || []).join('/'), JSON.stringify(x.addo || {}), x.scroll].join('|'); }
 const PRESET_SEL = LS.get('presetSel', {});
 function presetInfo(C) {   // → [{ no, items, drop, cur }]
@@ -2969,17 +2971,17 @@ function mkNx(r, x) {   // 거래 → 넥슨 장비 모양 (툴팁 합계는 기
 function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데미지 차이가 작은 같은 이름 판매완료 → 중앙값
   const rows = MK.data.get(x.name); if (!rows) return null;
   if (!rows.length) return { n: 0, all: 0 };
-  const key = [C.name, C.viewPreset || '', itemSig(x), def, rows.length].join('|'); if (MK.cache.has(key)) return MK.cache.get(key);
+  const key = [C.name, C.viewPreset || '', itemSig(x), def, rows.length, CAL.data && CAL.key === `${ui.group}|${COST_MODE}` ? CAL.data.at : 0].join('|'); if (MK.cache.has(key)) return MK.cache.get(key);
   let res = { n: 0, all: rows.length };
   const cs = clsStats(C.cls, C.stat);
   if (cs) {
     const rem = charSwap(C, [{ nx: null, slot: x.slot }], def), own = rem && !rem.error ? Math.max(0, 1 - rem.itemRatio) : 0;   // 이 템이 맡은 데미지 몫
     const tol = Math.max(0.0015, Math.min(0.01, own * 0.1)), near = [];   // 몫의 10% (0.15% ~ 1%)
     // 데미지가 같아도 메인 잠재가 좋은 템이 훨씬 비싸서(에디로 채운 데미지와 값이 다름): 잠재 등급·에디 등급(에픽 이하·없음은 하나로)이 같고 메인 잠재 점수가 ±20% 안인 것만
-    const myP = VS_G[x.potG] || 0, myA = VS_G[x.addG] || 0, gP = potGoal(x.pot || [], cs);
+    const myP = VS_G[x.potG] || 0, myA = VS_G[x.addG] || 0, gP = potGoal(x.pot || [], cs), myD = gP && gP.drop ? dropKey(x.pot) : '';   // 드메템: 드롭·메획 줄 수가 똑같은 것만 (드드 91억 · 드메 60억 · 메메 35억)
     const scP = (lines) => gP ? (lines || []).reduce((t, l) => t + (gP.w[famOf(l)] || 0) * numOf(l), 0) : 0;
     const same = (r) => (myP <= 2 ? (r.pot_grade || 0) <= 2 : r.pot_grade === myP) && (myA <= 2 ? (r.add_grade || 0) <= 2 : r.add_grade === myA)
-      && (!gP || Math.abs(scP(r.pot) - gP.sum) <= gP.sum * 0.2 + 1e-9);
+      && (!gP || (myD ? dropKey(r.pot) === myD : Math.abs(scP(r.pot) - gP.sum) <= gP.sum * 0.2 + 1e-9));
     for (const r of rows) {
       if (!r.st || !r.st.t || !same(r)) continue;
       const g = charSwap(C, [{ nx: mkNx(r, x), slot: x.slot }], def); if (!g || g.error) continue;
@@ -2989,9 +2991,9 @@ function mkMatch(x, C, def = vsDefNow()) {   // 내 템 대신 끼웠을 때 데
     const top = near.slice(0, 9);
     res.tol = tol;
     if (top.length) {
-      const ps = top.map((o) => Number(o.r.price)).sort((a, b) => a - b), h = ps.length >> 1;
+      const ps = top.map((o) => Number(o.r.price) / tradePrem(o.r)).sort((a, b) => a - b), h = ps.length >> 1;   // 무교 스타포스 템은 1회 교환 기준으로 낮춰서
       res = { ...res, med: ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2, n: ps.length, lo: ps[0], hi: ps[ps.length - 1],
-        list: top.map((o) => ({ p: Number(o.r.price), t: o.r.traded_at, star: o.r.star, pg: o.r.pot_grade, pot: o.r.pot || [], ag: o.r.add_grade, add: o.r.add || [], d: o.d })) };
+        list: top.map((o) => ({ p: Number(o.r.price), pr: tradePrem(o.r), t: o.r.traded_at, star: o.r.star, pg: o.r.pot_grade, pot: o.r.pot || [], ag: o.r.add_grade, add: o.r.add || [], d: o.d })) };
     }
   }
   MK.cache.set(key, res); return res;
@@ -3040,8 +3042,13 @@ function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제�
   const m = (o) => { const t = {}; for (const [k, v] of Object.entries(o || {})) if (CAL_EK[k]) t[CAL_EK[k]] = String(v); return t; };
   const lv = (Number(st.lv) || 0) + (Number(st.e && st.e.reduceReq) || 0);
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
-    pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0 };
+    pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0, once: st.once };   // once: 1 = 1회 교환(가위 쓴 템), 0 = 무한 교환
 }
+const calStarB = (s) => !s ? '0' : s < 17 ? '1-16' : s < 22 ? '17-21' : '22+';
+const calMain = (x) => { const cs = calCs(x); return cs && cs.mains && cs.mains.length === 1 ? cs.mains[0] : null; };   // 공용 템을 사는 사람의 주스탯 (해적처럼 둘이면 null)
+const calAdjKey = (x, grp) => grp === '드메' ? x.name + '|드메' : x.name;   // 같은 이름이라도 드메템은 시장이 따로
+// 무교(무한 교환) 스타포스 템 가격 → 1회 교환 기준 (캐릭터가 낀 템은 팔려면 가위를 써야 해서 1회 교환과 같음)
+const tradePrem = (r) => { const d = CAL.data; return r && r.st && r.st.once === 0 && r.star > 0 && d && d.prem && CAL.key === `${ui.group}|${COST_MODE}` ? d.prem[calStarB(r.star)] || 1 : 1; };
 function calCurve(pts, per = 25, maxB = 9) {   // [[X, Y]] → 구간 중앙값 점들 (같은 개수씩 최대 maxB구간, 단조 증가)
   if (pts.length < 30) return null;
   pts.sort((a, b) => a[0] - b[0]);
@@ -3079,7 +3086,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 11 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 12 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
@@ -3094,35 +3101,78 @@ async function calBuild() {
     const rows = CAL.rows, md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
     const np = {}; for (const r of rows) if (!r.star && !r.pot_grade && !r.add_grade && !(r.st && r.st.sc)) (np[r.name] = np[r.name] || []).push(Number(r.price));
     const nj = {}; for (const [n, a] of Object.entries(np)) if (a.length >= 3) nj[n] = Math.round(md(a));
-    const pts = {}, add = (k, p) => (pts[k] = pts[k] || []).push(p), seen = [];
+    const P1 = [], seen = [];   // P1: [곡선 키, X, 빼는 값(노작+스타포스…), 가격, 무교 스타포스 구간]
     for (let i = 0; i < rows.length; i++) {
       if (i && i % 300 === 0) await new Promise((r) => setTimeout(r, 0));   // 화면이 멈추지 않게 나눠서
       const r = rows[i]; if (CAL_NOTRADE.test(r.name)) continue;
       const x = calTradeX(r); if (!x) continue;
       const v = nxValue(x, { cs: calCs(x) }); if (!v || v.unk) continue;
-      const X = v.pot + v.add + v.fl, Y = Number(r.price) - (nj[r.name] || 0) - v.sf, g = calGrade(r.pot_grade || 0);
-      const grp = calGroup(x); seen.push([r.name, Number(r.price), x]);
-      if (grp === '무보엠') add('S|무보엠', [calScore(x), Number(r.price) - (nj[r.name] || 0) - v.sf - v.fl]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
-      else { add(`${g}|${grp}`, [X, Y]); if (grp !== '드메') add(`${g}|*`, [X, Y]); }
+      const P = Number(r.price), n0 = nj[r.name] || 0, g = calGrade(r.pot_grade || 0), grp = calGroup(x), b = x.once === 0 && x.star > 0 ? calStarB(x.star) : null;
+      seen.push([r.name, P, x]);
+      if (grp === '드메') P1.push(['D|' + dropKey(x.pot), 0, n0 + v.sf, P, b]);   // 드메: 드롭·메획 줄 조합별 시세 (큐브값과 시장가가 너무 달라서)
+      else if (grp === '무보엠') P1.push(['S|무보엠', calScore(x), n0 + v.sf + v.fl, P, b]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
+      else { const X = v.pot + v.add + v.fl; P1.push([`${g}|${grp}`, X, n0 + v.sf, P, b], [`${g}|*`, X, n0 + v.sf, P, b]); }
     }
-    const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
+    const mkCurves = (prem) => {
+      const pts = {}, dp = {};
+      for (const [k, X, base, P, b] of P1) {
+        const Y = P / ((b && prem[b]) || 1) - base;
+        if (k.startsWith('D|')) (dp[k.slice(2)] = dp[k.slice(2)] || []).push(Y); else (pts[k] = pts[k] || []).push([X, Y]);
+      }
+      const curves = {}; for (const [k, a] of Object.entries(pts)) { const cv = k.startsWith('S|') ? calCurveS(a) : calCurve(a); if (cv && (cv.length >= 3 || k.endsWith('|*'))) curves[k] = cv; }   // 묶음 곡선이 평평하게 뭉치면(3점 미만) 등급 전체 곡선을 씀
+      // 드메 조합표: 조합별 중앙값. 거래가 적은 조합(3줄 등)은 두 줄 조합에서 나온 줄당 값(드롭 = 드드 ÷ 2, 메획 = 메메 ÷ 2)과 8건 몫으로 섞음
+      const tab = {}; for (const [k, a] of Object.entries(dp)) if (k) tab[k] = [md(a), a.length];
+      const per = (two, one) => tab[two] && tab[two][1] >= 8 ? tab[two][0] / 2 : tab[one] ? tab[one][0] : 0;
+      const drop = { dv: Math.round(per('20', '10')), mv: Math.round(per('02', '01')), tab: {}, n: {} };
+      for (const [k, [m, n]] of Object.entries(tab)) { const fb = +k[0] * drop.dv + +k[1] * drop.mv; drop.tab[k] = Math.round(Math.max(0, (n * m + 8 * fb) / (n + 8))); drop.n[k] = n; }
+      return { curves, drop };
+    };
+    let { curves, drop } = mkCurves({});
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 11, key, at: Date.now(), n: rows.length, nj, curves, zero, adj: {} };
+    CAL.key = key; CAL.data = { v: 12, key, at: Date.now(), n: rows.length, nj, curves, drop, zero, adj: {}, prem: {}, stat: {} };
+    // 무교 보정: 스타포스 템은 무교가 같은 스펙 1회 교환보다 비쌈 (17성 이상 대부분은 1회 교환). 추정 대비 비율 중앙값 차이 → 구간별 배율(무교 5건 이상, 적으면 1에 가깝게)
+    const rs = {};
+    for (let i = 0; i < seen.length; i++) {
+      if (i && i % 500 === 0) await new Promise((r) => setTimeout(r, 0));
+      const [, p, x] = seen[i]; if (!(x.star > 0) || x.once == null) continue;
+      const e = mkEst(x, true); if (!e || e.noTrade || !(e.est > 1e6)) continue;
+      const k = calStarB(x.star) + '|' + (x.once === 0 ? 0 : 1); (rs[k] = rs[k] || []).push(Math.log(p / e.est));
+    }
+    const prem = {};
+    for (const b of ['1-16', '17-21', '22+']) {
+      const a0 = rs[b + '|0'], a1 = rs[b + '|1']; if (!a0 || !a1 || a0.length < 5 || a1.length < 5) continue;
+      const f = Math.exp(Math.max(0, Math.min(Math.log(3), (md(a0) - md(a1)) * a0.length / (a0.length + 15))));
+      if (f > 1.03) prem[b] = Math.round(f * 1000) / 1000;
+    }
+    if (Object.keys(prem).length) { ({ curves, drop } = mkCurves(prem)); Object.assign(CAL.data, { curves, drop, prem }); }
     // 템별 보정: 같은 묶음이라도 마이스터 임모탈 링(시세의 2배)·이벤트 장신구(절반)처럼 템마다 시장이 달라서, 거래가 15건 이상이면
-    // 그 템 실거래 중앙값 비율 가격 ÷ 추정 시세를 곱함. 거래가 적을수록 1에 가깝게(k ÷ (k + 20)), 1/3 ~ 3배
-    // (반씩 나눠 검증: ±50% 안 66% → 71%, 그 밖의 장신구 36% → 50%, 무보엠 65% → 70%)
+    // 그 템 실거래 중앙값 비율 가격 ÷ 추정 시세를 곱함. 거래가 적을수록 1에 가깝게(k ÷ (k + 20)), 1/3 ~ 3배. 드메템은 같은 이름이라도 따로
     const lr = {};
     for (let i = 0; i < seen.length; i++) {
       if (i && i % 500 === 0) await new Promise((r) => setTimeout(r, 0));
-      const [n, p, x] = seen[i]; if (p < 3e8) continue;
+      const [, p, x] = seen[i]; if (p < 3e8) continue;
       const e = mkEst(x, true); if (!e || e.noTrade) continue;
       if (e.est < 1e7) continue;
-      (lr[n] = lr[n] || []).push(Math.log(p / e.est));
+      const k = calAdjKey(x, calGroup(x)); (lr[k] = lr[k] || []).push(Math.log(p / e.est));
     }
     for (const [n, a] of Object.entries(lr)) {
       if (a.length < 15) continue;
       const m = md(a), f = Math.exp(Math.max(Math.log(1 / 3), Math.min(Math.log(3), m * a.length / (a.length + 20))));
       if (Math.abs(Math.log(f)) > 0.05) CAL.data.adj[n] = Math.round(f * 1000) / 1000;
+    }
+    // 주스탯 보정: 공용 템(직업 템·드메템 제외)은 사는 직업 주스탯(STR·DEX·INT·LUK, 무보엠은 공·마)마다 시세가 달라서 묶음 × 주스탯별 남은 비율 (10건 이상, k ÷ (k + 40), 0.7 ~ 1.4배)
+    const sr = {};
+    for (let i = 0; i < seen.length; i++) {
+      if (i && i % 500 === 0) await new Promise((r) => setTimeout(r, 0));
+      const [n, p, x] = seen[i]; if (p < 3e8 || fgJob(n)) continue;
+      const grp = calGroup(x), mn = grp === '드메' ? null : calMain(x); if (!mn) continue;
+      const e = mkEst(x, 2); if (!e || e.noTrade || e.est < 1e7) continue;
+      (sr[grp + '|' + mn] = sr[grp + '|' + mn] || []).push(Math.log(p / e.est));
+    }
+    for (const [k, a] of Object.entries(sr)) {
+      if (a.length < 10) continue;
+      const f = Math.exp(Math.max(Math.log(0.7), Math.min(Math.log(1.4), md(a) * a.length / (a.length + 40))));
+      if (Math.abs(Math.log(f)) > 0.03) CAL.data.stat[k] = Math.round(f * 1000) / 1000;
     }
     LS.set('mkCal', CAL.data);
     setTimeout(() => { for (const f of CAL.wait) { try { f(); } catch (e) { console.error(e); } } CAL.wait.clear(); }, 0);   // 계산 중에 기다린 화면 전부 다시 그림
@@ -3130,19 +3180,23 @@ async function calBuild() {
   } catch (e) { return false; }
   finally { CAL.busy = false; }
 }
-function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj } 또는 null (보정 데이터 없으면). raw = 템별 보정 전(보정 계산용)
+function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 또는 null (보정 데이터 없으면). raw: true = 템별·주스탯 보정 전, 2 = 주스탯 보정 전 (보정 계산용)
   const d = CAL.data; if (!d || CAL.key !== `${ui.group}|${COST_MODE}`) return null;
   const v = nxValue(x, { cs: calCs(x) }); if (!v) return null;
   if (CAL_NOTRADE.test(x.name) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
   const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), X = v.pot + v.add + v.fl, nj = d.nj[x.name] || 0;
-  let cv, potM;
+  let cv, potM, dk = '';
   if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calFS(cv, calScore(x)) + v.fl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
-  else if (grp === '드메' && !d.curves[`${g}|드메`]) { cv = d.curves[`${g}|*`]; potM = cv ? calF(cv, v.add + v.fl) : v.add + v.fl; }   // 드메 곡선이 아직 없으면 드메 줄 값은 빼고
+  else if (grp === '드메' && d.drop && (dk = dropKey(x.pot))) { const t = d.drop.tab[dk]; potM = t != null ? t : +dk[0] * d.drop.dv + +dk[1] * d.drop.mv; cv = true; }   // 드메: 드롭·메획 줄 조합표 (없는 조합은 줄당 값 합)
+  else if (grp === '드메' && !d.curves[`${g}|드메`]) { cv = d.curves[`${g}|*`]; potM = cv ? calF(cv, v.add + v.fl) : v.add + v.fl; }
   else { cv = d.curves[`${g}|${grp}`] || d.curves[`${g}|*`]; potM = cv ? calF(cv, X) : X; }
-  const adj = raw ? 1 : (d.adj && d.adj[x.name]) || 1, est = (nj + v.sf + potM) * adj;
+  const prem = x.once === 0 && x.star > 0 && d.prem ? d.prem[calStarB(x.star)] || 1 : 1;   // 경매장 거래 중 무교 스타포스 템만 (캐릭터가 낀 템은 1회 교환 기준)
+  const adj = raw === true ? 1 : (d.adj && d.adj[calAdjKey(x, grp)]) || 1;
+  const mn = raw || grp === '드메' || fgJob(x.name) ? null : calMain(x), statF = mn && d.stat ? d.stat[grp + '|' + mn] || 1 : 1;
+  const f = adj * statF * prem, est = (nj + v.sf + potM) * f;
   let sf = v.sf;
-  if (adj !== 1 && v.sf + potM > 0 && est > nj) { const f2 = (est - nj) / (v.sf + potM); sf *= f2; potM *= f2; }   // 표가 맞아떨어지게 템별 보정은 노작 뺀 나머지 칸에 나눠 반영
-  return { nj, njKnown: x.name in d.nj, sf, potM, X, est, v, curveOk: !!cv, adj };
+  if (f !== 1 && v.sf + potM > 0 && est > nj) { const f2 = (est - nj) / (v.sf + potM); sf *= f2; potM *= f2; }   // 표가 맞아떨어지게 보정은 노작 뺀 나머지 칸에 나눠 반영
+  return { nj, njKnown: x.name in d.nj, sf, potM, X, est, v, curveOk: !!cv, adj, statF, main: mn, prem, dk };
 }
 function vsWorth(C) {   // 경매장 우선 합계: 데미지가 비슷한 매물이 있으면 경매장 중앙값, 없으면 추정 시세(보정 전엔 제작비)
   let t = 0, a = 0, b = 0;
@@ -3173,8 +3227,9 @@ function itemDetailHtml(x, C) {   // 장비 표에서 누르면: 아이템 툴�
   else if (v) {
     const drop = potGoal(x.pot || [], null);
     val = row('노작', e && e.njKnown ? mesoS(e.nj) : '-', '0성·잠재 없음 판매완료 중앙값') + row('스타포스', v.sf ? mesoS(v.sf) : '-', '제작비')
-      + row('잠재·에디·추옵', mesoS(e ? e.potM : v.pot + v.add + v.fl), `제작비 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)}${e && e.curveOk ? ' → 실거래로 보정' : ''}${drop && drop.drop ? ` (드메 ${drop.sum}% 기준)` : ''}`)
-      + (e && e.adj && e.adj !== 1 ? row('이 템 보정', '×' + e.adj, '이 템 실거래 비율') : '')
+      + row('잠재·에디·추옵', mesoS(e ? e.potM : v.pot + v.add + v.fl), `제작비 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)}${e && e.dk ? ` → 실거래 ${dropName(e.dk)} 조합 시세` : e && e.curveOk ? ' → 실거래로 보정' : ''}${drop && drop.drop && !(e && e.dk) ? ` (드메 ${drop.sum}% 기준)` : ''}`)
+      + (e && e.adj && e.adj !== 1 ? row('이 템 보정', '×' + e.adj, e.dk ? '이 템 드메 실거래 비율' : '이 템 실거래 비율') : '')
+      + (e && e.statF && e.statF !== 1 ? row('주스탯 보정', '×' + e.statF, `${calGroup(x) === '무보엠' ? (e.main === 'INT' ? '마력' : '공격력') : e.main} 템 실거래 비율`) : '')
       + row('추정 시세', `<span class="${m && m.med ? 'muted' : ''}">${mesoS(e ? e.est : rawCost(x, v))}</span>`, e ? '' : '보정 계산 전이라 제작비');
   } else val = '<div class="muted">이 부위는 가치 계산을 안 해요</div>';
   let mk = '';
@@ -3182,7 +3237,7 @@ function itemDetailHtml(x, C) {   // 장비 표에서 누르면: 아이템 툴�
   else if (!m.all) mk = '<div class="muted">아직 모은 판매완료 거래가 없어요</div>';
   else if (!m.med) mk = `<div class="muted">같은 이름 거래 ${m.all}건 중 잠재·에디 등급과 데미지가 비슷한 게 없어요</div>`;
   else mk = `<div class="xd-h">경매장 <b>${mesoS(m.med)}</b> <span class="muted">(비슷한 판매완료 ${m.n}건 중앙값, ${mesoS(m.lo)} ~ ${mesoS(m.hi)})</span></div>` +
-    `<table class="xd-tr"><tbody>${(m.list || []).map((r) => `<tr><td><b>${mesoS(r.p)}</b></td><td class="muted">${r.t ? new Date(r.t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : ''}</td><td>${r.star ? `★${r.star}` : ''}</td>
+    `<table class="xd-tr"><tbody>${(m.list || []).map((r) => `<tr><td><b>${mesoS(r.p)}</b></td><td class="muted">${r.t ? new Date(r.t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : ''}</td><td>${r.star ? `★${r.star}` : ''}${r.pr > 1 ? `<div class="muted" title="한 번도 안 낀 무한 교환 템이라 더 비쌈 — 중앙값엔 1회 교환 기준(÷${r.pr})으로 넣음">무교</div>` : ''}</td>
       <td class="xd-pl"><span class="${GRADE_C[CAL_GN[r.pg]] || ''}">${esc((r.pot || []).join(' · ') || '-')}</span>${(r.add || []).length ? `<br><span class="muted">에디 ${esc(r.add.join(' · '))}</span>` : ''}</td>
       <td class="muted" title="내 템 대신 끼웠을 때 데미지 차이">${r.d >= 0 ? '+' : ''}${(r.d * 100).toFixed(2)}%</td></tr>`).join('')}</tbody></table>`;
   return `<div class="xd-wrap">${card}<div class="xd-side"><div class="xd-vals">${val}</div>${mk}</div></div>`;
