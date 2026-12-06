@@ -111,6 +111,15 @@ window.__sim = (() => {
       est_on_covered3: sum(cov3, () => 'est'), auc_on_covered3: sum(cov3, () => 'auc', 1, 'auc'),
       auc_by_price: sum(cov3, (o) => priceB(o.est), 1, 'auc'), est_by_price: sum(cov3, (o) => priceB(o.est)) };
     res.fwdOld = report(RF.filter((o) => trN.has(o.n)));
+    res.blend = {};
+    for (const k of [1, 3, 6, 12]) {   // 경매장 n건이면 경매장 n/(n+k), 추정 k/(n+k)
+      const B = cov.map((o) => ({ ...o, bl: (o.an * o.auc + k * o.est) / (o.an + k) }));
+      res.blend['k' + k] = { all: sum(B, () => 'all', 1, 'bl'), byPrice: sum(B, (o) => priceB(o.est), 1, 'bl') };
+    }
+    res.blend.auc = { all: sum(cov, () => 'all', 1, 'auc'), byPrice: sum(cov, (o) => priceB(o.est), 1, 'auc') };
+    res.blend.est = { all: sum(cov, () => 'all'), byPrice: sum(cov, (o) => priceB(o.est)) };
+    res.blendN = {};
+    for (const nb of [[1, 2], [3, 5], [6, 9]]) { const C = cov.filter((o) => o.an >= nb[0] && o.an <= nb[1] && o.est >= 1e9); res.blendN[nb.join('-')] = { auc: sum(C, () => 'x', 1, 'auc').x, est: sum(C, () => 'x').x }; }
     // C. 전체로 다시 계산한 보정값 (12-04 값과 비교용)
     if (!(await build(all))) return { err: 'build failed (all)' };
     const d = E('CAL').data;
