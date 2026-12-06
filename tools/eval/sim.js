@@ -61,7 +61,7 @@ window.__sim = (() => {
     const names = sum(R, (o) => o.n, 15);
     const worst = Object.entries(names).sort((a, b) => Math.abs(b[1].bias) - Math.abs(a[1].bias)).slice(0, 15);
     const worstVal = Object.entries(names).map(([k, v]) => [k, v, R.filter((o) => o.n === k).reduce((t, o) => t + Math.abs(o.p - o.est), 0)]).sort((a, b) => b[2] - a[2]).slice(0, 12).map(([k, v, ae]) => [k, v, Math.round(ae / 1e8)]);
-    return { all: sum(R, () => 'all'), grp: sum(R, (o) => o.g), star: sum(R, (o) => starB(o.star)), price: sum(R, (o) => priceB(o.p)),
+    return { all: sum(R, () => 'all'), grp: sum(R, (o) => o.g), star: sum(R, (o) => starB(o.star)), price: sum(R, (o) => priceB(o.p)), priceE: sum(R, (o) => priceB(o.est)),
       drop: sum(R.filter((o) => o.dc), (o) => o.dc, 3), once: sum(R, (o) => o.once == null ? null : starB(o.star) + '|' + o.once, 5),
       stat: sum(R.filter((o) => !o.job && o.g !== '드메' && o.main), (o) => o.g + '|' + o.main, 15), worstBias: worst, worstValue: worstVal };
   }
@@ -109,7 +109,8 @@ window.__sim = (() => {
     res.auction = { test: AU.length, covered: cov.length, covered3: cov3.length,
       est_on_covered: sum(cov, () => 'est'), auc_on_covered: sum(cov, () => 'auc', 1, 'auc'),
       est_on_covered3: sum(cov3, () => 'est'), auc_on_covered3: sum(cov3, () => 'auc', 1, 'auc'),
-      auc_by_price: sum(cov3, (o) => priceB(o.p), 1, 'auc'), est_by_price: sum(cov3, (o) => priceB(o.p)) };
+      auc_by_price: sum(cov3, (o) => priceB(o.est), 1, 'auc'), est_by_price: sum(cov3, (o) => priceB(o.est)) };
+    res.fwdOld = report(RF.filter((o) => trN.has(o.n)));
     // C. 전체로 다시 계산한 보정값 (12-04 값과 비교용)
     if (!(await build(all))) return { err: 'build failed (all)' };
     const d = E('CAL').data;
