@@ -150,6 +150,25 @@ window.__sim = (() => {
     window.__CALCFG = null;
     return { rows: all.length, out };
   }
-  return { all, variants, S };
+  async function chars(names) {
+    if (!(await ensureFG())) return { err: 'no FG' };
+    if (!(await build(await rows()))) return { err: 'build' };
+    const out = {}, charFetch = E('charFetch'), charView = E('charView'), mkLoad = E('mkLoad'), vsWorth = E('vsWorth'), mkMatch = E('mkMatch'), mkEst = E('mkEst'), withExtra = E('withExtra');
+    let iw = null; try { iw = E('itemWorth'); } catch (e) { iw = null; }
+    for (const n of names) {
+      try {
+        const C = charView(await charFetch(n));
+        await mkLoad(C.items.map((x) => x.name));
+        const w = vsWorth(C);
+        out[n] = { t: w && Math.round(w.t / 1e8), a: w && w.a, b: w && w.b, items: C.items.filter((x) => x.slot !== '예비 특수 반지').map((x) => {
+          const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), r = iw ? iw(m, e, null) : null;
+          const fin = r ? r.w : m && m.med ? m.med : e ? e.est : 0;
+          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? Math.round(m.med / 1e7) / 10 : null, e ? Math.round(e.est / 1e7) / 10 : null, Math.round(fin / 1e7) / 10];
+        }) };
+      } catch (e) { out[n] = { err: String(e && e.message || e) }; }
+    }
+    return out;
+  }
+  return { all, variants, chars, S };
 })();
 'sim ready'

@@ -3044,7 +3044,7 @@ function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제�
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
     pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0, once: st.once };   // once: 1 = 1회 교환(가위 쓴 템), 0 = 무한 교환
 }
-const CAL_CFG = { adjMin: 15, statK: 40, wbFl: 1, blendK: 4 };   // 템별 보정 최소 거래 · 주스탯 보정 줄이는 정도 · 무보엠 추옵 제작비 반영 비율 · 경매장/추정 섞는 비율
+const CAL_CFG = { adjMin: 15, statK: 40, wbFl: 0.5, blendK: 4 };   // 템별 보정 최소 거래 · 주스탯 보정 줄이는 정도 · 무보엠 추옵 제작비 반영 비율(시장은 제작비의 절반쯤 쳐줌) · 경매장/추정 섞는 비율 — 12-07 점검으로 고름
 const calCfg = () => Object.assign({}, CAL_CFG, window.__CALCFG || {});
 const calStarB = (s) => !s ? '0' : s < 17 ? '1-16' : s < 22 ? '17-21' : '22+';
 const calMain = (x) => { const cs = calCs(x); return cs && cs.mains && cs.mains.length === 1 ? cs.mains[0] : null; };   // 공용 템을 사는 사람의 주스탯 (해적처럼 둘이면 null)
