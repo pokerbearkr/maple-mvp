@@ -31,8 +31,10 @@ async function open(useCand) {
   return pg;
 }
 const t0 = Date.now(); let res;
-const names = read('chars.json'), cfgs = read('cfgs.json');
-if (names && cand) {
+const names = read('chars.json'), cfgs = read('cfgs.json'), real = read('real.json');
+if (real) {
+  const pg = await open(!!cand); res = await pg.evaluate(async (n) => await window.__sim.realMatch(n), JSON.parse(real));
+} else if (names && cand) {
   const N = JSON.parse(names); res = {};
   for (const [k, useCand] of [['live', false], ['cand', true]]) { const pg = await open(useCand); res[k] = await pg.evaluate(async (n) => await window.__sim.chars(n), N); await pg.close(); }
 } else if (cfgs && cand) {

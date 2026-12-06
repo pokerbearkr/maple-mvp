@@ -169,6 +169,40 @@ window.__sim = (() => {
     }
     return out;
   }
-  return { all, variants, chars, S };
+  // 실제 경매장 칸(mkMatch, 데미지 차이로 고름)으로 앞으로 맞히기: 12-04까지 거래만 MK에 넣고, 그 뒤 팔린 10억↑ 템을 주스탯이 맞는 랭킹 캐릭터에 끼워 봄
+  async function realMatch(names, maxN = 700, budgetMs = 9 * 60e3) {
+    if (!(await ensureFG())) return { err: 'no FG' };
+    const all = await rows(), tr = all.filter((r) => r.collected_at < CUT), te = all.filter((r) => r.traded_at >= CUT && r.collected_at >= CUT);
+    const chars = []; for (const n of names) { try { chars.push(E('charView')(await E('charFetch')(n))); } catch (e) { /* 건너뜀 */ } }
+    if (!(await build(tr))) return { err: 'build' };
+    const MK = E('MK'), ui = E('ui'), mkMatch = E('mkMatch'), clsStats = E('clsStats'), calCs = E('calCs');
+    MK.g = ui.group; MK.data.clear(); MK.cache.clear();
+    const byName = new Map(); for (const r of tr) { if (!byName.has(r.name)) byName.set(r.name, []); byName.get(r.name).push(r); }
+    for (const [n, a] of byName) MK.data.set(n, a);
+    const RF = evaluate(te).filter((o) => o.est >= 1e9).sort((a, b) => hash(a.r.trade_key) - hash(b.r.trade_key));
+    const out = [], t0 = Date.now(); let tried = 0;
+    for (const o of RF) {
+      if (out.length >= maxN || Date.now() - t0 > budgetMs) break;
+      if (!MK.data.has(o.n)) MK.data.set(o.n, []);
+      const cs = calCs(o.x); if (!cs || !cs.main || cs.mains) continue;
+      const C = chars.find((c) => { const k = clsStats(c.cls, c.stat); return k && k.main === cs.main && !k.kind; }); if (!C) continue;
+      tried++;
+      let m = null; try { m = mkMatch(o.x, C); } catch (e) { m = null; }
+      out.push({ ...o, an: m && m.med ? m.n : 0, auc: m && m.med ? m.med * (o.x.once === 0 && o.x.star > 0 ? (E('CAL').data.prem[E('calStarB')(o.x.star)] || 1) : 1) : null });
+    }
+    const cov = out.filter((o) => o.an > 0), res = { tried, done: out.length, covered: cov.length, sec: (Date.now() - t0) / 1000 };
+    const pick = (o) => o && { n: o.n, w30: o.w30, w50: o.w50, wape: o.wape, bias: o.bias };
+    res.est = pick(sum(cov, () => 'a').a); res.auc = pick(sum(cov, () => 'a', 1, 'auc').a);
+    res.estG = sum(cov, (o) => o.g); res.aucG = sum(cov, (o) => o.g, 1, 'auc');
+    res.estP = sum(cov, (o) => priceB(o.est)); res.aucP = sum(cov, (o) => priceB(o.est), 1, 'auc');
+    res.byN = {}; for (const nb of [[1, 2], [3, 5], [6, 9]]) { const C = cov.filter((o) => o.an >= nb[0] && o.an <= nb[1]); res.byN[nb.join('-')] = { auc: pick(sum(C, () => 'a', 1, 'auc').a), est: pick(sum(C, () => 'a').a) }; }
+    res.blend = {};
+    for (const k of [0.5, 1, 2, 4, 8]) {
+      const B = cov.map((o) => ({ ...o, bl: (o.an * o.auc + k * o.est) / (o.an + k) }));
+      res.blend['k' + k] = { all: pick(sum(B, () => 'a', 1, 'bl').a), g: Object.fromEntries(Object.entries(sum(B, (o) => o.g, 1, 'bl')).map(([g, v]) => [g, pick(v)])), p: Object.fromEntries(Object.entries(sum(B, (o) => priceB(o.est), 1, 'bl')).map(([g, v]) => [g, pick(v)])) };
+    }
+    return res;
+  }
+  return { all, variants, chars, realMatch, S };
 })();
 'sim ready'
