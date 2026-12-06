@@ -127,6 +127,29 @@ window.__sim = (() => {
       adj: Object.fromEntries(Object.entries(d.adj).sort((a, b) => Math.abs(Math.log(b[1])) - Math.abs(Math.log(a[1]))).slice(0, 15)) };
     return res;
   }
-  return { all, S };
+  // 설정 여러 개 비교: window.__CALCFG를 바꿔 가며 반 나눠 검증 + 앞으로 맞히기 + 경매장 섞기
+  async function variants(cfgs) {
+    if (!(await ensureFG())) return { err: 'no FG' };
+    const all = await rows(), A = [], B = [];
+    for (const r of all) (hash(r.trade_key) & 1 ? A : B).push(r);
+    const tr = all.filter((r) => r.collected_at < CUT), te = all.filter((r) => r.traded_at >= CUT && r.collected_at >= CUT);
+    const pick = (o) => o && { n: o.n, w30: o.w30, w50: o.w50, wape: o.wape, bias: o.bias };
+    const slim = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, pick(v)]));
+    const out = {};
+    for (const [name, cfg] of Object.entries(cfgs)) {
+      window.__CALCFG = cfg;
+      const RA = [];
+      for (const [t1, t2] of [[A, B], [B, A]]) { if (!(await build(t1))) return { err: 'build ' + name }; RA.push(...evaluate(t2)); }
+      if (!(await build(tr))) return { err: 'build fwd ' + name };
+      const RF = evaluate(te), AU = auctionSim(tr, RF).filter((o) => o.an > 0), k = cfg.blendK || 4;
+      const BL = AU.map((o) => ({ ...o, bl: (o.an * o.auc + k * o.est) / (o.an + k) }));
+      out[name] = { half: pick(sum(RA, () => 'a').a), halfG: slim(sum(RA, (o) => o.g)), halfP: slim(sum(RA, (o) => priceB(o.est))),
+        fwd: pick(sum(RF, () => 'a').a), fwdG: slim(sum(RF, (o) => o.g)), fwdP: slim(sum(RF, (o) => priceB(o.est))),
+        blend: pick(sum(BL, () => 'a', 1, 'bl').a), blendP: slim(sum(BL, (o) => priceB(o.est), 1, 'bl')), estCov: pick(sum(AU, () => 'a').a), aucCov: pick(sum(AU, () => 'a', 1, 'auc').a) };
+    }
+    window.__CALCFG = null;
+    return { rows: all.length, out };
+  }
+  return { all, variants, S };
 })();
 'sim ready'

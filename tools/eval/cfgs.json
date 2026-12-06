@@ -1,0 +1,9 @@
+{
+ "base":   {"adjMin": 15, "statK": 40, "wbFl": 1,   "blendK": 4},
+ "adj8":   {"adjMin": 8,  "statK": 40, "wbFl": 1,   "blendK": 4},
+ "adj5":   {"adjMin": 5,  "statK": 40, "wbFl": 1,   "blendK": 4},
+ "stat20": {"adjMin": 15, "statK": 20, "wbFl": 1,   "blendK": 4},
+ "fl05":   {"adjMin": 15, "statK": 40, "wbFl": 0.5, "blendK": 4},
+ "fl0":    {"adjMin": 15, "statK": 40, "wbFl": 0,   "blendK": 4},
+ "combo":  {"adjMin": 8,  "statK": 20, "wbFl": 0.5, "blendK": 4}
+}
