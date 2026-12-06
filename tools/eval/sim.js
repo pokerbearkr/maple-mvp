@@ -161,7 +161,7 @@ window.__sim = (() => {
         await mkLoad(C.items.map((x) => x.name));
         const w = vsWorth(C);
         out[n] = { t: w && Math.round(w.t / 1e8), a: w && w.a, b: w && w.b, items: C.items.filter((x) => x.slot !== '예비 특수 반지').map((x) => {
-          const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), r = iw ? iw(m, e, null) : null;
+          const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), r = iw ? iw(m, e, null, x) : null;
           const fin = r ? r.w : m && m.med ? m.med : e ? e.est : 0;
           return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? Math.round(m.med / 1e7) / 10 : null, e ? Math.round(e.est / 1e7) / 10 : null, Math.round(fin / 1e7) / 10];
         }) };
