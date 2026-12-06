@@ -184,13 +184,14 @@ window.__sim = (() => {
     for (const o of RF) {
       if (out.length >= maxN || Date.now() - t0 > budgetMs) break;
       if (!MK.data.has(o.n)) MK.data.set(o.n, []);
-      const cs = calCs(o.x); if (!cs || !cs.main || cs.mains) continue;
-      const C = chars.find((c) => { const k = clsStats(c.cls, c.stat); return k && k.main === cs.main && !k.kind; }); if (!C) continue;
+      const cs = calCs(o.x); if (!cs || (cs.mains && cs.mains.length !== 1)) continue;
+      const mn = cs.mains ? cs.mains[0] : cs.main;
+      const C = chars.find((c) => { const k = clsStats(c.cls, c.stat); return k && k.main === mn && !k.kind; }); if (!C) continue;
       tried++;
       let m = null; try { m = mkMatch(o.x, C); } catch (e) { m = null; }
       out.push({ ...o, an: m && m.med ? m.n : 0, auc: m && m.med ? m.med * (o.x.once === 0 && o.x.star > 0 ? (E('CAL').data.prem[E('calStarB')(o.x.star)] || 1) : 1) : null });
     }
-    const cov = out.filter((o) => o.an > 0), res = { tried, done: out.length, covered: cov.length, sec: (Date.now() - t0) / 1000 };
+    const cov = out.filter((o) => o.an > 0), res = { chars: chars.map((c) => c.name + ':' + c.cls), cand: RF.length, tried, done: out.length, covered: cov.length, sec: (Date.now() - t0) / 1000 };
     const pick = (o) => o && { n: o.n, w30: o.w30, w50: o.w50, wape: o.wape, bias: o.bias };
     res.est = pick(sum(cov, () => 'a').a); res.auc = pick(sum(cov, () => 'a', 1, 'auc').a);
     res.estG = sum(cov, (o) => o.g); res.aucG = sum(cov, (o) => o.g, 1, 'auc');
