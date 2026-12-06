@@ -1,0 +1,122 @@
+window.__sim = (() => {
+  const E = (s) => window.__E(s);
+  const md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length ? (a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2) : NaN; };
+  const hash = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
+  const CUT = '2026-12-04T07:12:00Z';   // 지난 수정 반영 시각
+  const S = { rows: null };
+  async function ensureFG() {
+    const FG = E('FG'); if (FG.data.black && FG.data.addi) return true;
+    const rows = await E('api').select('toy_data', 'select=key,data&key=in.(addi,black)'); for (const r of rows || []) FG.data[r.key] = r.data;
+    return !!FG.data.black;
+  }
+  async function rows() {
+    if (S.rows) return S.rows;
+    const api = E('api'), since = new Date(Date.now() - 60 * 864e5).toISOString(), out = [];
+    for (let off = 0; off < 60000; off += 1000) {
+      const r = await api.select('equip_trades', `select=trade_key,name,price,star,pot_grade,pot,add_grade,add,st,traded_at,collected_at&world_group=eq.1&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`);
+      out.push(...(r || [])); if (!r || r.length < 1000) break;
+    }
+    return S.rows = out;
+  }
+  async function build(tr) {
+    const CAL = E('CAL'), ui = E('ui');
+    ui.group = '1';
+    CAL.rows = tr; CAL.rowsKey = ui.group; CAL.key = null; CAL.data = null;
+    localStorage.removeItem('mvp.mkCal');
+    E('MK').cache.clear();
+    return await E('calBuild')();
+  }
+  const dk = (pot) => { let d = 0, m = 0; for (const l of pot || []) { if (/^아이템 드롭률 \+\d+%$/.test(l)) d++; else if (/^메소 획득량 \+\d+%$/.test(l)) m++; } return d || m ? 'D'.repeat(d) + 'M'.repeat(m) : ''; };
+  function evaluate(te) {
+    const calTradeX = E('calTradeX'), mkEst = E('mkEst'), calGroup = E('calGroup'), calCs = E('calCs'), fgJob = E('fgJob'), NT = E('CAL_NOTRADE');
+    const out = [];
+    for (const r of te) {
+      if (NT.test(r.name)) continue;
+      const x = calTradeX(r); if (!x) continue;
+      const e = mkEst(x); if (!e || e.noTrade || !(e.est > 0)) continue;
+      const p = Number(r.price); if (!(p > 0)) continue;
+      const cs = calCs(x);
+      out.push({ r, x, n: r.name, g: calGroup(x), pg: r.pot_grade || 0, p, est: e.est, lr: Math.log(p / e.est), once: r.st ? r.st.once : null, star: r.star || 0,
+        main: cs ? (cs.mains && cs.mains.length === 1 ? cs.mains[0] : cs.mains ? 'MULTI' : cs.main) : null, job: fgJob(r.name) || '', dc: dk(r.pot) });
+    }
+    return out;
+  }
+  function sum(recs, keyFn, min = 1, estKey = 'est') {
+    const by = {};
+    for (const o of recs) { const k = keyFn(o); if (k == null) continue; (by[k] = by[k] || []).push(o); }
+    const out = {};
+    for (const [k, a] of Object.entries(by).sort()) {
+      if (a.length < min) continue;
+      const P = a.reduce((t, o) => t + o.p, 0), AE = a.reduce((t, o) => t + Math.abs(o.p - o[estKey]), 0);
+      out[k] = { n: a.length, w30: +(a.filter((o) => Math.abs(o.p / o[estKey] - 1) <= 0.3).length / a.length * 100).toFixed(1),
+        w50: +(a.filter((o) => Math.abs(o.p / o[estKey] - 1) <= 0.5).length / a.length * 100).toFixed(1),
+        bias: +md(a.map((o) => Math.log(o.p / o[estKey]))).toFixed(3), wape: +(AE / P * 100).toFixed(1),
+        pMed: +(md(a.map((o) => o.p)) / 1e8).toFixed(2), eMed: +(md(a.map((o) => o[estKey])) / 1e8).toFixed(2) };
+    }
+    return out;
+  }
+  const starB = (s) => !s ? '0' : s < 17 ? '1-16' : s < 22 ? '17-21' : '22+';
+  const priceB = (p) => p < 1e8 ? 'a <1억' : p < 1e9 ? 'b 1~10억' : p < 1e10 ? 'c 10~100억' : 'd 100억+';
+  function report(R) {
+    const names = sum(R, (o) => o.n, 15);
+    const worst = Object.entries(names).sort((a, b) => Math.abs(b[1].bias) - Math.abs(a[1].bias)).slice(0, 15);
+    const worstVal = Object.entries(names).map(([k, v]) => [k, v, R.filter((o) => o.n === k).reduce((t, o) => t + Math.abs(o.p - o.est), 0)]).sort((a, b) => b[2] - a[2]).slice(0, 12).map(([k, v, ae]) => [k, v, Math.round(ae / 1e8)]);
+    return { all: sum(R, () => 'all'), grp: sum(R, (o) => o.g), star: sum(R, (o) => starB(o.star)), price: sum(R, (o) => priceB(o.p)),
+      drop: sum(R.filter((o) => o.dc), (o) => o.dc, 3), once: sum(R, (o) => o.once == null ? null : starB(o.star) + '|' + o.once, 5),
+      stat: sum(R.filter((o) => !o.job && o.g !== '드메' && o.main), (o) => o.g + '|' + o.main, 15), worstBias: worst, worstValue: worstVal };
+  }
+  // 경매장 칸 방식(간이): 같은 이름 · 잠재/에디 등급 · 메인 잠재 ±20%(드메는 조합 같음) · 스타포스 ±1 → 최근 9건 중앙값 (실제 사이트는 스타포스 대신 '데미지 차이'로 고름)
+  function auctionSim(train, test) {
+    const potGoal = E('potGoal'), famOf = E('famOf'), numOf = E('numOf'), calCs = E('calCs'), tradePrem = E('tradePrem'), calTradeX = E('calTradeX');
+    const byName = new Map();
+    for (const r of train) { if (!byName.has(r.name)) byName.set(r.name, []); byName.get(r.name).push(r); }
+    for (const a of byName.values()) a.sort((x, y) => String(y.traded_at).localeCompare(String(x.traded_at)));
+    const out = [];
+    for (const o of test) {
+      const pool = byName.get(o.n); if (!pool) { out.push({ ...o, an: 0 }); continue; }
+      const x = o.x, cs = calCs(x), gP = potGoal(x.pot || [], cs), myD = gP && gP.drop ? dk(x.pot) : '';
+      const myP = o.pg, myA = o.r.add_grade || 0;
+      const scP = (lines) => gP ? (lines || []).reduce((t, l) => t + (gP.w[famOf(l)] || 0) * numOf(l), 0) : 0;
+      const near = [];
+      for (const r of pool) {
+        if ((myP <= 2 ? (r.pot_grade || 0) <= 2 : r.pot_grade === myP) && (myA <= 2 ? (r.add_grade || 0) <= 2 : r.add_grade === myA)
+          && (!gP || (myD ? dk(r.pot) === myD : Math.abs(scP(r.pot) - gP.sum) <= gP.sum * 0.2 + 1e-9)) && Math.abs((r.star || 0) - o.star) <= 1) near.push(r);
+        if (near.length >= 9) break;
+      }
+      if (!near.length) { out.push({ ...o, an: 0 }); continue; }
+      const ps = near.map((r) => Number(r.price) / tradePrem(r)).sort((a, b) => a - b), h = ps.length >> 1;
+      const med = ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2;
+      out.push({ ...o, an: near.length, auc: med * tradePrem(o.r) });
+    }
+    return out;
+  }
+  async function all() {
+    if (!(await ensureFG())) return { err: 'no FG' };
+    const all = await rows(), res = { rows: all.length, names: new Set(all.map((r) => r.name)).size };
+    // A. 반씩 나눠 검증 (지금 쌓인 거래 전부)
+    const A = [], B = [];
+    for (const r of all) (hash(r.trade_key) & 1 ? A : B).push(r);
+    let RA = [];
+    for (const [tr, te] of [[A, B], [B, A]]) { if (!(await build(tr))) return { err: 'build failed' }; RA.push(...evaluate(te)); }
+    res.half = report(RA);
+    // B. 앞으로 맞히기: 12-04 수정 때까지 모인 거래로만 계산 → 그 뒤에 팔린 거래를 맞혀 봄
+    const tr = all.filter((r) => r.collected_at < CUT), te = all.filter((r) => r.traded_at >= CUT && r.collected_at >= CUT);
+    if (!(await build(tr))) return { err: 'build failed (fwd)' };
+    const RF = evaluate(te);
+    res.fwd = { train: tr.length, test: te.length, ...report(RF) };
+    const trN = new Set(tr.map((r) => r.name)); res.fwdNewNames = sum(RF.filter((o) => !trN.has(o.n)), () => 'new names');
+    const AU = auctionSim(tr, RF), cov = AU.filter((o) => o.an > 0), cov3 = AU.filter((o) => o.an >= 3);
+    res.auction = { test: AU.length, covered: cov.length, covered3: cov3.length,
+      est_on_covered: sum(cov, () => 'est'), auc_on_covered: sum(cov, () => 'auc', 1, 'auc'),
+      est_on_covered3: sum(cov3, () => 'est'), auc_on_covered3: sum(cov3, () => 'auc', 1, 'auc'),
+      auc_by_price: sum(cov3, (o) => priceB(o.p), 1, 'auc'), est_by_price: sum(cov3, (o) => priceB(o.p)) };
+    // C. 전체로 다시 계산한 보정값 (12-04 값과 비교용)
+    if (!(await build(all))) return { err: 'build failed (all)' };
+    const d = E('CAL').data;
+    res.cal = { prem: d.prem, stat: d.stat, drop: Object.fromEntries(Object.entries(d.drop.tab).map(([k, v]) => [k, [Math.round(v / 1e6) / 100, d.drop.n[k]]])), adjN: Object.keys(d.adj).length,
+      adj: Object.fromEntries(Object.entries(d.adj).sort((a, b) => Math.abs(Math.log(b[1])) - Math.abs(Math.log(a[1]))).slice(0, 15)) };
+    return res;
+  }
+  return { all, S };
+})();
+'sim ready'
