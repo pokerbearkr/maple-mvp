@@ -188,7 +188,9 @@ window.__sim = (() => {
       const mn = cs.mains ? cs.mains[0] : cs.main;
       const C = chars.find((c) => { const k = clsStats(c.cls, c.stat); return k && k.main === mn && !k.kind; }); if (!C) continue;
       tried++;
-      let m = null; try { m = mkMatch(o.x, C); } catch (e) { m = null; }
+      const C2 = { ...C, items: C.items.map((y) => y.slot === o.x.slot ? o.x : y), viewPreset: 'eval' };   // 그 거래 템을 낀 캐릭터로 (사이트에선 내 템이 끼워져 있으니까)
+      if (!C2.items.includes(o.x)) continue;
+      let m = null; try { m = mkMatch(o.x, C2); } catch (e) { m = null; }
       out.push({ ...o, an: m && m.med ? m.n : 0, auc: m && m.med ? m.med * (o.x.once === 0 && o.x.star > 0 ? (E('CAL').data.prem[E('calStarB')(o.x.star)] || 1) : 1) : null });
     }
     const cov = out.filter((o) => o.an > 0), res = { chars: chars.map((c) => c.name + ':' + c.cls), cand: RF.length, tried, done: out.length, covered: cov.length, sec: (Date.now() - t0) / 1000 };
