@@ -3044,6 +3044,9 @@ function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제�
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
     pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0, once: st.once };   // once: 1 = 1회 교환(가위 쓴 템), 0 = 무한 교환
 }
+const CAL_CFG = { adjMin: 15, statK: 40, wbFl: 0.5, blendK: { 무보엠: 0.5, 드메: 0.5, 여명: 1, 장신구: 1, 칠흑: 2, 광휘: 4, 방어구: 6, def: 2 } };   // 템별 보정 최소 거래 · 주스탯 보정 줄이는 정도 · 무보엠 추옵 제작비 반영 비율(시장은 제작비의 절반쯤 쳐줌) · 경매장/추정 섞는 비율(묶음별: 무보엠·드메는 경매장이, 방어구는 추정 시세가 더 잘 맞음) — 12-07 점검으로 고름
+const calCfg = () => Object.assign({}, CAL_CFG, window.__CALCFG || {});
+const blendK = (x) => { const k = calCfg().blendK; return typeof k === 'number' ? k : k[calGroup(x)] ?? k.def; };
 const calStarB = (s) => !s ? '0' : s < 17 ? '1-16' : s < 22 ? '17-21' : '22+';
 const calMain = (x) => { const cs = calCs(x); return cs && cs.mains && cs.mains.length === 1 ? cs.mains[0] : null; };   // 공용 템을 사는 사람의 주스탯 (해적처럼 둘이면 null)
 const calAdjKey = (x, grp) => grp === '드메' ? x.name + '|드메' : x.name;   // 같은 이름이라도 드메템은 시장이 따로
@@ -3101,7 +3104,7 @@ async function calBuild() {
     const rows = CAL.rows, md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
     const np = {}; for (const r of rows) if (!r.star && !r.pot_grade && !r.add_grade && !(r.st && r.st.sc)) (np[r.name] = np[r.name] || []).push(Number(r.price));
     const nj = {}; for (const [n, a] of Object.entries(np)) if (a.length >= 3) nj[n] = Math.round(md(a));
-    const P1 = [], seen = [];   // P1: [곡선 키, X, 빼는 값(노작+스타포스…), 가격, 무교 스타포스 구간]
+    const cfg = calCfg(), P1 = [], seen = [];   // P1: [곡선 키, X, 빼는 값(노작+스타포스…), 가격, 무교 스타포스 구간]
     for (let i = 0; i < rows.length; i++) {
       if (i && i % 300 === 0) await new Promise((r) => setTimeout(r, 0));   // 화면이 멈추지 않게 나눠서
       const r = rows[i]; if (CAL_NOTRADE.test(r.name)) continue;
@@ -3110,7 +3113,7 @@ async function calBuild() {
       const P = Number(r.price), n0 = nj[r.name] || 0, g = calGrade(r.pot_grade || 0), grp = calGroup(x), b = x.once === 0 && x.star > 0 ? calStarB(x.star) : null;
       seen.push([r.name, P, x]);
       if (grp === '드메') P1.push(['D|' + dropKey(x.pot), 0, n0 + v.sf, P, b]);   // 드메: 드롭·메획 줄 조합별 시세 (큐브값과 시장가가 너무 달라서)
-      else if (grp === '무보엠') P1.push(['S|무보엠', calScore(x), n0 + v.sf + v.fl, P, b]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
+      else if (grp === '무보엠') P1.push(['S|무보엠', calScore(x), n0 + v.sf + v.fl * cfg.wbFl, P, b]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
       else { const X = v.pot + v.add + v.fl; P1.push([`${g}|${grp}`, X, n0 + v.sf, P, b], [`${g}|*`, X, n0 + v.sf, P, b]); }
     }
     const mkCurves = (prem) => {
@@ -3156,7 +3159,7 @@ async function calBuild() {
       const k = calAdjKey(x, calGroup(x)); (lr[k] = lr[k] || []).push(Math.log(p / e.est));
     }
     for (const [n, a] of Object.entries(lr)) {
-      if (a.length < 15) continue;
+      if (a.length < cfg.adjMin) continue;
       const m = md(a), f = Math.exp(Math.max(Math.log(1 / 3), Math.min(Math.log(3), m * a.length / (a.length + 20))));
       if (Math.abs(Math.log(f)) > 0.05) CAL.data.adj[n] = Math.round(f * 1000) / 1000;
     }
@@ -3171,7 +3174,7 @@ async function calBuild() {
     }
     for (const [k, a] of Object.entries(sr)) {
       if (a.length < 10) continue;
-      const f = Math.exp(Math.max(Math.log(0.7), Math.min(Math.log(1.4), md(a) * a.length / (a.length + 40))));
+      const f = Math.exp(Math.max(Math.log(0.7), Math.min(Math.log(1.4), md(a) * a.length / (a.length + cfg.statK))));
       if (Math.abs(Math.log(f)) > 0.03) CAL.data.stat[k] = Math.round(f * 1000) / 1000;
     }
     LS.set('mkCal', CAL.data);
@@ -3186,7 +3189,7 @@ function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 
   if (CAL_NOTRADE.test(x.name) || (x.slot === '기계 심장' && !/컴플리트 언더컨트롤/.test(x.name)) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
   const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), X = v.pot + v.add + v.fl, nj = d.nj[x.name] || 0;
   let cv, potM, dk = '';
-  if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calFS(cv, calScore(x)) + v.fl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
+  if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calFS(cv, calScore(x)) + v.fl * calCfg().wbFl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
   else if (grp === '드메' && d.drop && (dk = dropKey(x.pot))) { const t = d.drop.tab[dk]; potM = t != null ? t : +dk[0] * d.drop.dv + +dk[1] * d.drop.mv; cv = true; }   // 드메: 드롭·메획 줄 조합표 (없는 조합은 줄당 값 합)
   else if (grp === '드메' && !d.curves[`${g}|드메`]) { cv = d.curves[`${g}|*`]; potM = cv ? calF(cv, v.add + v.fl) : v.add + v.fl; }
   else { cv = d.curves[`${g}|${grp}`] || d.curves[`${g}|*`]; potM = cv ? calF(cv, X) : X; }
@@ -3198,12 +3201,22 @@ function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 
   if (f !== 1 && v.sf + potM > 0 && est > nj) { const f2 = (est - nj) / (v.sf + potM); sf *= f2; potM *= f2; }   // 표가 맞아떨어지게 보정은 노작 뺀 나머지 칸에 나눠 반영
   return { nj, njKnown: x.name in d.nj, sf, potM, X, est, v, curveOk: !!cv, adj, statF, main: mn, prem, dk };
 }
-function vsWorth(C) {   // 경매장 우선 합계: 데미지가 비슷한 매물이 있으면 경매장 중앙값, 없으면 추정 시세(보정 전엔 제작비)
+// 템 가치: 경매장 중앙값(데미지 비슷한 거래 n건)과 추정 시세를 n : k로 섞음 — 12-07 점검(그 뒤 팔린 10억↑ 434건)에서 경매장만 84.3% · 추정만 85.7% → 섞으면 87%대, 오차도 줄어듦
+function itemWorth(m, e, raw, x) {
+  const k = x ? blendK(x) : 2, hasM = !!(m && m.med), hasE = !!(e && !e.noTrade && e.est > 0);
+  if (e && e.noTrade && !hasM) return { w: 0, src: 'x' };
+  if (hasM && hasE) return { w: (m.n * m.med + k * e.est) / (m.n + k), src: 'ab' };
+  if (hasM) return { w: m.med, src: 'a' };
+  if (hasE) return { w: e.est, src: 'b' };
+  return raw != null ? { w: raw, src: 'c' } : null;
+}
+function vsWorth(C) {   // 장비 가치 합계: 템마다 경매장·추정 시세 섞은 값(보정 전엔 제작비)
   let t = 0, a = 0, b = 0;
   for (const x of C.items) {
     if (x.slot === '예비 특수 반지') continue;
-    const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), v = nxValue(x, C);
-    if (m && m.med) { t += m.med; a++; } else if (e) { t += e.est; b++; } else if (v) { t += rawCost(x, v); b++; }
+    const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), v = nxValue(x, C), r = itemWorth(m, e, v ? rawCost(x, v) : null, x);
+    if (!r) continue;
+    t += r.w; if (m && m.med) a++; else b++;
   }
   return a + b ? { t, a, b } : null;
 }
@@ -3253,28 +3266,29 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
   const tag = rr === cvRender ? 'cv' : 'vs';
   const rows = its.map((x) => {
     const xk = `${C.name}|${itemSig(x)}`, open = XOPEN.has(xk);
-    const tr = (cls, cells) => `<tr class="xrow ${cls || ''} ${open ? 'xon' : ''}" data-xk="${esc(xk)}" data-rr="${tag}" title="눌러서 아이템 정보 보기">${cells}</tr>` + (open ? `<tr class="xd"><td colspan="6">${itemDetailHtml(x, withExtra(C, x))}</td></tr>` : '');
+    const tr = (cls, cells) => `<tr class="xrow ${cls || ''} ${open ? 'xon' : ''}" data-xk="${esc(xk)}" data-rr="${tag}" title="눌러서 아이템 정보 보기">${cells}</tr>` + (open ? `<tr class="xd"><td colspan="7">${itemDetailHtml(x, withExtra(C, x))}</td></tr>` : '');
     const head = `<td class="nm"><b>${esc(x.slot)}</b>${x.fromPreset ? ` <span class="tag" title="다른 프리셋에 있는 템">P${x.fromPreset}</span>` : ''}${x.star ? ` <span class="vs-star">★${x.star}</span>` : ''}<div class="muted" title="${esc(x.name)}">${esc(x.name)}</div></td>`;
     const m = mkMatch(x, withExtra(C, x)); if (m && m.all) mkAny++;
     const mc = !m ? '<td class="muted">…</td>' : m.med ? `<td title="${mkTitle(m)}"><b>${mesoS(m.med)}</b><div class="muted">${m.n}건</div></td>`
       : `<td class="muted" title="${m.all ? `같은 이름 거래 ${m.all}건 중 데미지가 비슷한 게 없어요` : '아직 모은 거래가 없어요'}">-</td>`;
     const e = mkEst(x), v = e ? e.v : nxValue(x, null);
-    if (!v) { if (m && m.med) { worth += m.med; wA++; } return tr('muted', `${head}<td colspan="4">계산 안 함</td>${mc}`); }
-    const est = e ? e.est : rawCost(x, v);
-    if (m && m.med) { worth += m.med; wA++; mkV += m.med; mkE += est; mkN++; } else { worth += est; wB++; }
+    if (!v) { if (m && m.med) { worth += m.med; wA++; } return tr('muted', `${head}<td colspan="4">계산 안 함</td>${mc}<td>${m && m.med ? `<b>${mesoS(m.med)}</b>` : '-'}</td>`); }
+    const est = e ? e.est : rawCost(x, v), iw = itemWorth(m, e, est, x);
+    worth += iw.w; if (m && m.med) { wA++; mkV += m.med; mkE += est; mkN++; } else wB++;
+    const wc = `<td title="${iw.src === 'ab' ? `경매장 ${m.n}건 : 추정 시세 ${blendK(x)}의 비율로 섞은 값` : iw.src === 'a' ? '경매장 중앙값' : iw.src === 'x' ? '교환 불가' : '추정 시세'}"><b>${iw.w >= 1e6 ? mesoS(iw.w) : iw.w ? mesoS(iw.w) : '0'}</b></td>`;
     sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
-    if (e && e.noTrade) return tr('muted', `${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}`);
+    if (e && e.noTrade) return tr('muted', `${head}<td colspan="3" title="교환이 안 되는 템이라 시세 0으로 봐요 (다시 만드는 제작비 ${mesoS(v.total)})">교환 불가</td><td>0</td>${mc}${wc}`);
     const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e ? e.curveOk ? (calGroup(x) === '무보엠' ? ` → 쓸모 점수 ${Math.round(calScore(x) * 10) / 10}점 기준 시세 ${mesoS(e.potM)}` : ` → 시장 보정 ${mesoS(e.potM)}`) : ' (이 부위는 보정할 거래가 아직 없어서 제작비 그대로)' : '');
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${e && e.adj !== 1 ? ` · 이 템 실거래로 ×${e.adj} 보정` : ''}${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
-    return tr('', `${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}`);
+    return tr('', `${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}${wc}`);
   }).join('');
-  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th></tr></thead><tbody>${rows}</tbody>` +
+  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th><th title="경매장 중앙값(n건)과 추정 시세를 n : k 비율로 섞은 값(k는 묶음별: 무보엠·드메 0.5 · 여명·장신구 1 · 칠흑 2 · 광휘 4 · 방어구 6). 경매장 거래가 없으면 추정 시세">가치</th></tr></thead><tbody>${rows}</tbody>` +
     `<tfoot><tr><td>합계</td><td>${mesoS(sum.nj)}</td><td>${mesoS(sum.sf)}</td><td>${mesoS(sum.pm)}</td><td>${mesoS(sum.est)}<div class="muted" title="다시 만드는 제작비 합계">제작비 ${mesoS(sum.cost)}</div></td>` +
-    `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 추정 시세 ${mesoS(mkE)} 대비">시세의 ${Math.round(mkV / Math.max(mkE, 1) * 100)}%</div>` : '-'}</td></tr>` +
-    `<tr class="vs-worth"><td colspan="5">경매장 가격 우선 합계 <span class="muted">(경매장 ${wA}부위 · 추정 시세 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
+    `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 추정 시세 ${mesoS(mkE)} 대비">시세의 ${Math.round(mkV / Math.max(mkE, 1) * 100)}%</div>` : '-'}</td><td><b>${mesoS(worth)}</b></td></tr>` +
+    `<tr class="vs-worth"><td colspan="6">장비 가치 합계 <span class="muted">(경매장 섞음 ${wA}부위 · 추정 시세만 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
     `<div class="muted small">${cal ? `추정 시세: 노작 시세 + 스타포스 제작비 + 잠재·에디·추옵 제작비를 판매완료 ${CAL.data.n.toLocaleString()}건으로 보정한 값(좋은 잠재는 다시 띄우는 비용만큼 비싸게 팔리지 않고, 약한 레전드리도 값이 있어서). ` : '실거래로 시세 보정을 계산하는 중이에요(처음 한 번 몇 초). '}` +
-    `경매장 칸: 같은 이름 판매완료 중 잠재·에디 등급이 같고 메인 잠재가 비슷하면서 데미지 차이가 작은 거래 최대 9건의 중앙값 — 있으면 이걸 우선해요.${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
+    `경매장 칸: 같은 이름 판매완료 중 잠재·에디 등급이 같고 메인 잠재가 비슷하면서 데미지 차이가 작은 거래 최대 9건의 중앙값. 가치 칸은 경매장 n건 : 추정 시세 k 비율로 섞은 값 — 무기·보조·엠블렘·드메템은 경매장 쪽(k 0.5), 방어구는 추정 시세 쪽(k 6).${mkAny ? '' : ' 이 캐릭터 템은 아직 모은 거래가 없어요.'}</div>`;
 }
 function vsRender() {
   const box = $('#fgVsBox'), A = charView(VS.a), B = charView(VS.b); if (!A || !B) return;
@@ -3282,7 +3296,7 @@ function vsRender() {
   const okA = !!clsStats(A.cls, A.stat), okB = !!clsStats(B.cls, B.stat);
   for (const r of rows) r.g = { a: okA ? vsGain(A, r.a, r.b, B, def) : null, b: okB ? vsGain(B, r.b, r.a, A, def) : null };
   const head = (C) => { const w = FG.data.black ? vsWorth(C) : null; return `<div class="vs-head"><img src="${esc(C.image || '')}" alt=""><div style="min-width:0"><b>${esc(C.name)}</b><div class="muted small">${esc(C.world || '')} · ${esc(C.cls)} · Lv.${C.level}</div>` +
-    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="데미지가 비슷한 매물이 있는 부위는 경매장 가격(${w.a}부위), 없는 부위는 실거래로 보정한 추정 시세(${w.b}부위)">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div>${presetBar(C === A ? VS.a : VS.b)}</div></div>`; };
+    `<div class="small">${w == null ? '<span class="muted">장비 가치 계산 준비 중…</span>' : `<span title="경매장 거래가 있는 ${w.a}부위는 경매장·추정 시세를 섞고, 없는 ${w.b}부위는 추정 시세">장비 가치 약 <b>${mesoS(w.t)}</b></span>`}</div>${presetBar(C === A ? VS.a : VS.b)}</div></div>`; };
   const all = (C, D, me, ok) => {
     if (!ok) return `<div class="fg-res muted">${esc(C.cls)}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)</div>`;
     const t = vsAll(C, D, rows, me, def);
@@ -3343,7 +3357,7 @@ function renderCrank() {
   $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
     return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${mesoC(r.total)}</b><span>총 가치</span></span></div>
       <div class="ic-b">${bar(r)}</div><div class="ic-m">장비 ${mesoC(Number(r.equip))} · 심볼 ${mesoC(Number(r.symbol))} · HEXA ${fp ? mesoC(r.hexa) : r.frag.toLocaleString() + '조각'} · ${ago(r.updated_at)}</div></article>`; }).join('') || '<div class="muted">아직 올라온 캐릭터가 없어요</div>';
-  $('#crNote').innerHTML = `총 가치 = 장비(경매장 가격 우선, 없으면 추정 시세 · 보스 프리셋) + 심볼 강화에 쓴 메소 + HEXA에 쓴 솔 에르다 조각 × ${fp ? `조각 시세 ${mesoC(fp.p)} (${esc(fp.src)})` : '조각 시세(아직 없어서 HEXA는 빼고 셈)'}. ` +
+  $('#crNote').innerHTML = `총 가치 = 장비(경매장 시세와 추정 시세를 섞은 값 · 보스 프리셋) + 심볼 강화에 쓴 메소 + HEXA에 쓴 솔 에르다 조각 × ${fp ? `조각 시세 ${mesoC(fp.p)} (${esc(fp.src)})` : '조각 시세(아직 없어서 HEXA는 빼고 셈)'}. ` +
     `장난감 › 내 캐릭터 가치에서 캐릭터를 불러와 계산이 끝나면 자동으로 올라가고, 다시 불러오면 갱신돼요. 거래 그룹(${esc($('#group').selectedOptions[0]?.textContent || '')})별로 따로 매겨요. 이름을 누르면 그 캐릭터의 가치 내역을 볼 수 있어요.`;
 }
 function cpicOpen(o) {   // 캐릭터 그림 크게: o = { name, image, world, cls, level, total, equip, symbol, hexa, frag, rank }
@@ -3536,7 +3550,7 @@ function cvRender() {
   setTimeout(() => cvSubmit(C0, C, symM, hx), 0);
   box.innerHTML = head + top +
     `<div class="cv-secs">` +
-    `<details class="vs-sec" open><summary>장비 <b>${eq == null ? '' : mesoC(eq)}</b> <span class="muted small">(경매장 가격 우선 · 없으면 추정 시세 — 제작비 조건: ${esc(costMode().label)})</span></summary>${vsCostHtml(CE, cvRender)}</details>` +
+    `<details class="vs-sec" open><summary>장비 <b>${eq == null ? '' : mesoC(eq)}</b> <span class="muted small">(경매장·추정 시세 섞음 · 없으면 추정 시세 — 제작비 조건: ${esc(costMode().label)})</span></summary>${vsCostHtml(CE, cvRender)}</details>` +
     `<details class="vs-sec" open><summary>심볼 <b>${mesoC(symM)}</b> <span class="muted small">(강화에 쓴 메소 · 만렙까지 ${mesoC(symLeft)})</span></summary>${symHtml}</details>` +
     `<details class="vs-sec" open><summary>HEXA <b>${hxM == null ? '' : mesoC(hxM)}</b> <span class="muted small">(조각 1개 ${fp ? `${mesoC(fp.p)} — ${esc(fp.src)}` : '시세 없음'} · 만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` · ${mesoC(hx.rfr * fp.p)}` : ''})</span></summary>${hxHtml}</details>` +
     `</div>` +
