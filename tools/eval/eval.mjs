@@ -31,8 +31,20 @@ async function open(useCand) {
   return pg;
 }
 const t0 = Date.now(); let res;
-const names = read('chars.json'), cfgs = read('cfgs.json'), real = read('real.json');
-if (real) {
+const names = read('chars.json'), cfgs = read('cfgs.json'), real = read('real.json'), rerank = read('rerank.json');
+if (rerank) {   // 지금 사이트에서 캐릭터를 차례로 '내 캐릭터 가치'로 열어 랭킹 값을 새 계산으로 올림 (사람이 여는 것과 같음)
+  const pg = await b.newPage(); res = {};
+  await pg.route(/rpc\/record_visit/, (r) => r.abort());
+  await pg.goto('https://pokerbearkr.github.io/maple-mvp/?v=' + Date.now(), { waitUntil: 'load' });
+  await pg.waitForTimeout(2000);
+  for (const n of JSON.parse(rerank)) {
+    await pg.evaluate((nm) => { document.querySelector('[data-tab="toy"]')?.click(); document.querySelector('#toySub [data-sub="worth"]')?.click();
+      const i = document.querySelector('#cvName'); i.value = nm; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, n);
+    const ok = await pg.waitForFunction((nm) => { const t = document.querySelector('#cvBox')?.innerText || ''; return t.startsWith(nm) && /랭킹에 올라가 있어요|랭킹 등록됨/.test(t); }, n, { timeout: 120000 }).then(() => true).catch(() => false);
+    res[n] = { ok, head: ((await pg.evaluate(() => document.querySelector('#cvBox')?.innerText || '')) || '').replace(/\s+/g, ' ').slice(0, 260) };
+    await pg.waitForTimeout(1500);
+  }
+} else if (real) {
   const pg = await open(!!cand); res = await pg.evaluate(async (n) => await window.__sim.realMatch(n), JSON.parse(real));
 } else if (names && cand) {
   const N = JSON.parse(names); res = {};
