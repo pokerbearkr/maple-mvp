@@ -163,7 +163,8 @@ window.__sim = (() => {
         out[n] = { t: w && Math.round(w.t / 1e8), a: w && w.a, b: w && w.b, items: C.items.filter((x) => x.slot !== '예비 특수 반지').map((x) => {
           const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), r = iw ? iw(m, e, null, x) : null;
           const fin = r ? r.w : m && m.med ? m.med : e ? e.est : 0;
-          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? Math.round(m.med / 1e7) / 10 : null, e ? Math.round(e.est / 1e7) / 10 : null, Math.round(fin / 1e7) / 10];
+          const q = (v) => Math.round((v || 0) / 1e7) / 10;
+          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? q(m.med) : null, e ? q(e.est) : null, q(fin), e ? [q(e.nj), q(e.sf), q(e.potM), e.adj, e.statF] : null, m && m.list ? m.list.map((t) => [q(t.p), t.star, (t.pot || []).join('/'), t.addG || t.ag]).slice(0, 9) : null];
         }) };
       } catch (e) { out[n] = { err: String(e && e.message || e) }; }
     }
