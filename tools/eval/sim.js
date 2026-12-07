@@ -61,7 +61,7 @@ window.__sim = (() => {
     const names = sum(R, (o) => o.n, 15);
     const worst = Object.entries(names).sort((a, b) => Math.abs(b[1].bias) - Math.abs(a[1].bias)).slice(0, 15);
     const worstVal = Object.entries(names).map(([k, v]) => [k, v, R.filter((o) => o.n === k).reduce((t, o) => t + Math.abs(o.p - o.est), 0)]).sort((a, b) => b[2] - a[2]).slice(0, 12).map(([k, v, ae]) => [k, v, Math.round(ae / 1e8)]);
-    return { all: sum(R, () => 'all'), grp: sum(R, (o) => o.g), star: sum(R, (o) => starB(o.star)), price: sum(R, (o) => priceB(o.p)), priceE: sum(R, (o) => priceB(o.est)),
+    return { heart: sum(R.filter((o) => /언더컨트롤/.test(o.n)), (o) => o.star >= 17 ? 'heart17+' : 'heart<17'), all: sum(R, () => 'all'), grp: sum(R, (o) => o.g), star: sum(R, (o) => starB(o.star)), price: sum(R, (o) => priceB(o.p)), priceE: sum(R, (o) => priceB(o.est)),
       drop: sum(R.filter((o) => o.dc), (o) => o.dc, 3), once: sum(R, (o) => o.once == null ? null : starB(o.star) + '|' + o.once, 5),
       stat: sum(R.filter((o) => !o.job && o.g !== '드메' && o.main), (o) => o.g + '|' + o.main, 15), worstBias: worst, worstValue: worstVal };
   }
