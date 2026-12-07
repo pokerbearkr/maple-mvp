@@ -3009,6 +3009,7 @@ function calGroup(x) {   // 무기·보조·엠블렘은 세트보다 부위 먼
   if ((x.pot || []).some((l) => DROP_RE.test(l))) return '드메';   // 드메템은 시장이 따로 (드메 줄 큐브값 → 드메템 실거래 곡선)
   const p = slotPart(x);
   if (p === 1 || p === 2 || p === 3) return '무보엠';
+  if (/컴플리트 언더컨트롤/.test(x.name)) return '하트';   // 칠흑 하트: 노작부터 160억대라 칠흑 장신구 곡선과 섞으면 서로 틀어짐
   for (const [set, re] of SET_RULES.slice(0, 3)) if (re.test(x.name)) return set.slice(0, 2);   // 여명·칠흑·광휘
   return [6, 7, 8, 9, 10, 11, 12, 14].includes(p) ? '방어구' : '장신구';
 }
