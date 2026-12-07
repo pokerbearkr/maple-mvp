@@ -3004,7 +3004,7 @@ const mkTitle = (m) => `잠재·에디 등급이 같고 메인 잠재가 비슷�
 // 잠재 등급(레전드리·유니크·에픽 이하) × 묶음(여명·칠흑·광휘·방어구·무보엠·장신구)별, 데이터가 적으면 등급 전체. 12시간마다 다시(브라우저에 저장)
 const CAL = { key: null, data: null, rows: null, rowsKey: null, busy: false, wait: new Set() };
 const CAL_GN = ['', '레어', '에픽', '유니크', '레전드리'], CAL_EK = { str: 'str', dex: 'dex', int: 'int', luk: 'luk', pad: 'attack_power', mad: 'magic_power', all: 'all_stat', bdr: 'boss_damage', dam: 'damage', mhp: 'max_hp' };
-const CAL_SLOT = { 반지: '반지1', 펜던트: '펜던트', 벨트: '벨트', 얼굴장식: '얼굴장식', 눈장식: '눈장식', 귀고리: '귀고리', 엠블렘: '엠블렘', 모자: '모자', 상의: '상의', 하의: '하의', 신발: '신발', 장갑: '장갑', 망토: '망토', 어깨장식: '어깨장식', 한벌옷: '상의', 보조무기: '보조무기' };
+const CAL_SLOT = { '기계 심장': '기계 심장', 반지: '반지1', 펜던트: '펜던트', 벨트: '벨트', 얼굴장식: '얼굴장식', 눈장식: '눈장식', 귀고리: '귀고리', 엠블렘: '엠블렘', 모자: '모자', 상의: '상의', 하의: '하의', 신발: '신발', 장갑: '장갑', 망토: '망토', 어깨장식: '어깨장식', 한벌옷: '상의', 보조무기: '보조무기' };
 function calGroup(x) {   // 무기·보조·엠블렘은 세트보다 부위 먼저 (미트라도 무보엠 — 잠재 시장이 장신구와 전혀 다름)
   if ((x.pot || []).some((l) => DROP_RE.test(l))) return '드메';   // 드메템은 시장이 따로 (드메 줄 큐브값 → 드메템 실거래 곡선)
   const p = slotPart(x);
@@ -3115,7 +3115,7 @@ async function calBuild() {
       seen.push([r.name, P, x]);
       if (grp === '드메') P1.push(['D|' + dropKey(x.pot), 0, n0 + v.sf, P, b]);   // 드메: 드롭·메획 줄 조합별 시세 (큐브값과 시장가가 너무 달라서)
       else if (grp === '무보엠') P1.push(['S|무보엠', calScore(x), n0 + v.sf + v.fl * cfg.wbFl, P, b]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
-      else { const X = v.pot + v.add + v.fl; P1.push([`${g}|${grp}`, X, n0 + v.sf, P, b], [`${g}|*`, X, n0 + v.sf, P, b]); }
+      else { const X = v.pot + v.add + v.fl; P1.push([`${g}|${grp}`, X, n0 + v.sf, P, b]); if (grp !== '하트') P1.push([`${g}|*`, X, n0 + v.sf, P, b]); }   // 하트는 값 크기가 달라서 등급 전체 곡선엔 안 넣음
     }
     const mkCurves = (prem) => {
       const pts = {}, dp = {};
