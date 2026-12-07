@@ -3045,14 +3045,14 @@ function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제�
   return { name: r.name, slot, part: st.cat, star: r.star || 0, base: { base_equipment_level: lv, ...m(st.b) }, addo: m(st.e), etc: m(st.u), total: m(st.t), exc: {},
     pot: r.pot || [], add: r.add || [], potG: CAL_GN[r.pot_grade || 0] || '', addG: CAL_GN[r.add_grade || 0] || '', scroll: st.sc || 0, once: st.once };   // once: 1 = 1회 교환(가위 쓴 템), 0 = 무한 교환
 }
-const CAL_CFG = { adjMin: 15, statK: 40, wbFl: 0.5, blendK: { 무보엠: 0.5, 드메: 0.5, 여명: 1, 장신구: 1, 칠흑: 2, 광휘: 4, 방어구: 6, def: 2 } };   // 템별 보정 최소 거래 · 주스탯 보정 줄이는 정도 · 무보엠 추옵 제작비 반영 비율(시장은 제작비의 절반쯤 쳐줌) · 경매장/추정 섞는 비율(묶음별: 무보엠·드메는 경매장이, 방어구는 추정 시세가 더 잘 맞음) — 12-07 점검으로 고름
+const CAL_CFG = { adjMin: 15, statK: 40, wbFl: 0.5, blendK: { 무보엠: 0.5, 드메: 0.5, 하트: 0.5, 여명: 1, 장신구: 1, 칠흑: 2, 광휘: 4, 방어구: 6, def: 2 } };   // 템별 보정 최소 거래 · 주스탯 보정 줄이는 정도 · 무보엠 추옵 제작비 반영 비율(시장은 제작비의 절반쯤 쳐줌) · 경매장/추정 섞는 비율(묶음별: 무보엠·드메는 경매장이, 방어구는 추정 시세가 더 잘 맞음) — 12-07 점검으로 고름
 const calCfg = () => Object.assign({}, CAL_CFG, window.__CALCFG || {});
 const blendK = (x) => { const k = calCfg().blendK; return typeof k === 'number' ? k : k[calGroup(x)] ?? k.def; };
 const calStarB = (s) => !s ? '0' : s < 17 ? '1-16' : s < 22 ? '17-21' : '22+';
 const calMain = (x) => { const cs = calCs(x); return cs && cs.mains && cs.mains.length === 1 ? cs.mains[0] : null; };   // 공용 템을 사는 사람의 주스탯 (해적처럼 둘이면 null)
 const calAdjKey = (x, grp) => grp === '드메' ? x.name + '|드메' : x.name;   // 같은 이름이라도 드메템은 시장이 따로
 // 무교(무한 교환) 스타포스 템 가격 → 1회 교환 기준 (캐릭터가 낀 템은 팔려면 가위를 써야 해서 1회 교환과 같음)
-const tradePrem = (r) => { const d = CAL.data; return r && r.st && r.st.once === 0 && r.star > 0 && d && d.prem && CAL.key === `${ui.group}|${COST_MODE}` ? d.prem[calStarB(r.star)] || 1 : 1; };
+const tradePrem = (r) => { const d = CAL.data; return r && r.st && r.st.once === 0 && r.star > 0 && !/컴플리트 언더컨트롤/.test(r.name) && d && d.prem && CAL.key === `${ui.group}|${COST_MODE}` ? d.prem[calStarB(r.star)] || 1 : 1; };
 function calCurve(pts, per = 25, maxB = 9) {   // [[X, Y]] → 구간 중앙값 점들 (같은 개수씩 최대 maxB구간, 단조 증가)
   if (pts.length < 30) return null;
   pts.sort((a, b) => a[0] - b[0]);
@@ -3090,13 +3090,18 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 12 && Date.now() - c.at < 12 * 3600e3) { CAL.key = key; CAL.data = c; return true; }
+  if (c && c.key === key && c.v === 13 && Date.now() - c.at < 12 * 3600e3) {   // 저장해 둔 보정이라도 그 뒤에 새 거래가 모였으면 다시 계산
+    let fresh = true;
+    try { const r = await api.select('equip_trades', `select=collected_at&world_group=eq.${encodeURIComponent(ui.group)}&order=collected_at.desc&limit=1`); if (r && r[0] && Date.parse(r[0].collected_at) > c.at) fresh = false; } catch (e) { /* 확인 못 하면 저장해 둔 것 */ }
+    if (fresh) { CAL.key = key; CAL.data = c; return true; }
+    CAL.rows = null;
+  }
   if (CAL.busy || DEMO || !FG.data.black || !FG.data.addi) return false;
   CAL.busy = true;
   try {
     if (CAL.rowsKey !== ui.group || !CAL.rows) {
       const since = new Date(Date.now() - 60 * 864e5).toISOString(), rows = [];
-      for (let off = 0; off < 30000; off += 1000) {
+      for (let off = 0; off < 300000; off += 1000) {   // 거래가 3만 건을 넘어도 다 (전엔 3만 건에서 끊김)
         const r = await api.select('equip_trades', `select=name,price,star,pot_grade,pot,add_grade,add,st&world_group=eq.${encodeURIComponent(ui.group)}&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`);
         rows.push(...(r || [])); if (!r || r.length < 1000) break;
       }
@@ -3111,7 +3116,7 @@ async function calBuild() {
       const r = rows[i]; if (CAL_NOTRADE.test(r.name)) continue;
       const x = calTradeX(r); if (!x) continue;
       const v = nxValue(x, { cs: calCs(x) }); if (!v || v.unk) continue;
-      const P = Number(r.price), n0 = nj[r.name] || 0, g = calGrade(r.pot_grade || 0), grp = calGroup(x), b = x.once === 0 && x.star > 0 ? calStarB(x.star) : null;
+      const P = Number(r.price), n0 = nj[r.name] || 0, g = calGrade(r.pot_grade || 0), grp = calGroup(x), b = x.once === 0 && x.star > 0 && grp !== '하트' ? calStarB(x.star) : null;   // 칠흑 하트는 18성 무교 거래가 흔하고 1회 교환과 차이도 작아서(약 1.1배) 무교 보정 안 함
       seen.push([r.name, P, x]);
       if (grp === '드메') P1.push(['D|' + dropKey(x.pot), 0, n0 + v.sf, P, b]);   // 드메: 드롭·메획 줄 조합별 시세 (큐브값과 시장가가 너무 달라서)
       else if (grp === '무보엠') P1.push(['S|무보엠', calScore(x), n0 + v.sf + v.fl * cfg.wbFl, P, b]);   // 쓸모 점수 → 잠재·에디 값 (추옵은 따로 제작비)
@@ -3133,12 +3138,12 @@ async function calBuild() {
     };
     let { curves, drop } = mkCurves({});
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 12, key, at: Date.now(), n: rows.length, nj, curves, drop, zero, adj: {}, prem: {}, stat: {} };
+    CAL.key = key; CAL.data = { v: 13, key, at: Date.now(), n: rows.length, nj, curves, drop, zero, adj: {}, prem: {}, stat: {} };
     // 무교 보정: 스타포스 템은 무교가 같은 스펙 1회 교환보다 비쌈 (17성 이상 대부분은 1회 교환). 추정 대비 비율 중앙값 차이 → 구간별 배율(무교 5건 이상, 적으면 1에 가깝게)
     const rs = {};
     for (let i = 0; i < seen.length; i++) {
       if (i && i % 500 === 0) await new Promise((r) => setTimeout(r, 0));
-      const [, p, x] = seen[i]; if (!(x.star > 0) || x.once == null) continue;
+      const [, p, x] = seen[i]; if (!(x.star > 0) || x.once == null || calGroup(x) === '하트') continue;
       const e = mkEst(x, true); if (!e || e.noTrade || !(e.est > 1e6)) continue;
       const k = calStarB(x.star) + '|' + (x.once === 0 ? 0 : 1); (rs[k] = rs[k] || []).push(Math.log(p / e.est));
     }
@@ -3194,7 +3199,7 @@ function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 
   else if (grp === '드메' && d.drop && (dk = dropKey(x.pot))) { const t = d.drop.tab[dk]; potM = t != null ? t : +dk[0] * d.drop.dv + +dk[1] * d.drop.mv; cv = true; }   // 드메: 드롭·메획 줄 조합표 (없는 조합은 줄당 값 합)
   else if (grp === '드메' && !d.curves[`${g}|드메`]) { cv = d.curves[`${g}|*`]; potM = cv ? calF(cv, v.add + v.fl) : v.add + v.fl; }
   else { cv = d.curves[`${g}|${grp}`] || d.curves[`${g}|*`]; potM = cv ? calF(cv, X) : X; }
-  const prem = x.once === 0 && x.star > 0 && d.prem ? d.prem[calStarB(x.star)] || 1 : 1;   // 경매장 거래 중 무교 스타포스 템만 (캐릭터가 낀 템은 1회 교환 기준)
+  const prem = x.once === 0 && x.star > 0 && grp !== '하트' && d.prem ? d.prem[calStarB(x.star)] || 1 : 1;   // 경매장 거래 중 무교 스타포스 템만 (캐릭터가 낀 템은 1회 교환 기준)
   const adj = raw === true ? 1 : (d.adj && d.adj[calAdjKey(x, grp)]) || 1;
   const mn = raw || grp === '드메' || fgJob(x.name) ? null : calMain(x), statF = mn && d.stat ? d.stat[grp + '|' + mn] || 1 : 1;
   const f = adj * statF * prem, est = (nj + v.sf + potM) * f;
@@ -3284,7 +3289,7 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${e && e.adj !== 1 ? ` · 이 템 실거래로 ×${e.adj} 보정` : ''}${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
     return tr('', `${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}${wc}`);
   }).join('');
-  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th><th title="경매장 중앙값(n건)과 추정 시세를 n : k 비율로 섞은 값(k는 묶음별: 무보엠·드메 0.5 · 여명·장신구 1 · 칠흑 2 · 광휘 4 · 방어구 6). 경매장 거래가 없으면 추정 시세">가치</th></tr></thead><tbody>${rows}</tbody>` +
+  return `<div class="vs-ctw"><table class="vs-ct"><thead><tr><th>부위</th><th title="0성·잠재 없음 판매완료 중앙값">노작</th><th title="스타포스 제작비">스타포스</th><th title="잠재·에디·추옵 제작비를 실거래로 보정한 값">잠재·에디·추옵</th><th title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)">추정 시세</th><th title="내 템 대신 끼웠을 때 데미지가 비슷한 판매완료 거래의 중앙값">경매장</th><th title="경매장 중앙값(n건)과 추정 시세를 n : k 비율로 섞은 값(k는 묶음별: 무보엠·드메·칠흑 하트 0.5 · 여명·장신구 1 · 칠흑 2 · 광휘 4 · 방어구 6). 경매장 거래가 없으면 추정 시세">가치</th></tr></thead><tbody>${rows}</tbody>` +
     `<tfoot><tr><td>합계</td><td>${mesoS(sum.nj)}</td><td>${mesoS(sum.sf)}</td><td>${mesoS(sum.pm)}</td><td>${mesoS(sum.est)}<div class="muted" title="다시 만드는 제작비 합계">제작비 ${mesoS(sum.cost)}</div></td>` +
     `<td>${mkN ? `${mesoS(mkV)}<div class="muted" title="경매장 칸이 있는 ${mkN}부위의 추정 시세 ${mesoS(mkE)} 대비">시세의 ${Math.round(mkV / Math.max(mkE, 1) * 100)}%</div>` : '-'}</td><td><b>${mesoS(worth)}</b></td></tr>` +
     `<tr class="vs-worth"><td colspan="6">장비 가치 합계 <span class="muted">(경매장 섞음 ${wA}부위 · 추정 시세만 ${wB}부위)</span></td><td><b>${mesoS(worth)}</b></td></tr></tfoot></table></div>` +
