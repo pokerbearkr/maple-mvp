@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="5">
+<meta name="tools-v" content="6">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -2306,29 +2306,51 @@ async function jobIedLoad(cls) {
   try { const rows = await api.select('job_ied', `select=lines&cls=eq.${encodeURIComponent(cls)}`); JOB_IED[cls] = rows && rows[0] ? rows[0].lines || [] : []; return true; }
   catch { delete JOB_IED[cls]; return false; }
 }
-// 특정 스킬에만 붙는 방무는 그 스킬 딜 비중만큼만: 하이퍼 패시브(주력 4차기 이그노어 가드 등) 절반, 3·4차 공격기 30%, 5·6차 공격기 15%
-const IED_SKILL_W = (g) => (g === 'hyperpassive' ? 0.5 : /^(5|6)$/.test(String(g)) ? 0.15 : 0.3);
-function iedParse(lines) {   // → { glob: [{name, v, kind}], skill: [{name, v}], job }
-  const glob = [], skill = [];
-  for (const x of lines || []) {
-    const t = String(x.eff || '') + '\n' + String(x.desc || ''), num = (m) => Number(m[1]);
-    let m = t.match(/방어율(?:이|을|를)?\s*(\d+(?:\.\d+)?)%\s*(?:감소|낮)/) || t.match(/방어력(?:이|을|를)?\s*(\d+(?:\.\d+)?)%\s*(?:감소|낮)/);
-    if (m) { glob.push({ name: x.name, v: num(m), kind: '디버프' }); continue; }
-    m = t.match(/방어율\s*무시(?:가|를)?\s*(\d+(?:\.\d+)?)%/); if (!m) continue;
-    const v = num(m), timed = /(지속|동안|초간|초 동안)/.test(t), attack = /\d+%로[^\n]*공격/.test(t);
-    if (x.g === 'hyperpassive' || attack) skill.push({ name: x.name, v, w: IED_SKILL_W(x.g) });
-    else if (timed && /^(hyperactive|5|6)$/.test(String(x.g))) glob.push({ name: x.name, v, kind: '버프' });
-    // 그 밖(늘 켜진 패시브)은 정보창 방무에 이미 들어 있음
+// 특정 스킬에만 붙는 방무는 그 스킬 딜 비중만큼만 넣음. 딜 비중은 넥슨 자료에 없어서 줄마다 5%로 봄
+// (아란 이세계레드일 보스 세팅이 환산주스탯 최적 하이퍼와 똑같아지는 값, 2026-12-14)
+const IED_W = { hp: 0.05, m4: 0.05, s5: 0.05, s6: 0.05, origin: 0.05 };
+function iedParse(lines) {   // 넥슨 스킬 설명 → { glob: 늘 적용(디버프·버프·모든 공격 방무), skill: 특정 스킬 방무, crit: 전투 중 버프 크확, job: 직업 보정 % }
+  const glob = [], skill = [], crit = [], L = (lines || []).filter((x) => x && x.lv > 0);
+  const permName = new Set(L.filter((x) => /영구|\[패시브 효과/.test(x.eff + x.desc)).map((x) => x.name));
+  const num = (re, t) => { const m = t.match(re); return m ? +m[1] : 0; };
+  for (const x of L) {
+    const eff = String(x.eff || ''), desc = String(x.desc || ''), g = String(x.g);
+    if (g === '5' && /강화$/.test(x.name)) continue;   // 코어 강화 40레벨 방무 20%는 따로 셈
+    const cl = eff.split(/\s*\/\s*|\n/).filter((c) => c && !/\[패시브 효과|영구/.test(c));   // 늘 켜진 패시브 부분은 정보창에 이미 있음
+    const buff = /(MP|HP|체력|마나)\s*\d*\s*소비/.test(eff) && cl.some((c) => /\d+초\s*동안/.test(c) && !/데미지로/.test(c));
+    let v;
+    for (const c of cl) {   // 버프 크확 ('추가 크리티컬 확률'은 그 스킬만이라 뺌)
+      const i = c.indexOf('크리티컬 확률'); if (buff && i >= 0 && !/추가\s*$/.test(c.slice(0, i)) && (v = num(/크리티컬 확률\s*(\d+)%/, c))) crit.push({ name: x.name, v });
+    }
+    if ((v = num(/방어율(?:을|이|를)?\s*(\d+(?:\.\d+)?)%\s*(?:감소|낮)/, cl.join('\n') + '\n' + desc))) { glob.push({ name: x.name, v, kind: '디버프' }); continue; }
+    const statLike = cl.map((c) => num(/방어율\s*무시\s*(\d+(?:\.\d+)?)%/, c)).find(Boolean) || 0;   // '방어율 무시 n% 증가' 꼴
+    if (buff && statLike) { glob.push({ name: x.name, v: statLike, kind: '버프' }); continue; }
+    if (g === 'hyperpassive') {   // '○○의 방무 수치 증가' — ○○가 늘 켜진 패시브면 정보창에 이미 있음
+      const tg = (desc.match(/([^\n\]]+?)의 (?:몬스터 )?방어율 무시 수치/) || [])[1] || '';
+      if (statLike && ![...permName].some((n) => tg.includes(n))) skill.push({ name: x.name, v: statLike, w: IED_W.hp });
+      continue;
+    }
+    v = cl.map((c) => num(/방어율\s*(\d+(?:\.\d+)?)%\s*(?:추가\s*)?무시/, c)).reduce((a, b) => Math.max(a, b), 0);   // '방어율 n% 무시' 꼴 = 스킬에 붙은 방무
+    if (g === '6') {   // HEXA 스킬: 레벨 10·20·30에 붙는 방무
+      let R = 1 - v / 100;
+      for (const b of desc.matchAll(/(\d+)레벨\s*:\s*몬스터 방어율 무시\s*(\d+)%/g)) if (x.lv >= +b[1]) R *= 1 - b[2] / 100;
+      v = (1 - R) * 100;
+      if (v > 0) skill.push({ name: x.name, v: Math.round(v), w: /추가\s*무시/.test(eff) ? IED_W.s6 : v && /\d+레벨\s*:\s*몬스터 방어율/.test(desc) && !/방어율\s*\d+%\s*무시/.test(eff) ? IED_W.origin : IED_W.s6 });
+      continue;
+    }
+    if (!v) continue;   // 남은 건 '방어율 무시 n% 증가' 패시브 — 정보창에 이미 있음
+    if (/공격 시/.test(desc) && !/의\s/.test(desc)) continue;   // 컴뱃 마스터리처럼 모든 공격에 붙는 패시브 방무는 정보창에 이미 있음
+    skill.push({ name: x.name, v, w: g === '5' ? IED_W.s5 : IED_W.m4 });
   }
-  let R = 1; for (const g of glob) R *= 1 - Math.min(90, g.v) / 100;
+  let R = 1; for (const k of glob) R *= 1 - Math.min(90, k.v) / 100;
   for (const k of skill) R *= 1 - k.w * Math.min(100, k.v) / 100;
-  return { glob, skill, job: Math.min(50, (1 - R) * 100) };
+  return { glob, skill, crit, cr: crit.reduce((a, k) => a + k.v, 0), job: Math.min(60, (1 - R) * 100) };
 }
 function bossExtra(C) {   // → { ied: 정보창에 곱할 추가 방무 %, bd: 보약 보공 %, core, job, known, p }
   const core = (Number(C && C.level) || 0) >= 200 ? 20 : 0;   // 코어 강화 40레벨 방무 20% (5차 주력기)
   const L = C && JOB_IED[C.cls], known = !!(L && L.length);
   const p = known ? iedParse(L) : null, job = p ? p.job : 20;   // 직업 자료가 아직 없으면 20%(아란을 환산주스탯과 맞춘 값)
-  return { ied: (1 - (1 - core / 100) * (1 - job / 100)) * 100, bd: 20, core, job, known, p, loading: !!C && JOB_IED[C.cls] === null };
+  return { ied: (1 - (1 - core / 100) * (1 - job / 100)) * 100, bd: 20, cr: p ? p.cr : 0, core, job, known, p, loading: !!C && JOB_IED[C.cls] === null };
 }
 function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }](만든 아이템) 또는 [{ nx, slot }](다른 캐릭터 장비, null이면 빼기) 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };

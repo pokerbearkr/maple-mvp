@@ -1440,7 +1440,7 @@ function hyModel(C, B, def) {   // B: 지금 세팅의 최종 스탯(보스 세�
   const X = M.bossExtra(C);   // 실방무 자동 보정: 코강 방무·직업 스킬/디버프 방무는 곱으로, 보약 보공은 더함 — 환산주스탯처럼 보스전 기준
   const bd = B.dmg + B.boss - HYV.dmg(L('dmg')) - HYV.boss(L('boss')) + X.bd;
   const R0 = (1 - B.ied / 100) / (1 - HYV.ied(L('ied')) / 100) * (1 - X.ied / 100);
-  const cr = B.cr - HYV.cr(L('cr')), cd = B.cd - L('cd');
+  const cr = B.cr - HYV.cr(L('cr')) + (X.cr || 0), cd = B.cd - L('cd');   // 크확: 정보창 + 전투 중 버프 크확(스킬 설명에서)
   const D = def / 100;
   const val = (lv, ex = {}) => {
     const g = (k) => lv[k] || 0;
@@ -1515,9 +1515,9 @@ function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프�
 }
 function iedBox(C, mod, B) {   // 실방무 자동 계산 근거
   const X = mod.X, p = X.p;
-  const list = p ? [...p.glob.map((g) => `${esc(g.name)} ${g.kind} ${g.v}%`), ...p.skill.map((s) => `${esc(s.name)} 스킬 방무 ${s.v}%`)] : [];
+  const list = p ? [...p.glob.map((g) => `${esc(g.name)} ${g.kind} ${g.v}%`), ...p.skill.map((s) => `${esc(s.name)} 스킬 방무 ${s.v}%(딜 비중 ${Math.round(s.w * 100)}%로 봄)`)] : [];
   return `<div class="tl-mine">${fromMe} 실방무 자동 계산: 보스 세팅 정보창 방무 ${B.ied.toFixed(2)}% → 보스전 실방무 약 ${(100 - (100 - B.ied) * (1 - X.ied / 100)).toFixed(2)}%
-    <div class="small muted">코어 강화 방무 ${X.core}% · 직업 스킬·디버프 ${X.job.toFixed(1)}%${X.known ? '' : X.loading ? ' (직업 자료 불러오는 중)' : ' (이 직업 자료가 아직 없어서 기본값 — 캐릭터를 다시 불러오면 넥슨에서 모아요)'} · 보약 보공 ${X.bd}%${list.length ? `<br>찾은 방무: ${list.join(' · ')}` : X.known ? '<br>스킬 설명에서 따로 붙는 방무를 못 찾았어요' : ''}</div></div>`;
+    <div class="small muted">코어 강화 방무 ${X.core}% · 직업 스킬·디버프 ${X.job.toFixed(1)}%${X.known ? '' : X.loading ? ' (직업 자료 불러오는 중)' : ' (이 직업 자료가 아직 없어서 기본값 — 캐릭터를 다시 불러오면 넥슨에서 모아요)'} · 보약 보공 ${X.bd}%${X.cr ? ` · 전투 중 버프 크확 +${X.cr}%${p && p.crit.length ? ` (${p.crit.map((k) => esc(k.name)).join(', ')})` : ''}` : ''}${list.length ? `<br>찾은 방무: ${list.join(' · ')}` : X.known ? '<br>스킬 설명에서 따로 붙는 방무를 못 찾았어요' : ''}</div></div>`;
 }
 function hyOptimize(mod, budget, fixed = {}) {
   const opts = mod.opts, used = (lv) => opts.reduce((a, k) => a + hyCum(lv[k] || 0), 0);
