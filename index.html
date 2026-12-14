@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="12">
+<meta name="tools-v" content="11">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -3464,14 +3464,13 @@ function weekLoad(k) {
     .finally(() => { o.p = null; if (ui.tab === 'crank' && CR.mode !== 'value') renderCrank(); });
   return o;
 }
-function expC(v) {   // 경험치: 조 단위 소수 셋째 자리까지 (2.234조), 0.01조보다 작으면 억
-  if (v == null || !isFinite(v)) return '-';
-  const a = Math.abs(v), sg = v < 0 ? '−' : '';
-  if (a >= 1e10) return sg + (a / 1e12).toLocaleString('ko-KR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + '조';
-  if (a >= 1e8) return sg + (a / 1e8).toFixed(1) + '억';
-  return sg + Math.round(a).toLocaleString('ko-KR');
+function expC(v) {   // 경험치 큰 수: 경·조·억
+  const a = Math.abs(v);
+  if (a >= 1e16) return (a / 1e16).toFixed(2) + '경';
+  if (a >= 1e12) return (a / 1e12).toFixed(a >= 1e14 ? 0 : a >= 1e13 ? 1 : 2) + '조';
+  if (a >= 1e8) return (a / 1e8).toFixed(a >= 1e10 ? 0 : 1) + '억';
+  return Math.round(a).toLocaleString('ko-KR');
 }
-const expAx = (v) => !v ? '0' : Math.abs(v) >= 1e10 ? (v / 1e12).toLocaleString('ko-KR', { maximumFractionDigits: 3 }) + '조' : (v / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '억';   // 그래프 눈금용 (끝자리 0 생략)
 function renderWeek(who) {
   const ex = CR.mode === 'exp', R = weekRange(CR.wk), o = weekLoad(CR.wk), fp = cvFragPrice(), q = CR.q.trim();
   $('#crSort').innerHTML = [[0, '이번 주'], [1, '지난주']].map(([k, l]) => `<button data-crweek="${k}" class="${CR.wk === k ? 'on' : ''}">${l}</button>`).join('');
@@ -3590,7 +3589,7 @@ function lvhChart(box, pts, upAt) {
   const yt = niceTicks(lo, hi);
   const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
   const y = (v) => T + (H - T - B) * (1 - (v - yt.lo) / (yt.hi - yt.lo));
-  const fy = (v) => ex ? expAx(v) : (Number.isInteger(v) ? 'Lv.' + v : v.toFixed(1));
+  const fy = (v) => ex ? (v ? expC(v) : '0') : (Number.isInteger(v) ? 'Lv.' + v : v.toFixed(1));
   const s = [];
   for (const v of yt.ticks) s.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--sub)">${fy(v)}</text>`);
   const spanD = (t1 - t0) / 864e5, nx = Math.max(2, Math.min(6, Math.floor((W - L - R) / 90)));
@@ -4373,7 +4372,7 @@ window.MVP = {
   sym: { SYM_COST, SYM_REQ, symKind, symNeed, cvSymbols },
   hexa: { HEXA_COST, HEXA_STAT_FRAG, cvHexa, cvClsCores },
   cube: { cubeTbl, cubeGoalChance, cubeMeso, famOf, numOf, lvKey, CUBE_GRADE },
-  EXPT, expC, clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
+  EXPT, clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
 };
 function toolsOpen() {
   if (window.MVPTools) return window.MVPTools.render();
