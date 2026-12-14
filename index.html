@@ -248,6 +248,14 @@
   .lvh-list .it { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
   .lvh-list .it b { min-width: 118px; }
   .lvh-list .it .d { min-width: 128px; }
+  .lvh-list { max-height: 320px; }
+  .lvh-tbl { width: 100%; min-width: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .lvh-tbl th { position: sticky; top: 0; background: var(--card); text-align: left; font-weight: 600; color: var(--sub); font-size: 12px; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  .lvh-tbl td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; white-space: normal; }
+  .lvh-tbl .nw { white-space: nowrap; }
+  .lvh-tbl .num, .lvh-tbl th.num { text-align: right; white-space: nowrap; }
+  .lvh-tbl tr.best td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .lvh-up { font-size: 11px; font-weight: 700; color: var(--accent); }
   .cpic-box { width: 100%; aspect-ratio: 1; overflow: hidden; position: relative; border-radius: 12px; border: 1px solid var(--line);
               background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent-soft) 90%, var(--card)), var(--card) 70%); }
   .cpic-box { max-width: 400px; margin: 0 auto; }
@@ -1559,6 +1567,7 @@ $('#lvh').addEventListener('click', (e) => {
   const g = e.target.closest('[data-lvh-go]'); if (g) { $('#lvh').close(); return crOpen(g.dataset.lvhGo); }
   const a = e.target.closest('[data-lvhrange]'); if (a) { LVH.range = a.dataset.lvhrange; LS.set('lvhRange', LVH.range); return lvhRender(); }
   const v = e.target.closest('[data-lvhview]'); if (v) { LVH.view = v.dataset.lvhview; LS.set('lvhView', LVH.view); return lvhRender(); }
+  const tb = e.target.closest('[data-lvhtab]'); if (tb) { LVH.tab = tb.dataset.lvhtab; LS.set('lvhTab', LVH.tab); return lvhRender(); }
 });
 $('#crQ').addEventListener('input', (e) => { CR.q = e.target.value; renderCrank(); });
 $('#nav').onclick = (e) => { const b = e.target.closest('button'), t = b?.dataset.tab; if (t) { ui.tab = t; saveUi(); render(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
@@ -3507,7 +3516,7 @@ function renderWeek(who) {
 }
 // ---- 경험치 그래프: 주간 랭킹에서 캐릭터를 누르면. 넥슨 날짜별 기록(2023-12-21~어제)으로 볼 수 있는 최대 기간 + 레벨업한 날
 // 기록은 maple-lvhist가 28일 간격(최근 12주는 7일)으로 채우고, 레벨이 바뀐 구간을 반씩 좁혀 레벨업한 날을 찾음. 처음 여는 캐릭터는 몇 번에 나눠 채움
-const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note: '', range: LS.get('lvhRange', 'all'), view: LS.get('lvhView', 'lv') };
+const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note: '', range: LS.get('lvhRange', 'all'), view: LS.get('lvhView', 'lv'), tab: LS.get('lvhTab', 'day') };
 const WD = '일월화수목금토';
 const dLabel = (d) => `${d}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
 const dDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -3561,6 +3570,26 @@ function lvhRender() {
   const p0 = pts[0], p1 = pts[pts.length - 1], gain = expTotal(p1.level, p1.exp) - expTotal(p0.level, p0.exp), span = Math.max(1, dDiff(p0.day, p1.day));
   const upsIn = ups.filter((u) => u.day > p0.day && u.day <= p1.day);
   const lvTxt = (r) => `Lv.${r.level} ${Number(r.exp_rate).toFixed(2)}%`;
+  const upHtml = `<div class="lvh-list">${ups.slice().reverse().map((u, k, arr) => {
+      const prev = arr[k + 1], took = prev && u.exact && prev.exact ? dDiff(prev.day, u.day) : null;
+      return `<div class="it"><b>Lv.${u.from} → ${u.to}${u.to - u.from > 1 ? ` <span class="muted small">(${u.to - u.from}번)</span>` : ''}</b>
+        <span class="d">${u.exact ? dLabel(u.day) : `${md(u.after)} ~ ${md(u.day)} 사이`}</span>
+        <span class="muted small">${u.exact ? (took != null ? `앞 레벨업에서 ${took}일` : '') : '찾는 중'}</span></div>`; }).join('') || '<div class="it muted">이 기간에는 레벨업 기록이 없어요</div>'}
+      <div class="it muted small"><b>처음 기록</b><span class="d">${dLabel(all[0].day)}</span><span>${lvTxt(all[0])}</span></div></div>`;
+  // 날짜별 경험치 표: 기록마다 앞 기록보다 번 경험치 (하루 차이면 그날 번 양, 며칠 차이면 그 기간 합과 하루 평균)
+  const fd = (d) => `${d.slice(0, 4) !== yest.slice(0, 4) ? `${d.slice(2, 4)}.${+d.slice(5, 7)}.${+d.slice(8, 10)}` : md(d)}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
+  const k0 = all.indexOf(p0), trs = [];
+  let best = null;
+  for (let k = all.length - 1; k >= k0; k--) {
+    const r = all[k], pr = all[k - 1], gap = pr ? dDiff(pr.day, r.day) : 0, g = pr ? expTotal(r.level, r.exp) - expTotal(pr.level, pr.exp) : null;
+    if (gap === 1 && (!best || g > best.g)) best = { day: r.day, g };
+    trs.push({ r, pr, gap, g });
+  }
+  const dayHtml = `${best ? `<div class="small muted" style="margin-top:8px">이 기간 하루 최고: <b style="color:var(--ink)">${fd(best.day)} +${expC(best.g)}</b></div>` : ''}
+    <div class="lvh-list"><table class="lvh-tbl"><thead><tr><th>날짜</th><th>레벨</th><th class="num">번 경험치</th></tr></thead><tbody>${trs.map(({ r, pr, gap, g }) => `<tr${best && r.day === best.day ? ' class="best"' : ''}>
+      <td class="nw">${fd(r.day)}</td>
+      <td><span class="nw">Lv.${r.level} <span class="muted">${Number(r.exp_rate).toFixed(2)}%</span></span>${pr && r.level > pr.level ? ` <span class="lvh-up nw">레벨업${r.level - pr.level > 1 ? ' ×' + (r.level - pr.level) : ''}</span>` : ''}</td>
+      <td class="num">${g == null ? '<span class="muted">처음 기록</span>' : `<b>+${expC(g)}</b>${gap > 1 ? `<div class="muted small">${gap}일간 · 하루 ${expC(g / gap)}</div>` : ''}`}</td></tr>`).join('')}</tbody></table></div>`;
   body.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${chips('range', [['all', '전체'], ['y1', '1년'], ['m6', '6개월'], ['m3', '3개월'], ['m1', '1개월']])}
       ${chips('view', [['lv', '레벨'], ['exp', '번 경험치']])}</div>
@@ -3569,12 +3598,8 @@ function lvhRender() {
       <span>번 경험치 ${expC(gain)} · 하루 평균 ${expC(gain / span)}</span></div>
     <div class="lvh-box" id="lvhChart"></div>
     <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. ${!LVH.left && all[0].day > '2023-12-21' ? `넥슨 기록은 ${dLabel(all[0].day)}부터만 있어요 — 챌린저스 월드에서 리프한 캐릭터는 리프한 날부터, 그 뒤에 만든 캐릭터는 만든 날부터 남아요.` : '넥슨 날짜별 기록은 2023년 12월 21일부터 어제까지 있어요.'}</div>
-    <div class="lvh-list">${ups.slice().reverse().map((u, k, arr) => {
-      const prev = arr[k + 1], took = prev && u.exact && prev.exact ? dDiff(prev.day, u.day) : null;
-      return `<div class="it"><b>Lv.${u.from} → ${u.to}${u.to - u.from > 1 ? ` <span class="muted small">(${u.to - u.from}번)</span>` : ''}</b>
-        <span class="d">${u.exact ? dLabel(u.day) : `${md(u.after)} ~ ${md(u.day)} 사이`}</span>
-        <span class="muted small">${u.exact ? (took != null ? `앞 레벨업에서 ${took}일` : '') : '찾는 중'}</span></div>`; }).join('') || '<div class="it muted">이 기간에는 레벨업 기록이 없어요</div>'}
-      <div class="it muted small"><b>처음 기록</b><span class="d">${dLabel(all[0].day)}</span><span>${lvTxt(all[0])}</span></div></div>
+    <div class="sortchips" style="margin:14px 0 0">${[['day', '날짜별 경험치'], ['up', '레벨업 기록']].map(([v, l]) => `<button data-lvhtab="${v}" class="${LVH.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${LVH.tab === 'up' ? upHtml : dayHtml}
     <div style="text-align:right;margin-top:10px"><button class="btn" data-lvh-go="${esc(LVH.name)}">가치 내역 보기</button></div>`;
   lvhChart($('#lvhChart'), pts, upAt);
 }
