@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="3">
+<meta name="tools-v" content="4">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -749,6 +749,14 @@
       <p class="note">충전 실비율: 10만 캐시를 93,000원에 충전했다면 93. 수수료 기본값 3%는 MVP 혜택 기준이에요. 내 등급에 맞게 바꾸세요.</p>
     </div>
     <div class="card">
+      <h2>보스전 보정 <span class="muted small">— 데미지 계산(끼워보기·비교·도구)에 같이 쓰여요</span></h2>
+      <div class="grid">
+        <label class="f">스탯창에 없는 방무 (%)<input id="sBossIed" type="number" min="0" max="90" step="1" title="코어 강화 방무 20%, 보약·버프 방무 20% 등. 둘이면 1-(0.8×0.8) = 36%"></label>
+        <label class="f">보약 보공 (%)<input id="sBossBd" type="number" min="0" max="100" step="1"></label>
+      </div>
+      <p class="note">넥슨 정보창 방무는 스킬에 붙은 방무, 코어 강화 방무, 보약·디버프를 빼고 보여줘요. 환산주스탯처럼 실제 보스전 기준(실방무)으로 계산하려고 이 값을 정보창 방무에 곱으로 더해요. 기본값(방무 36% = 20%·20% 두 줄, 보공 20%)으로 하이퍼 스탯 최적화가 환산주스탯과 똑같이 나왔어요. 0으로 두면 정보창 값 그대로 계산해요.</p>
+    </div>
+    <div class="card">
       <h2>메소마켓 시세 <span class="muted small">— 모두가 함께 쓰는 값, 거래 그룹별</span></h2>
       <div class="grid">
         <label class="f">1억 메소 살 때 드는 메이플포인트<input id="mmValue" type="number" min="1" max="100000"></label>
@@ -799,7 +807,7 @@
 const GRADES = [
   ['브론즈', 150000], ['실버', 300000], ['골드', 600000], ['다이아', 900000], ['레드', 1500000], ['블랙', 2500000],
 ];
-const DEFAULTS = { name: '', fee: 3, rate: 100, mileage: 0, mesoMode: 'market', mesoWon: 1800 };
+const DEFAULTS = { name: '', fee: 3, rate: 100, mileage: 0, mesoMode: 'market', mesoWon: 1800, bossIed: 36, bossBd: 20 };   // bossIed·bossBd: 보스전 보정(스탯창에 없는 방무, 보약 보공)
 const STALE_H = 24;
 const CFG = window.MVP_CONFIG || {};
 const DEMO = !CFG.SUPABASE_URL || CFG.SUPABASE_URL.includes('YOUR-PROJECT') || !CFG.SUPABASE_ANON_KEY || CFG.SUPABASE_ANON_KEY.includes('YOUR-');
@@ -1308,6 +1316,7 @@ function renderPlan() {
 function renderSettings() {
   $('#sName').value = settings.name; $('#sFee').value = settings.fee; $('#sRate').value = settings.rate;
   $('#sMileage').value = settings.mileage; $('#sMesoMode').value = settings.mesoMode; $('#sMesoWon').value = settings.mesoWon;
+  $('#sBossIed').value = settings.bossIed; $('#sBossBd').value = settings.bossBd;
   const mm = mesoMarket();
   $('#mmValue').value = mm.mepo_per_100m ?? '';
   $('#mmInfo').textContent = mm.updated_at ? `${ago(mm.updated_at)} ${mm.updated_by || '익명'} 입력` : '아직 없음';
@@ -1598,7 +1607,7 @@ $('#addForm').onsubmit = async (e) => {
   f.reset();
 };
 $('#hiddenList').onclick = (e) => { const b = e.target.closest('[data-unhide]'); if (!b) return; hidden.delete(Number(b.dataset.unhide)); LS.set('hidden', [...hidden]); render(); };
-for (const [id, key, num] of [['sName', 'name', false], ['sFee', 'fee', true], ['sRate', 'rate', true], ['sMileage', 'mileage', true], ['sMesoMode', 'mesoMode', false], ['sMesoWon', 'mesoWon', true]]) {
+for (const [id, key, num] of [['sName', 'name', false], ['sFee', 'fee', true], ['sRate', 'rate', true], ['sMileage', 'mileage', true], ['sMesoMode', 'mesoMode', false], ['sMesoWon', 'mesoWon', true], ['sBossIed', 'bossIed', true], ['sBossBd', 'bossBd', true]]) {
   $('#' + id).onchange = (e) => {
     let v = e.target.value; if (num) { v = Number(v); if (!isFinite(v)) return; }
     settings[key] = v; LS.set('settings', settings); toast('저장했어요');
@@ -2296,6 +2305,7 @@ function setVec(full, count, lv) { const v = newVec(); for (const [n, o] of full
 const SEED_RING = /리스트레인트|웨폰퍼프|리스크테이커|크라이시스|컨티뉴어스|레벨퍼프|얼티메이덤|듀라빌리티|링 오브 썸|실버블로섬|골든 클로버 링/;   // 시드링·특수 반지(스킬 효과는 계산에서 빠짐)
 const FORGE_SLOT = { 1: ['무기'], 2: ['엠블렘'], 3: ['보조무기'], 6: ['모자'], 7: ['상의'], 8: ['상의'], 9: ['하의'], 10: ['신발'], 11: ['장갑'], 12: ['망토'], 13: ['벨트'], 14: ['어깨장식'], 15: ['얼굴장식'], 16: ['눈장식'], 17: ['귀고리'], 18: ['반지1', '반지2', '반지3', '반지4'], 19: ['펜던트', '펜던트2'], 20: ['기계 심장'], 99: ['포켓 아이템'] };
 
+const bossExtra = () => ({ ied: Math.max(0, Math.min(95, Number(settings.bossIed) || 0)), bd: Math.max(0, Number(settings.bossBd) || 0) });   // 설정의 보스전 보정
 function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }](만든 아이템) 또는 [{ nx, slot }](다른 캐릭터 장비, null이면 빼기) 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };
   const lv = C.level, num = (k) => Number(C.stat[k]) || 0;
@@ -2369,9 +2379,10 @@ function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }]
     let R = 1 - num('방어율 무시') / 100; const R0 = R;
     for (const x of [...oldV.ied, ...setIedOut]) R /= (1 - x / 100);
     for (const x of [...newV.ied, ...setIedIn]) R *= (1 - x / 100);
-    const IED1 = (1 - R) * 100, def = defPct / 100, If0 = Math.max(0, 1 - def * R0), If1 = Math.max(0, 1 - def * R);
+    const X = bossExtra(), RX = 1 - X.ied / 100;   // 보스전 보정: 스탯창에 없는 방무(곱)와 보약 보공 — 표시는 정보창 기준 그대로
+    const IED1 = (1 - R) * 100, def = defPct / 100, If0 = Math.max(0, 1 - def * R0 * RX), If1 = Math.max(0, 1 - def * R * RX);
     const CD0 = num('크리티컬 데미지'), CD1 = CD0 - oldV.cd + newV.cd + setDelta.cd;
-    const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1) / (100 + BD0)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
+    const ratio = (S1 / S0) * (A1 / A0) * ((100 + BD1 + X.bd) / (100 + BD0 + X.bd)) * (If0 > 0 ? If1 / If0 : 1) * ((135 + CD1) / (135 + CD0));
     const statAtk = (S1 / S0) * (A1 / A0) * ((100 + num('데미지') - oldV.dmg + newV.dmg + setDelta.dmg) / (100 + num('데미지')));
     return { M, U, A: [A0, A1], BD: [BD0, BD1], IED: [num('방어율 무시'), IED1], CD: [CD0, CD1], ratio, statAtk, If0, fins };
   };
@@ -2506,7 +2517,7 @@ function charSplitHtml(r) {   // 세트가 바뀔 때: 아이템 자체 vs 세�
   const ip = (r.itemRatio - 1) * 100, sp = (r.ratio / r.itemRatio - 1) * 100, iedUp = r.IED[1] - r.IED[0] > 0.5;
   return `<div class="fg-split"><span>아이템만 <b class="${ip >= 0 ? 'up' : 'down'}">${sgn(ip)}</b></span><span>세트 효과 <b class="${sp >= 0 ? 'up' : 'down'}">${sgn(sp)}</b></span></div>` +
     (ip < 0 && sp > 0 && r.ratio > 1 ? '<div class="muted small">아이템 자체는 지금보다 약하지만, 세트가 맞춰져서 전체로는 세져요</div>' : '') +
-    (iedUp && Math.abs(sp) >= 5 ? '<div class="muted small">방무 세트 효과는 보스 방어율이 높을수록 커져요. 스킬마다 붙는 방무는 넥슨 스탯에 없어서 실제보다 크게 나올 수 있어요</div>' : '');
+    (iedUp && Math.abs(sp) >= 5 ? `<div class="muted small">방무 세트 효과는 보스 방어율이 높을수록 커져요. 스킬마다 붙는 방무는 넥슨 스탯에 없어서 설정의 보스전 보정(지금 방무 +${bossExtra().ied}%)으로 대신해요</div>` : '');
 }
 function charResHtml(r, title, def = $('#fgCharDef').value, fold = false) {   // 보스 데미지 % + 항목 표 + 세트 변화 (fold: 표는 접어 둠)
   const pct = (r.ratio - 1) * 100, cls = pct >= 0 ? 'up' : 'down';
@@ -4081,7 +4092,7 @@ window.MVP = {
   sym: { SYM_COST, SYM_REQ, symKind, symNeed, cvSymbols },
   hexa: { HEXA_COST, HEXA_STAT_FRAG, cvHexa, cvClsCores },
   cube: { cubeTbl, cubeGoalChance, cubeMeso, famOf, numOf, lvKey, CUBE_GRADE },
-  clsStats, charSwap, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
+  clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
 };
 function toolsOpen() {
   if (window.MVPTools) return window.MVPTools.render();
