@@ -1,4 +1,4 @@
-# 캐릭터 가치 랭킹 자동 갱신: 매일 아침 사이트의 '내 캐릭터 가치'를 캐릭터마다 열어 다시 계산 (사용자 요청 2026-12-14)
+# 캐릭터 가치 랭킹 자동 갱신: 매일 아침 사이트의 '내 캐릭터 가치'를 캐릭터마다 열어 다시 계산 + 주간 랭킹 기록 채우기 (사용자 요청 2026-12-14)
 name: rank-refresh
 on:
   schedule:
@@ -9,6 +9,10 @@ on:
         description: '쉼표로 구분한 캐릭터 이름 (비우면 랭킹에서 오래된 순으로)'
         required: false
         default: ''
+      mode:
+        description: 'all = 가치 랭킹 + 주간 기록, week = 주간 기록만'
+        required: false
+        default: 'all'
 permissions:
   contents: read
 concurrency:
@@ -24,11 +28,23 @@ jobs:
         with:
           node-version: 20
       - name: playwright 설치 (브라우저는 러너에 있는 크롬 사용)
+        if: ${{ inputs.mode != 'week' }}
         run: npm i --no-save --no-package-lock playwright@1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: 랭킹 캐릭터 가치 다시 계산
+        if: ${{ inputs.mode != 'week' }}
         run: node .github/scripts/rank-refresh.mjs
         env:
           NAMES: ${{ inputs.names }}
           MAX: '25'
+      - name: 주간 랭킹 기록 (넥슨 날짜 조회로 수요일·어제 레벨·경험치·HEXA 조각)
+        if: ${{ always() }}
+        run: |
+          for i in 1 2 3 4; do
+            r=$(curl -sS "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-week")
+            echo "$r"
+            echo "$r" | grep -q '"left":0' && break
+            echo "$r" | grep -q '"used":0' && break
+            sleep 5
+          done
