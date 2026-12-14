@@ -1467,6 +1467,30 @@ function abVec(info, mag) {   // 어빌 줄 중 보스 데미지에 들어가는
   }
   return v;
 }
+function effVec(list) {   // 유니온 점령·공격대원·링크 효과 글 → 보스전에 쓰는 수치
+  const v = { boss: 0, dmg: 0, ied: [], cr: 0, cd: 0, att: 0, mat: 0, st: { STR: 0, DEX: 0, INT: 0, LUK: 0 }, hunt: 0 };
+  for (const raw of list || []) {
+    const t = String(raw || '');
+    for (const m of t.matchAll(/보스 몬스터 공격 시 데미지\s*(\d+(?:\.\d+)?)%/g)) v.boss += +m[1];
+    for (const m of t.matchAll(/(?:^|,\s*)데미지\s*(\d+(?:\.\d+)?)%/g)) v.dmg += +m[1];
+    for (const m of t.matchAll(/방어율 무시\s*(\d+(?:\.\d+)?)%/g)) v.ied.push(+m[1]);
+    for (const m of t.matchAll(/크리티컬 확률\s*(\d+(?:\.\d+)?)%/g)) v.cr += +m[1];
+    for (const m of t.matchAll(/크리티컬 데미지\s*(\d+(?:\.\d+)?)%/g)) v.cd += +m[1];
+    for (const m of t.matchAll(/공격력(?:\/마력|과 마력)?\s*(\d+)\s*증가/g)) { v.att += +m[1]; if (/공격력(\/마력|과 마력)/.test(m[0])) v.mat += +m[1]; }
+    for (const m of t.matchAll(/(?:^|,\s*)마력\s*(\d+)\s*증가/g)) v.mat += +m[1];
+    for (const m of t.matchAll(/((?:STR|DEX|INT|LUK)(?:\s*,\s*(?:STR|DEX|INT|LUK))*)\s*(\d+)\s*증가/g)) for (const k of m[1].split(/\s*,\s*/)) v.st[k] += +m[2];
+    for (const m of t.matchAll(/올스탯\s*(\d+)\s*증가/g)) for (const k of 'STR DEX INT LUK'.split(' ')) v.st[k] += +m[1];
+    if (/일반 몬스터|경험치|드롭률|메소 획득/.test(t)) v.hunt++;
+  }
+  return v;
+}
+const effScore = (v) => v.boss + v.dmg + v.ied.reduce((a, x) => a + x, 0) + v.cd * 2 + v.att / 2 - v.hunt * 10;   // 보스용 프리셋 고르기
+function effApply(B, a, c, mag, q) {   // 지금(c) 대신 고른 프리셋(a)으로 바꿨을 때
+  B.boss += a.boss - c.boss; B.dmg += a.dmg - c.dmg; B.cr += a.cr - c.cr; B.cd += a.cd - c.cd;
+  B.att += ((mag ? a.mat - c.mat : a.att - c.att)) * (1 + q / 100);
+  for (const k of Object.keys(B.st)) B.st[k] += (a.st[k] || 0) - (c.st[k] || 0);   // 유니온·링크 스탯은 % 미적용
+  let R = 1 - B.ied / 100; for (const x of c.ied) R /= 1 - x / 100; for (const x of a.ied) R *= 1 - x / 100; B.ied = (1 - R) * 100;
+}
 const sameItem = (a, b) => a && b && a.name === b.name && a.star === b.star && (a.pot || []).join() === (b.pot || []).join() && (a.add || []).join() === (b.add || []).join();
 function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프리셋을 고르고 그 세팅의 최종 스탯을 만듦 (넥슨 정보창은 로그아웃 때 세팅)
   const cs = M.clsStats(C.cls, C.stat || {}), mag = cs && cs.mag, n = (k) => statN(C, k);
@@ -1511,7 +1535,19 @@ function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프�
     const a = abVec(ap.info, mag), c = abVec(ab.info, mag);
     B.boss += a.boss - c.boss; B.cr += a.cr - c.cr; B.att += (a.att - c.att) * (1 + q / 100);
   }
-  return { B, hp, hps, hAuto, ep, eqs, eAuto, ap, abs, aAuto, swapped, activeHy: H.preset, activeEq: C.presetNo, activeAb: ab && ab.preset };
+  // 유니온 공격대 프리셋 (점령 효과 + 공격대원 효과): 사냥용(일몬·경험치)으로 로그아웃했으면 보스용으로
+  const UN = C.union, ups = UN && UN.presets ? UN.presets.map((p, i) => p && (p.occ.length || p.raider.length) ? { no: i + 1, v: effVec([...p.occ, ...p.raider]) } : null).filter(Boolean) : [];
+  const uAuto = ups.slice().sort((a, b) => effScore(b.v) - effScore(a.v) || (a.no === UN.use ? -1 : 1))[0];
+  const up = ups.find((p) => p.no === pick(sel.up)) || uAuto;
+  if (up && UN.cur) effApply(B, up.v, effVec([...UN.cur.occ, ...UN.cur.raider]), mag, q);
+  // 링크 스킬 프리셋
+  const LK = C.link, lks = LK && LK.presets ? LK.presets.map((p, i) => p && p.length ? { no: i + 1, v: effVec(p.map((x) => x.eff)), names: p.map((x) => x.name) } : null).filter(Boolean) : [];
+  const curNames = LK && LK.cur ? LK.cur.map((x) => x.name).sort().join('|') : '';
+  const lkCur = lks.find((p) => p.names.slice().sort().join('|') === curNames);
+  const lAuto = lks.slice().sort((a, b) => effScore(b.v) - effScore(a.v) || (a === lkCur ? -1 : 1))[0];
+  const lp = lks.find((p) => p.no === pick(sel.lp)) || lAuto;
+  if (lp && LK.cur) effApply(B, lp.v, effVec(LK.cur.map((x) => x.eff)), mag, q);
+  return { B, hp, hps, hAuto, ep, eqs, eAuto, ap, abs, aAuto, swapped, activeHy: H.preset, activeEq: C.presetNo, activeAb: ab && ab.preset, up, ups, uAuto, activeUn: UN && UN.use, lp, lks, lAuto, activeLk: lkCur && lkCur.no };
 }
 function iedBox(C, mod, B) {   // 실방무 자동 계산 근거
   const X = mod.X, p = X.p;
@@ -1546,7 +1582,7 @@ function hyOptimize(mod, budget, fixed = {}) {
   }
   return lv;
 }
-const HYT = Object.assign({ def: 380, keep: false, hp: '', ep: '', ap: '' }, LS.get('toolsHyper', {}));
+const HYT = Object.assign({ def: 380, keep: false, hp: '', ep: '', ap: '', up: '', lp: '' }, LS.get('toolsHyper', {}));
 if (LS.get('toolsHyperV', 0) < 2) { HYT.keep = false; LS.set('toolsHyperV', 2); }   // 예전 기본값(사냥용 그대로)을 끔
 const HEXA_ST = [['크리티컬 데미지', { cd: 0.35 }], ['보스 데미지', { bd: 1 }], ['방어율 무시', { ied: 1 }], ['데미지', { bd: 0.75 }], ['공격력·마력', { att: 5 }], ['주력 스탯', { stat: 100 }]];
 function drawHyper(el) {
@@ -1571,15 +1607,17 @@ function drawHyper(el) {
   const hx = HEXA_ST.map(([nm, ex]) => ({ nm, g: mod.val(curLv, ex) / v0 - 1 })).sort((a, b) => b.g - a.g);
   const cores = (m.C.hexaStat || []).map((list, i) => ({ i: i + 1, x: (list || [])[0] })).filter((c) => c.x && c.x.main);
   const sel = (id, list, cur, auto, name) => `<select id="${id}"><option value="">자동: ${name(auto)}</option>${list.map((p) => `<option value="${p.no}" ${String(cur) === String(p.no) ? 'selected' : ''}>${name(p)}</option>`).join('')}</select>`;
-  const huntSaved = S.hp.no !== S.activeHy || S.ep.no !== 0 || (S.ap && S.ap.no !== 0);
+  const huntSaved = S.hp.no !== S.activeHy || S.ep.no !== 0 || (S.ap && S.ap.no !== 0) || (S.up && S.up.no !== S.activeUn) || (S.lp && S.lp.no !== S.activeLk);
   const B = S.B;
   el.innerHTML += `<div class="tl-form">
       <label><span>하이퍼 프리셋</span>${sel('hySelH', S.hps, HYT.hp, S.hAuto, (p) => `${p.no}번${p.no === S.activeHy ? ' (지금 켜짐)' : ''}${huntPts(p.lv) ? ' · 사냥용 ' + n0(huntPts(p.lv)) + 'P' : ''}`)}</label>
       <label><span>장비 프리셋</span>${sel('hySelE', S.eqs, HYT.ep, S.eAuto, (p) => `${p.no ? p.no + '번' : '지금 낀 장비'}${p.no && p.no === S.activeEq ? ' (지금)' : ''}${dmLines(p.items).length ? ' · 드메 ' + dmLines(p.items).length + '개' : ''}`)}</label>
       ${S.abs.length ? `<label><span>어빌 프리셋</span>${sel('hySelA', S.abs, HYT.ap, S.aAuto, (p) => `${p.no ? p.no + '번' : '지금'}${p.no && p.no === S.activeAb ? ' (지금)' : ''}${abilDM(p.info).d + abilDM(p.info).m ? ' · 드메' : ''}`)}</label>` : ''}
+      ${S.ups.length ? `<label><span>유니온 프리셋</span>${sel('hySelU', S.ups, HYT.up, S.uAuto, (p) => `${p.no}번${p.no === S.activeUn ? ' (지금)' : ''}${p.v.hunt ? ' · 사냥' : ''}`)}</label>` : ''}
+      ${S.lks.length ? `<label><span>링크 프리셋</span>${sel('hySelL', S.lks, HYT.lp, S.lAuto, (p) => `${p.no}번${p.no === S.activeLk ? ' (지금)' : ''}${p.v.hunt ? ' · 사냥' : ''}`)}</label>` : ''}
       <label><span>보스 방어율</span><select id="hyDef">${[[300, '300% (검밑솔급)'], [380, '380% (카링·대적자급)'], [400, '400%']].map(([v, t]) => `<option value="${v}" ${HYT.def == v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" id="hyKeep" ${HYT.keep ? 'checked' : ''}> 일반 몬스터·경험치 등 사냥용 포인트 남기기</label></div>
-    ${huntSaved ? `<p class="small">${fromMe} 넥슨에는 지금 하이퍼 ${S.activeHy}번 · 장비 ${S.activeEq || '-'}번${S.activeAb ? ` · 어빌 ${S.activeAb}번` : ''} 세팅으로 저장돼 있어서, 보스용으로 하이퍼 ${S.hp.no}번 · ${S.ep.no ? '장비 ' + S.ep.no + '번' : '지금 장비'}${S.ap ? ` · ${S.ap.no ? '어빌 ' + S.ap.no + '번' : '지금 어빌'}` : ''}으로 바꿔서 계산했어요${S.swapped ? ` (장비 ${S.swapped}칸 바꿈)` : ''}.</p>` : ''}
+    ${huntSaved ? `<p class="small">${fromMe} 넥슨에는 지금 하이퍼 ${S.activeHy}번 · 장비 ${S.activeEq || '-'}번${S.activeAb ? ` · 어빌 ${S.activeAb}번` : ''}${S.activeUn ? ` · 유니온 ${S.activeUn}번` : ''}${S.activeLk ? ` · 링크 ${S.activeLk}번` : ''} 세팅으로 저장돼 있어서, 보스용으로 하이퍼 ${S.hp.no}번 · ${S.ep.no ? '장비 ' + S.ep.no + '번' : '지금 장비'}${S.ap ? ` · ${S.ap.no ? '어빌 ' + S.ap.no + '번' : '지금 어빌'}` : ''}${S.up ? ` · 유니온 ${S.up.no}번` : ''}${S.lp ? ` · 링크 ${S.lp.no}번` : ''}으로 바꿔서 계산했어요${S.swapped ? ` (장비 ${S.swapped}칸 바꿈)` : ''}.</p>` : ''}
     ${iedBox(m.C, mod, S.B)}
     <div class="tl-res"><h3>추천대로 바꾸면 보스 데미지 <span class="tl-big">${gain >= 0.0005 ? '+' + pct(gain, 2) : '거의 그대로'}</span></h3>
       <p class="small muted">포인트 ${n0(total)}${HYT.keep && fixedPts ? ` 중 사냥용 ${n0(fixedPts)} 빼고` : ''} · 추천 배분 ${n0(mod.opts.reduce((a, k) => a + hyCum(rec[k] || 0), 0))} 사용 · ${esc(cs.label || mod.mains.join('+'))} 기준 · 비교는 하이퍼 ${S.hp.no}번</p>
@@ -1604,6 +1642,8 @@ function drawHyper(el) {
     if (t.id === 'hySelH') set('hp', t.value);
     if (t.id === 'hySelE') set('ep', t.value);
     if (t.id === 'hySelA') set('ap', t.value);
+    if (t.id === 'hySelU') set('up', t.value);
+    if (t.id === 'hySelL') set('lp', t.value);
   };
   el.oninput = el.onclick = null;
 }
