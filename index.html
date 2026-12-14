@@ -3537,7 +3537,7 @@ async function lvhFetch() {
       const j = await res.json().catch(() => ({}));
       if (LVH.name !== name) return;
       if (!res.ok) { LVH.err = j.error || '못 불러왔어요'; break; }
-      Object.assign(LVH, { rows: j.rows || [], left: j.left || 0, used: j.used || 0, note: j.note || '' });
+      Object.assign(LVH, { rows: j.rows || [], left: j.left || 0, dayLeft: j.dayLeft || 0, used: j.used || 0, note: j.note || '' });
       lvhRender();
       if (!LVH.left || !LVH.used || LVH.note) break;
     }
@@ -3556,7 +3556,8 @@ function lvhRender() {
   const body = $('#lvhBody'), all = LVH.rows;
   const status = LVH.err ? `<span class="bad">${esc(LVH.err)}</span>`
     : LVH.busy ? `넥슨 날짜별 기록을 채우는 중…${LVH.left ? ` (남은 날짜 ${LVH.left}곳)` : ''}`
-    : LVH.left ? (LVH.used ? '아직 다 못 채웠어요 — 다시 열면 이어서 채워요' : '오늘 조회 한도를 다 써서 나머지는 내일 아침에 채워져요') + ` (남은 날짜 ${LVH.left}곳)` : '';
+    : LVH.left ? (LVH.used ? '아직 다 못 채웠어요 — 다시 열면 이어서 채워요' : '오늘 조회 한도를 다 써서 나머지는 내일 아침에 채워져요') + ` (남은 날짜 ${LVH.left}곳)`
+    : LVH.dayLeft ? `매일 기록 채우는 중 — 남은 ${LVH.dayLeft.toLocaleString()}일 (넥슨 하루 조회 한도 안에서 매일 아침·밤에 채워요)` : '';
   const chips = (k, opts) => `<div class="sortchips" style="margin:0">${opts.map(([v, l]) => `<button data-lvh${k}="${v}" class="${LVH[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (all.length < 2) {
     body.innerHTML = `<p class="muted" style="padding:20px 0">${status || (LVH.busy ? '' : '아직 기록이 없어요')}${LVH.busy && !all.length ? '<br><span class="small">처음 여는 캐릭터는 10초쯤 걸려요</span>' : ''}</p>`;

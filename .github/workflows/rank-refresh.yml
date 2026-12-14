@@ -3,6 +3,7 @@ name: rank-refresh
 on:
   schedule:
     - cron: '17 21 * * *'   # 매일 06:17 (한국 시간)
+    - cron: '7 14 * * *'    # 매일 23:07 (한국 시간) — 경험치 그래프 매일 기록만, 그날 남은 넥슨 한도로
   workflow_dispatch:
     inputs:
       names:
@@ -28,12 +29,12 @@ jobs:
         with:
           node-version: 20
       - name: playwright 설치 (브라우저는 러너에 있는 크롬 사용)
-        if: ${{ inputs.mode != 'week' }}
+        if: ${{ inputs.mode != 'week' && github.event.schedule != '7 14 * * *' }}
         run: npm i --no-save --no-package-lock playwright@1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: 랭킹 캐릭터 가치 다시 계산
-        if: ${{ inputs.mode != 'week' }}
+        if: ${{ inputs.mode != 'week' && github.event.schedule != '7 14 * * *' }}
         run: node .github/scripts/rank-refresh.mjs
         env:
           NAMES: ${{ inputs.names }}
@@ -48,10 +49,11 @@ jobs:
             echo "$r" | grep -q '"used":0' && break
             sleep 5
           done
-      - name: 경험치 그래프 기록 미리 채우기 (넥슨 날짜 조회, 레벨업한 날 찾기 — 하루 450번까지)
+      - name: 경험치 그래프 기록 채우기 (넥슨 날짜 조회 — 아침엔 450번까지, 밤 11시 이후엔 그날 남은 한도로 매일 기록)
         if: ${{ always() }}
         run: |
-          for i in 1 2 3 4; do
+          N=4; [ "${{ github.event.schedule }}" = "7 14 * * *" ] && N=9
+          for i in $(seq 1 $N); do
             r=$(curl -sS --max-time 150 "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-lvhist?auto=1")
             echo "$r" | cut -c1-500
             echo "$r" | grep -q '"used":0' && break
