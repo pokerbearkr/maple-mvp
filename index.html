@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="10">
+<meta name="tools-v" content="11">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -240,6 +240,14 @@
   .cimg.xl { width: 72px; height: 72px; } .cimg.xl img { left: -114px; top: -113px; }
   .cimg:hover { outline: 2px solid var(--accent); }
   #cpic { width: min(434px, 94vw); }
+  #lvh { width: min(880px, 96vw); }
+  .lvh-box { position: relative; margin-top: 6px; }
+  .lvh-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+  .lvh-sum span { padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .lvh-list { margin-top: 10px; max-height: 260px; overflow: auto; border-top: 1px solid var(--line); }
+  .lvh-list .it { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .lvh-list .it b { min-width: 118px; }
+  .lvh-list .it .d { min-width: 128px; }
   .cpic-box { width: 100%; aspect-ratio: 1; overflow: hidden; position: relative; border-radius: 12px; border: 1px solid var(--line);
               background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent-soft) 90%, var(--card)), var(--card) 70%); }
   .cpic-box { max-width: 400px; margin: 0 auto; }
@@ -773,6 +781,10 @@
 <dialog id="cpic">
   <div class="dlg-h"><b id="cpicTitle"></b><span class="spacer"></span><button class="x" id="cpicClose" title="닫기">✕</button></div>
   <div class="dlg-b" id="cpicBody"></div>
+</dialog>
+<dialog id="lvh">
+  <div class="dlg-h"><b id="lvhTitle"></b><span class="muted small" id="lvhSub" style="margin-left:8px"></span><span class="spacer"></span><button class="x" id="lvhClose" title="닫기">✕</button></div>
+  <div class="dlg-b" id="lvhBody"></div>
 </dialog>
 <dialog id="dlg">
   <div class="dlg-h"><b id="dlgTitle"></b><span id="dlgTags"></span><span class="spacer"></span><button class="x" id="dlgClose" title="닫기">✕</button></div>
@@ -1534,7 +1546,19 @@ $('#tab-crank').addEventListener('click', (e) => {
   const mb = e.target.closest('[data-crmode]'); if (mb) { CR.mode = mb.dataset.crmode; LS.set('crMode', CR.mode); renderCrank(); return; }
   const wb = e.target.closest('[data-crweek]'); if (wb) { CR.wk = Number(wb.dataset.crweek); renderCrank(); return; }
   if (e.target.id === 'crGo') { ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); render(); $('#cvName').focus(); return; }
-  const r = e.target.closest('[data-cr]'); if (r) crOpen(r.dataset.cr);
+  const r = e.target.closest('[data-cr]'); if (!r) return;
+  if (CR.mode !== 'value') {   // 주간 랭킹에서는 경험치 그래프
+    const o = Object.values(CR.W).flatMap((w) => w.rows || []).find((x) => x.name === r.dataset.cr) || (CR.rows || []).find((x) => x.name === r.dataset.cr) || { name: r.dataset.cr };
+    return lvhOpen(o);
+  }
+  crOpen(r.dataset.cr);
+});
+$('#lvhClose').onclick = () => $('#lvh').close();
+$('#lvh').addEventListener('click', (e) => {
+  if (e.target === $('#lvh')) return $('#lvh').close();   // 바깥 누르면 닫기
+  const g = e.target.closest('[data-lvh-go]'); if (g) { $('#lvh').close(); return crOpen(g.dataset.lvhGo); }
+  const a = e.target.closest('[data-lvhrange]'); if (a) { LVH.range = a.dataset.lvhrange; LS.set('lvhRange', LVH.range); return lvhRender(); }
+  const v = e.target.closest('[data-lvhview]'); if (v) { LVH.view = v.dataset.lvhview; LS.set('lvhView', LVH.view); return lvhRender(); }
 });
 $('#crQ').addEventListener('input', (e) => { CR.q = e.target.value; renderCrank(); });
 $('#nav').onclick = (e) => { const b = e.target.closest('button'), t = b?.dataset.tab; if (t) { ui.tab = t; saveUi(); render(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
@@ -3409,6 +3433,18 @@ function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을
     .then((rows) => { CR.rows = rows || []; CR.g = g; CR.at = Date.now(); }).finally(() => { CR.p = null; });
   return CR.p;
 }
+// 200~299 레벨업 필요 경험치 (나무위키, 2026-03-19 210~259 하향 반영). 299→300은 12/17 겨울 업데이트로 줄어드는데 값이 안 나와서 지금 값
+const EXPT = [2207026470, 2471869646, 2768494003, 3100713283, 3472798876, 3889534741, 4356278909, 4879032378, 5464516263, 6120258214,
+  7344309856, 8152183940, 9048924173, 10044305832, 11149179473, 13379015367, 14583126750, 15895608157, 17326212891, 18885572051,
+  22662686461, 24249074513, 25946509728, 27762765408, 29706158986, 35647390783, 38142708137, 40812697706, 43669586545, 46726457603,
+  56071749123, 57753901596, 59486518643, 61271114202, 63109247628, 75731097153, 78003030067, 80343120969, 82753414598, 85236017035,
+  102283220442, 105351717055, 108512268566, 111767636622, 115120665720, 138144798864, 142289142829, 146557817113, 150954551626, 155483188174,
+  186579825808, 192177220582, 197942537199, 203880813314, 209997237713, 216297154844, 222786069489, 229469651573, 236353741120, 243444353353,
+  1731919984062, 1749239183902, 1766731575741, 1784398891498, 1802242880412, 2342915744535, 2366344901980, 2390008350999, 2413908434508, 2438047518853,
+  5412465491853, 5466590146771, 5521256048238, 5576468608720, 5632233294807, 11377111255510, 12514822381061, 13766304619167, 15142935081083, 16657228589191,
+  33647601750165, 37012361925181, 40713598117699, 44784957929468, 49263453722414, 99512176519276, 109463394171203, 120409733588323, 132450706947155, 145695777641870,
+  294305470836577, 323736017920234, 356109619712257, 391720581683482, 430892639851830, 870403132500696, 957443445750765, 1053187790325841, 1158506569358425, 1274357226294267];
+const expTotal = (lv, exp) => { let t = 0; for (let l = 200; l < Math.min(lv, 300); l++) t += EXPT[l - 200]; return t + (Number(exp) || 0); };   // 200레벨부터 쌓인 경험치
 // ---- 주간 랭킹 (경험치·HEXA 조각): 주 = 목요일 0시 ~ 수요일 (메이플 주간 초기화). 넥슨 날짜별 기록(char_hist)을 maple-week가 매일 아침 채움
 const kstD = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -3454,20 +3490,144 @@ function renderWeek(who) {
   const k1 = ex ? '경험치' : 'HEXA 조각';
   const top = rows.slice(0, 3);
   $('#crTop').innerHTML = top.length && !q && top[0].v > 0 ? `<div class="top3 noext">${top.map((r, i) => i === 0
-    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">1등 · ${CR.wk ? '지난주' : '이번 주'} ${k1}</div><div class="nm1">${who(r, true)}</div><div><span class="v">${main(r)}</span></div>
+    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><div class="k">1등 · ${CR.wk ? '지난주' : '이번 주'} ${k1}</div><div class="nm1">${who(r, true)}</div><div><span class="v">${main(r)}</span></div>
         <div class="chips"><span class="chip">${sub(r)}</span></div></section>`
-    : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${main(r)}</div>
+    : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${main(r)}</div>
         <div class="muted small">${sub(r)}</div></section>`).join('')}</div>` : '';
   const bar = (r) => `<span class="barw" style="width:80px"><i style="width:${Math.max(3, r.v / max * 100).toFixed(0)}%;background:var(--accent)"></i></span>`;
   const body = rows.map((r) => { const rk = rankOf.get(r.name);
-    return `<tr class="row" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><td class="rkc"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span></td><td class="l">${who(r)}</td>
+    return `<tr class="row" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><td class="rkc"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span></td><td class="l">${who(r)}</td>
       <td class="l num"><b>${main(r)}</b>${bar(r)}</td><td class="l muted small">${sub(r)}</td><td class="num muted">${md(r.day1)}</td></tr>`; }).join('');
   $('#crTable').innerHTML = `<thead><tr><th></th><th class="l">캐릭터</th><th class="l">${CR.wk ? '지난주' : '이번 주'} ${k1}</th><th class="l">변화</th><th>기록</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">${q ? '찾는 캐릭터가 없어요' : '아직 기록이 없어요 — 매일 아침 넥슨 날짜별 기록으로 채워요'}</td></tr>`}</tbody>`;
   $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
     return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${main(r)}</b><span>${k1}</span></span></div>
       <div class="ic-b">${bar(r)}</div><div class="ic-m">${sub(r)} · ${md(r.day1)} 기록</div></article>`; }).join('') || '<div class="muted">아직 기록이 없어요</div>';
   $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일' : '어제'} 기록을 비교해요 — 넥슨 날짜별 조회라 오늘 것은 내일 아침에 들어가요. 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
-    (ex ? '경험치는 200레벨부터 쌓인 양으로 비교해요 (레벨업한 만큼 그 레벨들의 필요 경험치를 더함).' : `HEXA 조각은 코어 강화와 HEXA 스탯 강화에 쓴 솔 에르다 조각이에요 (HEXA 스탯을 초기화하고 다시 올린 조각은 못 세요)${fp ? ` · 메소는 조각 시세 ${mesoC(fp.p)}로 셈` : ''}.`);
+    '캐릭터를 누르면 볼 수 있는 전체 기간의 경험치 그래프와 레벨업한 날이 나와요. ' + (ex ? '경험치는 200레벨부터 쌓인 양으로 비교해요 (레벨업한 만큼 그 레벨들의 필요 경험치를 더함).' : `HEXA 조각은 코어 강화와 HEXA 스탯 강화에 쓴 솔 에르다 조각이에요 (HEXA 스탯을 초기화하고 다시 올린 조각은 못 세요)${fp ? ` · 메소는 조각 시세 ${mesoC(fp.p)}로 셈` : ''}.`);
+}
+// ---- 경험치 그래프: 주간 랭킹에서 캐릭터를 누르면. 넥슨 날짜별 기록(2023-12-21~어제)으로 볼 수 있는 최대 기간 + 레벨업한 날
+// 기록은 maple-lvhist가 28일 간격(최근 12주는 7일)으로 채우고, 레벨이 바뀐 구간을 반씩 좁혀 레벨업한 날을 찾음. 처음 여는 캐릭터는 몇 번에 나눠 채움
+const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note: '', range: LS.get('lvhRange', 'all'), view: LS.get('lvhView', 'lv') };
+const WD = '일월화수목금토';
+const dLabel = (d) => `${d}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
+const dDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function lvhOpen(r) {
+  if (LVH.name !== r.name) Object.assign(LVH, { rows: [], left: 0, used: 0 });
+  Object.assign(LVH, { name: r.name, info: r, err: '', note: '' });
+  $('#lvhTitle').textContent = r.name;
+  $('#lvhSub').textContent = [r.world, r.cls].filter(Boolean).join(' · ');
+  $('#lvh').showModal(); lvhRender(); lvhFetch();
+}
+async function lvhFetch() {
+  if (LVH.busy) return;
+  if (DEMO) { LVH.err = '데모에서는 기록을 불러오지 않아요'; return lvhRender(); }
+  const name = LVH.name; LVH.busy = true; lvhRender();
+  try {
+    for (let k = 0; k < 15 && LVH.name === name && $('#lvh').open; k++) {   // 다 채울 때까지 이어서 (한 번에 넥슨 40번)
+      const res = await fetch(CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/maple-lvhist?name=' + encodeURIComponent(name));
+      const j = await res.json().catch(() => ({}));
+      if (LVH.name !== name) return;
+      if (!res.ok) { LVH.err = j.error || '못 불러왔어요'; break; }
+      Object.assign(LVH, { rows: j.rows || [], left: j.left || 0, used: j.used || 0, note: j.note || '' });
+      lvhRender();
+      if (!LVH.left || !LVH.used || LVH.note) break;
+    }
+  } catch (e) { if (LVH.name === name) LVH.err = '못 불러왔어요'; }
+  finally { if (LVH.name === name) { LVH.busy = false; if ($('#lvh').open) lvhRender(); } }
+}
+function lvhUps(rows) {   // 레벨업: 앞 기록보다 레벨이 오른 곳. 하루 차이면 정확한 날, 아니면 그 사이 어딘가(아직 찾는 중)
+  const ups = [];
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i];
+    if (b.level > a.level) ups.push({ i, from: a.level, to: b.level, day: b.day, exact: dDiff(a.day, b.day) === 1, after: addD(a.day, 1) });
+  }
+  return ups;
+}
+function lvhRender() {
+  const body = $('#lvhBody'), all = LVH.rows;
+  const status = LVH.err ? `<span class="bad">${esc(LVH.err)}</span>`
+    : LVH.busy ? `넥슨 날짜별 기록을 채우는 중…${LVH.left ? ` (남은 날짜 ${LVH.left}곳)` : ''}`
+    : LVH.left ? (LVH.used ? '아직 다 못 채웠어요 — 다시 열면 이어서 채워요' : '오늘 조회 한도를 다 써서 나머지는 내일 아침에 채워져요') + ` (남은 날짜 ${LVH.left}곳)` : '';
+  const chips = (k, opts) => `<div class="sortchips" style="margin:0">${opts.map(([v, l]) => `<button data-lvh${k}="${v}" class="${LVH[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (all.length < 2) {
+    body.innerHTML = `<p class="muted" style="padding:20px 0">${status || (LVH.busy ? '' : '아직 기록이 없어요')}${LVH.busy && !all.length ? '<br><span class="small">처음 여는 캐릭터는 10초쯤 걸려요</span>' : ''}</p>`;
+    return;
+  }
+  const yest = all[all.length - 1].day, days = { y1: 365, m6: 182, m3: 91, m1: 31 }[LVH.range];
+  const from = days ? addD(yest, -days) : '';
+  let pts = all.filter((r) => r.day >= from);
+  if (pts.length < 2) pts = all.slice(-2);
+  const ups = lvhUps(all), upAt = new Map(ups.map((u) => [u.day, u]));
+  const p0 = pts[0], p1 = pts[pts.length - 1], gain = expTotal(p1.level, p1.exp) - expTotal(p0.level, p0.exp), span = Math.max(1, dDiff(p0.day, p1.day));
+  const upsIn = ups.filter((u) => u.day > p0.day && u.day <= p1.day);
+  const lvTxt = (r) => `Lv.${r.level} ${Number(r.exp_rate).toFixed(2)}%`;
+  body.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${chips('range', [['all', '전체'], ['y1', '1년'], ['m6', '6개월'], ['m3', '3개월'], ['m1', '1개월']])}
+      ${chips('view', [['lv', '레벨'], ['exp', '번 경험치']])}</div>
+    <div class="lvh-sum"><span>${dLabel(p0.day)} ${lvTxt(p0)} → ${dLabel(p1.day)} ${lvTxt(p1)}</span>
+      <span>레벨업 ${upsIn.reduce((a, u) => a + u.to - u.from, 0)}번</span>
+      <span>번 경험치 ${expC(gain)} · 하루 평균 ${expC(gain / span)}</span></div>
+    <div class="lvh-box" id="lvhChart"></div>
+    <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. 기록은 2023년 12월 21일부터 어제까지 있어요.</div>
+    <div class="lvh-list">${ups.slice().reverse().map((u, k, arr) => {
+      const prev = arr[k + 1], took = prev && u.exact && prev.exact ? dDiff(prev.day, u.day) : null;
+      return `<div class="it"><b>Lv.${u.from} → ${u.to}${u.to - u.from > 1 ? ` <span class="muted small">(${u.to - u.from}번)</span>` : ''}</b>
+        <span class="d">${u.exact ? dLabel(u.day) : `${md(u.after)} ~ ${md(u.day)} 사이`}</span>
+        <span class="muted small">${u.exact ? (took != null ? `앞 레벨업에서 ${took}일` : '') : '찾는 중'}</span></div>`; }).join('') || '<div class="it muted">이 기간에는 레벨업 기록이 없어요</div>'}
+      <div class="it muted small"><b>처음 기록</b><span class="d">${dLabel(all[0].day)}</span><span>${lvTxt(all[0])}</span></div></div>
+    <div style="text-align:right;margin-top:10px"><button class="btn" data-lvh-go="${esc(LVH.name)}">가치 내역 보기</button></div>`;
+  lvhChart($('#lvhChart'), pts, upAt);
+}
+function lvhChart(box, pts, upAt) {
+  const ex = LVH.view === 'exp', base = expTotal(pts[0].level, pts[0].exp);
+  const val = (r) => ex ? expTotal(r.level, r.exp) - base : r.level + Number(r.exp_rate) / 100;
+  const W = Math.max(320, box.clientWidth || 700), H = 250, L = ex ? 58 : 52, R = 16, T = 18, B = 26;
+  const ts = pts.map((r) => Date.parse(r.day + 'T00:00:00Z')), t0 = ts[0], t1 = ts[ts.length - 1];
+  const vs = pts.map(val);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < (ex ? 1 : 0.02)) { hi += ex ? 1 : 0.5; lo -= ex ? 0 : 0.5; }
+  const yt = niceTicks(lo, hi);
+  const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
+  const y = (v) => T + (H - T - B) * (1 - (v - yt.lo) / (yt.hi - yt.lo));
+  const fy = (v) => ex ? (v ? expC(v) : '0') : (Number.isInteger(v) ? 'Lv.' + v : v.toFixed(1));
+  const s = [];
+  for (const v of yt.ticks) s.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--sub)">${fy(v)}</text>`);
+  const spanD = (t1 - t0) / 864e5, nx = Math.max(2, Math.min(6, Math.floor((W - L - R) / 90)));
+  for (let k = 0; k < nx; k++) {
+    const t = t0 + (t1 - t0) * k / (nx - 1), d = new Date(t).toISOString().slice(0, 10);
+    const lab = spanD > 300 ? `${d.slice(2, 4)}.${+d.slice(5, 7)}` : md(d);
+    s.push(`<text x="${x(t).toFixed(1)}" y="${H - 7}" text-anchor="${k === 0 ? 'start' : k === nx - 1 ? 'end' : 'middle'}" font-size="11" fill="var(--sub)">${lab}</text>`);
+  }
+  s.push(`<path d="${pts.map((r, i) => `${i ? 'L' : 'M'}${x(ts[i]).toFixed(1)},${y(vs[i]).toFixed(1)}`).join('')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+  let lastLab = -1e9;
+  pts.forEach((r, i) => {
+    const u = upAt.get(r.day); if (!u || i === 0) return;
+    const cx = x(ts[i]), cy = y(vs[i]);
+    s.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${u.exact ? 'var(--accent)' : 'var(--card)'}" stroke="${u.exact ? 'var(--card)' : 'var(--accent)'}" stroke-width="2"/>`);
+    if (cx - lastLab > 30 && cy > T + 10 && cx > L + 10) { s.push(`<text x="${cx.toFixed(1)}" y="${(cy - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="var(--ink)">${u.to}</text>`); lastLab = cx; }
+  });
+  s.push(`<line class="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--sub)" stroke-dasharray="3 3" visibility="hidden"/><circle class="hp" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>`);
+  s.push(`<rect class="hit" x="${L - 6}" y="0" width="${W - L - R + 12}" height="${H - B}" fill="transparent"/>`);
+  const last = pts[pts.length - 1];
+  box.innerHTML = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(LVH.name)} ${ex ? '번 경험치' : '레벨'} 추이: ${pts[0].day} Lv.${pts[0].level}부터 ${last.day} Lv.${last.level}까지">${s.join('')}</svg><div class="chart-tip" hidden></div>`;
+  const svg = box.querySelector('svg'), tip = box.querySelector('.chart-tip'), xh = svg.querySelector('.xh'), hp = svg.querySelector('.hp');
+  const show = (cxClient) => {
+    const rc = svg.getBoundingClientRect(), mx = (cxClient - rc.left) * (W / rc.width);
+    let k = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(x(ts[i]) - mx) < Math.abs(x(ts[k]) - mx)) k = i;
+    const r = pts[k], px = x(ts[k]), u = upAt.get(r.day), pr = pts[k - 1];
+    xh.setAttribute('x1', px); xh.setAttribute('x2', px); xh.setAttribute('visibility', 'visible');
+    hp.setAttribute('cx', px); hp.setAttribute('cy', y(vs[k])); hp.setAttribute('visibility', 'visible');
+    tip.hidden = false;
+    tip.innerHTML = `<b>${dLabel(r.day)}</b><br>Lv.${r.level} ${Number(r.exp_rate).toFixed(2)}%` +
+      (u && k ? `<br>레벨업 Lv.${u.from} → ${u.to}${u.exact ? '' : ` (${md(u.after)}~${md(u.day)} 사이)`}` : '') +
+      (pr ? `<br><span class="muted">${dDiff(pr.day, r.day)}일 전 기록보다 +${expC(expTotal(r.level, r.exp) - expTotal(pr.level, pr.exp))}</span>` : '');
+    const bw = box.getBoundingClientRect().width, tx = px * rc.width / W;
+    tip.style.left = Math.max(0, Math.min(bw - 190, tx + 12)) + 'px'; tip.style.top = '6px';
+  };
+  const hit = svg.querySelector('.hit');
+  hit.onmousemove = (e) => show(e.clientX);
+  hit.ontouchstart = hit.ontouchmove = (e) => { if (e.touches[0]) show(e.touches[0].clientX); };
+  hit.onmouseleave = () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); hp.setAttribute('visibility', 'hidden'); };
 }
 function renderCrank() {
   $('#crMode').innerHTML = [['value', '가치'], ['exp', '주간 경험치'], ['frag', '주간 HEXA 조각']].map(([k, l]) => `<button data-crmode="${k}" class="${CR.mode === k ? 'on' : ''}">${l}</button>`).join('');
@@ -4212,7 +4372,7 @@ window.MVP = {
   sym: { SYM_COST, SYM_REQ, symKind, symNeed, cvSymbols },
   hexa: { HEXA_COST, HEXA_STAT_FRAG, cvHexa, cvClsCores },
   cube: { cubeTbl, cubeGoalChance, cubeMeso, famOf, numOf, lvKey, CUBE_GRADE },
-  clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
+  EXPT, clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
 };
 function toolsOpen() {
   if (window.MVPTools) return window.MVPTools.render();
