@@ -2321,8 +2321,9 @@ function iedParse(lines) {   // 넥슨 스킬 설명 → { glob: 늘 적용(디�
     const dur = Math.max(0, ...cl.filter((c) => !/데미지로/.test(c)).map((c) => num(/(\d+)초\s*동안/, c))), cd = num(/재사용 대기시간\s*(\d+)초/, eff);
     const buff = /(MP|HP|체력|마나)\s*\d*\s*소비/.test(eff) && dur > 0 && (!cd || dur >= cd);
     let v;
+    const atk = /데미지로\s*\d+\s*(?:번|회)\s*공격/.test(eff);   // 공격 스킬(창룡파천검처럼 '각 초식은 크리티컬 확률 100%')에 붙은 크확은 그 스킬만이라 뺌
     for (const c of cl) {   // 버프 크확 ('추가 크리티컬 확률'은 그 스킬만이라 뺌)
-      const i = c.indexOf('크리티컬 확률'); if (buff && i >= 0 && !/추가\s*$/.test(c.slice(0, i)) && (v = num(/크리티컬 확률\s*(\d+)%/, c))) crit.push({ name: x.name, v });
+      const i = c.indexOf('크리티컬 확률'); if (buff && !atk && i >= 0 && !/추가\s*$/.test(c.slice(0, i)) && (v = num(/크리티컬 확률\s*(\d+)%/, c))) crit.push({ name: x.name, v });
     }
     if ((v = num(/방어율(?:을|이|를)?\s*(\d+(?:\.\d+)?)%\s*(?:감소|낮)/, cl.join('\n') + '\n' + desc))) { glob.push({ name: x.name, v, kind: '디버프' }); continue; }
     const statLike = cl.map((c) => num(/방어율\s*무시\s*(\d+(?:\.\d+)?)%/, c)).find(Boolean) || 0;   // '방어율 무시 n% 증가' 꼴
