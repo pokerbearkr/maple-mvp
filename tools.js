@@ -1310,7 +1310,7 @@ function histGain(name) {   // 추이 기록에서 하루 평균 경험치
   const ea = expCum(a.level, a.exp), eb = expCum(b.level, b.exp);
   return days > 0 && eb > ea ? { perDay: (eb - ea) / days, days: Math.round(days) } : null;
 }
-const bigN = (v) => (v == null || !isFinite(v) ? '-' : v >= 1e12 ? (v / 1e12).toFixed(v >= 1e14 ? 0 : 2) + '조' : v >= 1e8 ? (v / 1e8).toFixed(1) + '억' : n0(v));
+const bigN = (v) => (v == null || !isFinite(v) ? '-' : M.expC(v));   // 경험치 표시 (2.234조) — index.html expC
 const dayAfter = (d) => new Date(Date.now() + KST + d * 864e5).toISOString().slice(0, 10);
 function drawLevelup(el) {
   const m = me(), he = huntExp(), hg = m ? histGain(m.name) : null;
