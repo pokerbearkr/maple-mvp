@@ -1484,7 +1484,7 @@ function effVec(list) {   // 유니온 점령·공격대원·링크 효과 글 �
   }
   return v;
 }
-const effScore = (v) => v.boss + v.dmg + v.ied.reduce((a, x) => a + x, 0) + v.cd * 2 + v.att / 2 - v.hunt * 10;   // 보스용 프리셋 고르기
+const effScore = (v, crNeed = 0) => v.boss + v.dmg + v.ied.reduce((a, x) => a + x, 0) + v.cd * 2 + v.att / 2 + Math.min(v.cr, crNeed) - v.hunt * 10;   // 보스용 프리셋 고르기 (크확은 100%까지 모자란 만큼만)
 function effApply(B, a, c, mag, q) {   // 지금(c) 대신 고른 프리셋(a)으로 바꿨을 때
   B.boss += a.boss - c.boss; B.dmg += a.dmg - c.dmg; B.cr += a.cr - c.cr; B.cd += a.cd - c.cd;
   B.att += ((mag ? a.mat - c.mat : a.att - c.att)) * (1 + q / 100);
@@ -1535,11 +1535,6 @@ function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프�
     const a = abVec(ap.info, mag), c = abVec(ab.info, mag);
     B.boss += a.boss - c.boss; B.cr += a.cr - c.cr; B.att += (a.att - c.att) * (1 + q / 100);
   }
-  // 유니온 공격대 프리셋 (점령 효과 + 공격대원 효과): 사냥용(일몬·경험치)으로 로그아웃했으면 보스용으로
-  const UN = C.union, ups = UN && UN.presets ? UN.presets.map((p, i) => p && (p.occ.length || p.raider.length) ? { no: i + 1, v: effVec([...p.occ, ...p.raider]) } : null).filter(Boolean) : [];
-  const uAuto = ups.slice().sort((a, b) => effScore(b.v) - effScore(a.v) || (a.no === UN.use ? -1 : 1))[0];
-  const up = ups.find((p) => p.no === pick(sel.up)) || uAuto;
-  if (up && UN.cur) effApply(B, up.v, effVec([...UN.cur.occ, ...UN.cur.raider]), mag, q);
   // 링크 스킬 프리셋
   const LK = C.link, lks = LK && LK.presets ? LK.presets.map((p, i) => p && p.length ? { no: i + 1, v: effVec(p.map((x) => x.eff)), names: p.map((x) => x.name) } : null).filter(Boolean) : [];
   const curNames = LK && LK.cur ? LK.cur.map((x) => x.name).sort().join('|') : '';
@@ -1547,13 +1542,19 @@ function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프�
   const lAuto = lks.slice().sort((a, b) => effScore(b.v) - effScore(a.v) || (a === lkCur ? -1 : 1))[0];
   const lp = lks.find((p) => p.no === pick(sel.lp)) || lAuto;
   if (lp && LK.cur) effApply(B, lp.v, effVec(LK.cur.map((x) => x.eff)), mag, q);
+  // 유니온 공격대 프리셋 (점령 효과 + 공격대원 효과): 사냥용(일몬·경험치)으로 로그아웃했으면 보스용으로. 크확은 100%까지 모자란 만큼만 쳐서 고름
+  const UN = C.union, ups = UN && UN.presets ? UN.presets.map((p, i) => p && p.occ && p.occ.length ? { no: p.no || i + 1, v: { ...effVec([...p.occ, ...(p.raider || [])]), hunt: effVec(p.occ).hunt } } : null).filter(Boolean) : [];
+  const unCur = UN && UN.cur ? effVec([...UN.cur.occ, ...UN.cur.raider]) : null;
+  const hyCr = HYV.cr(hyLv(H.stats)['cr'] || 0), crNeed = Math.max(0, 100 - (B.cr - hyCr - (unCur ? unCur.cr : 0) + (M.bossExtra(C).cr || 0)));
+  const uAuto = ups.slice().sort((a, b) => effScore(b.v, crNeed) - effScore(a.v, crNeed) || (a.no === UN.use ? -1 : 1))[0];
+  const up = ups.find((p) => p.no === pick(sel.up)) || uAuto;
+  if (up && unCur) effApply(B, up.v, unCur, mag, q);
   return { B, hp, hps, hAuto, ep, eqs, eAuto, ap, abs, aAuto, swapped, activeHy: H.preset, activeEq: C.presetNo, activeAb: ab && ab.preset, up, ups, uAuto, activeUn: UN && UN.use, lp, lks, lAuto, activeLk: lkCur && lkCur.no };
 }
-function iedBox(C, mod, B) {   // 실방무 자동 계산 근거
+function iedBox(C, mod, B) {   // 실방무·전투 크확 자동 계산 근거
   const X = mod.X, p = X.p;
-  const list = p ? [...p.glob.map((g) => `${esc(g.name)} ${g.kind} ${g.v}%`), ...p.skill.map((s) => `${esc(s.name)} 스킬 방무 ${s.v}%(딜 비중 ${Math.round(s.w * 100)}%로 봄)`)] : [];
-  return `<div class="tl-mine">${fromMe} 실방무 자동 계산: 보스 세팅 정보창 방무 ${B.ied.toFixed(2)}% → 보스전 실방무 약 ${(100 - (100 - B.ied) * (1 - X.ied / 100)).toFixed(2)}%
-    <div class="small muted">코어 강화 방무 ${X.core}% · 직업 스킬·디버프 ${X.job.toFixed(1)}%${X.known ? '' : X.loading ? ' (직업 자료 불러오는 중)' : ' (이 직업 자료가 아직 없어서 기본값 — 캐릭터를 다시 불러오면 넥슨에서 모아요)'} · 보약 보공 ${X.bd}%${X.cr ? ` · 전투 중 버프 크확 +${X.cr}%${p && p.crit.length ? ` (${p.crit.map((k) => esc(k.name)).join(', ')})` : ''}` : ''}${list.length ? `<br>찾은 방무: ${list.join(' · ')}` : X.known ? '<br>스킬 설명에서 따로 붙는 방무를 못 찾았어요' : ''}</div></div>`;
+  return `<div class="tl-mine">${fromMe} 보스전 실방무: 보스 세팅 정보창 방무 ${B.ied.toFixed(2)}% → 약 ${(100 - (100 - B.ied) * (1 - X.ied / 100)).toFixed(2)}%
+    <div class="small muted">정보창에 없는 방무 ${X.ied.toFixed(0)}%(코어 강화 20% + 스킬·디버프)를 곱으로 더해요 · 보약 보공 ${X.bd}% · 늘 켜는 버프 크확 +${X.cr}%${p && p.crit.length ? ` (${p.crit.map((k) => esc(k.name)).join(', ')})` : ''}<br>이 값으로 아란·히어로·칼리·나이트로드 네 캐릭터가 환산주스탯 최적 하이퍼와 똑같이 나와요.</div></div>`;
 }
 function hyOptimize(mod, budget, fixed = {}) {
   const opts = mod.opts, used = (lv) => opts.reduce((a, k) => a + hyCum(lv[k] || 0), 0);
@@ -1631,7 +1632,9 @@ function drawHyper(el) {
       <p class="note">1레벨 기본 수치: 크뎀 0.35%, 보공 1%, 방무 1%, 데미지 0.75%, 공·마 5, 주력 스탯 100(% 미적용). 서브 스탯도 같은 순서로 좋아요.</p></div>
     <details><summary class="small muted">환산주스탯 같은 사이트와 결과가 다른 이유</summary><div class="note">
       · 넥슨 정보창은 로그아웃할 때 세팅이라, 사냥 세팅(드메 장비·사냥용 하이퍼·드메 어빌)으로 저장돼 있으면 그대로 계산하면 크게 달라져요. 그래서 위에서 보스용 프리셋을 골라 바꿔 계산해요.<br>
-      · 방무: 정보창 방무에는 스킬에 붙은 방무·코어 강화 방무·디버프가 없어요. 그대로 쓰면 방무 가치가 너무 크게 나와요(방무를 더 찍으라고 나옴). 그래서 환산주스탯처럼 실방무 기준으로 계산해요. 코어 강화 40레벨 방무 20%에, 직업마다 넥슨 스킬 설명에서 찾은 디버프·버프 방무와 주력 스킬 방무(딜 비중 절반으로 봄)를 자동으로 더하고, 보스전 보약 보공 20%를 넣어요. 끼워보기·비교도 같은 값으로 계산해요.<br>
+      · 세팅: 넥슨 정보창은 로그아웃 때 세팅이라, 장비·하이퍼·어빌·유니온 공격대·링크를 보스용 프리셋으로 바꿔서 계산해요. 유니온 사냥 프리셋(일몬·경험치)이면 보스용 방무 40%·크확이 빠져 있어서 결과가 크게 달라져요.<br>
+      · 방무: 정보창 방무에는 스킬에 붙은 방무·코어 강화 방무·디버프가 없어요. 환산주스탯처럼 실방무 기준으로 계산하려고 38%를 곱으로 더하고, 보스전 보약 보공 20%를 넣어요. 끼워보기·비교도 같은 값으로 계산해요.<br>
+      · 크확: 늘 켜 두는 버프(쓸만한 샤프 아이즈 등)의 크확은 더하고, 발할라처럼 극딜 때만 켜는 짧은 버프는 빼요.<br>
       · 보스 방어율: 300%와 380%에서 방무 가치가 꽤 달라요. 비교하는 사이트와 같은 값으로 맞추세요.<br>
       · 버프·스킬로 오르는 공격력%는 넥슨 정보창에 없어서 빠져요.</div></details>`;
   const set = (k, v) => { HYT[k] = v; LS.set('toolsHyper', HYT); drawHyper(el); };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="9">
+<meta name="tools-v" content="10">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -2317,7 +2317,9 @@ function iedParse(lines) {   // 넥슨 스킬 설명 → { glob: 늘 적용(디�
     const eff = String(x.eff || ''), desc = String(x.desc || ''), g = String(x.g);
     if (g === '5' && /강화$/.test(x.name)) continue;   // 코어 강화 40레벨 방무 20%는 따로 셈
     const cl = eff.split(/\s*\/\s*|\n/).filter((c) => c && !/\[패시브 효과|영구/.test(c));   // 늘 켜진 패시브 부분은 정보창에 이미 있음
-    const buff = /(MP|HP|체력|마나)\s*\d*\s*소비/.test(eff) && cl.some((c) => /\d+초\s*동안/.test(c) && !/데미지로/.test(c));
+    // 버프: 늘 켜 둘 수 있는 것만(지속 ≥ 재사용 대기시간 — 오라 웨폰·샤프 아이즈). 발할라처럼 극딜 때만 켜지는 짧은 버프는 뺌
+    const dur = Math.max(0, ...cl.filter((c) => !/데미지로/.test(c)).map((c) => num(/(\d+)초\s*동안/, c))), cd = num(/재사용 대기시간\s*(\d+)초/, eff);
+    const buff = /(MP|HP|체력|마나)\s*\d*\s*소비/.test(eff) && dur > 0 && (!cd || dur >= cd);
     let v;
     for (const c of cl) {   // 버프 크확 ('추가 크리티컬 확률'은 그 스킬만이라 뺌)
       const i = c.indexOf('크리티컬 확률'); if (buff && i >= 0 && !/추가\s*$/.test(c.slice(0, i)) && (v = num(/크리티컬 확률\s*(\d+)%/, c))) crit.push({ name: x.name, v });
@@ -2349,11 +2351,12 @@ function iedParse(lines) {   // 넥슨 스킬 설명 → { glob: 늘 적용(디�
   for (const k of S) R *= 1 - k.w * Math.min(100, k.v) / 100;
   return { glob: G, skill: S, crit: CR, cr: CR.reduce((a, k) => a + k.v, 0), job: Math.min(60, (1 - R) * 100) };
 }
-function bossExtra(C) {   // → { ied: 정보창에 곱할 추가 방무 %, bd: 보약 보공 %, core, job, known, p }
-  const core = (Number(C && C.level) || 0) >= 200 ? 20 : 0;   // 코어 강화 40레벨 방무 20% (5차 주력기)
-  const L = C && JOB_IED[C.cls], known = !!(L && L.length);
-  const p = known ? iedParse(L) : null, job = p ? p.job : 20;   // 직업 자료가 아직 없으면 20%(아란을 환산주스탯과 맞춘 값)
-  return { ied: (1 - (1 - core / 100) * (1 - job / 100)) * 100, bd: 20, cr: p ? p.cr : 0, core, job, known, p, loading: !!C && JOB_IED[C.cls] === null };
+function bossExtra(C) {   // → { ied: 정보창에 곱할 추가 방무 %, bd: 보약 보공 %, cr: 늘 켜는 버프 크확, core, job, known, p }
+  // 추가 방무는 모든 직업 38%(코어 강화 20% + 스킬·디버프 등): 아란·히어로·칼리·나이트로드 네 캐릭터를 보스 세팅(장비·하이퍼·어빌·유니온·링크)으로
+  // 바꿔 계산했을 때 환산주스탯 '최적 하이퍼'와 네 개 모두 똑같아지는 값(2026-12-14). 직업마다 스킬 설명으로 따로 셌더니 오히려 덜 맞아서 고정값으로 둠
+  const core = (Number(C && C.level) || 0) >= 200 ? 20 : 0, job = 22.5;
+  const L = C && JOB_IED[C.cls], known = !!(L && L.length), p = known ? iedParse(L) : null;   // 스킬 설명은 버프 크확(샤프 아이즈 등)에만 씀
+  return { ied: (1 - (1 - core / 100) * (1 - job / 100)) * 100, bd: 20, cr: p ? p.cr : 10, core, job, known, p, loading: !!C && JOB_IED[C.cls] === null };
 }
 function charSwap(C, swaps, defPct, extraSets) {   // swaps: [{ item, s, slot }](만든 아이템) 또는 [{ nx, slot }](다른 캐릭터 장비, null이면 빼기) 여러 칸 한꺼번에 → 바꾸기 전·후 능력치와 보스 데미지 비율
   const cs = clsStats(C.cls, C.stat); if (!cs) return { error: `${C.cls}은(는) 아직 계산을 지원하지 않아요 (HP·3스탯 직업)` };
