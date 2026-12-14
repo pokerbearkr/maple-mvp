@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="1">
+<meta name="tools-v" content="2">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -4077,6 +4077,11 @@ for (const id of ['#fgMain', '#fgRestore', '#fgRsale', '#fgGuard', '#fgPc', '#fg
 window.MVP = {
   api, LS, esc, meso, mesoC, mesoT, n0, won, ago, toast, niceTicks, wonPer100m, cvFragPrice, charFetch, groupLabel,
   get ui() { return ui; }, saveUi, get settings() { return settings; }, get D() { return D; }, DEMO,
+  sf: { SF_P, sfOdds, sfCost, sfBaseCost, sfMax, restoreMeso, restoreItems },
+  sym: { SYM_COST, SYM_REQ, symKind, symNeed, cvSymbols },
+  hexa: { HEXA_COST, HEXA_STAT_FRAG, cvHexa, cvClsCores },
+  cube: { cubeTbl, cubeGoalChance, cubeMeso, famOf, numOf, lvKey, CUBE_GRADE },
+  clsStats, charSwap, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
 };
 function toolsOpen() {
   if (window.MVPTools) return window.MVPTools.render();
