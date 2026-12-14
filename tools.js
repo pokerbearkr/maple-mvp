@@ -1436,8 +1436,8 @@ function hyModel(C, B, def) {   // B: 지금 세팅의 최종 스탯(보스 세�
   const cur = hyLv(C.hyper && C.hyper.stats), L = (k) => cur[k] || 0;   // 정보창에 들어 있는 건 지금 켜진 프리셋
   const mains = cs.kind === 'xenon' ? cs.mains : [cs.main], subs = cs.kind === 'xenon' ? [] : cs.sub;
   const stBase = {}; for (const s of [...mains, ...subs]) stBase[s] = (B.st[s] || 0) - HYV.stat(L('stat:' + s));   // 하이퍼 스탯은 % 미적용 → 그대로 빼면 됨
-  const q = B.q, F0 = B.att / (1 + q / 100) - HYV.att(L('att'));
   const X = M.bossExtra(C);   // 실방무 자동 보정: 코강 방무·직업 스킬/디버프 방무는 곱으로, 보약 보공은 더함 — 환산주스탯처럼 보스전 기준
+  const q = B.q + (X.q || 0), F0 = B.att / (1 + q / 100) - HYV.att(L('att'));   // q: 공·마 % (장비 잠재 + 정보창에 안 보이는 몫)
   const bd = B.dmg + B.boss - HYV.dmg(L('dmg')) - HYV.boss(L('boss')) + X.bd;
   const R0 = (1 - B.ied / 100) / (1 - HYV.ied(L('ied')) / 100) * (1 - X.ied / 100);
   const cr = B.cr - HYV.cr(L('cr')) + (X.cr || 0), cd = B.cd - L('cd');   // 크확: 정보창 + 전투 중 버프 크확(스킬 설명에서)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="6">
+<meta name="tools-v" content="7">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -2342,9 +2342,12 @@ function iedParse(lines) {   // 넥슨 스킬 설명 → { glob: 늘 적용(디�
     if (/공격 시/.test(desc) && !/의\s/.test(desc)) continue;   // 컴뱃 마스터리처럼 모든 공격에 붙는 패시브 방무는 정보창에 이미 있음
     skill.push({ name: x.name, v, w: g === '5' ? IED_W.s5 : IED_W.m4 });
   }
-  let R = 1; for (const k of glob) R *= 1 - Math.min(90, k.v) / 100;
-  for (const k of skill) R *= 1 - k.w * Math.min(100, k.v) / 100;
-  return { glob, skill, crit, cr: crit.reduce((a, k) => a + k.v, 0), job: Math.min(60, (1 - R) * 100) };
+  // 같은 스킬의 HEXA 버전(발할라 / 발할라 VI 등)은 하나만
+  const uniq = (arr) => { const m = new Map(); for (const k of arr) { const key = k.name.replace(/\s*(VI|V|IV|III|II|I)$/, ''); if (!m.has(key) || m.get(key).v < k.v) m.set(key, k); } return [...m.values()]; };
+  const G = uniq(glob), S = uniq(skill), CR = uniq(crit);
+  let R = 1; for (const k of G) R *= 1 - Math.min(90, k.v) / 100;
+  for (const k of S) R *= 1 - k.w * Math.min(100, k.v) / 100;
+  return { glob: G, skill: S, crit: CR, cr: CR.reduce((a, k) => a + k.v, 0), job: Math.min(60, (1 - R) * 100) };
 }
 function bossExtra(C) {   // → { ied: 정보창에 곱할 추가 방무 %, bd: 보약 보공 %, core, job, known, p }
   const core = (Number(C && C.level) || 0) >= 200 ? 20 : 0;   // 코어 강화 40레벨 방무 20% (5차 주력기)
