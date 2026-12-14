@@ -1437,7 +1437,7 @@ function hyModel(C, B, def) {   // B: 지금 세팅의 최종 스탯(보스 세�
   const mains = cs.kind === 'xenon' ? cs.mains : [cs.main], subs = cs.kind === 'xenon' ? [] : cs.sub;
   const stBase = {}; for (const s of [...mains, ...subs]) stBase[s] = (B.st[s] || 0) - HYV.stat(L('stat:' + s));   // 하이퍼 스탯은 % 미적용 → 그대로 빼면 됨
   const q = B.q, F0 = B.att / (1 + q / 100) - HYV.att(L('att'));
-  const X = M.bossExtra();   // 보스전 보정(설정): 스탯창에 없는 방무는 곱으로, 보약 보공은 더함 — 환산주스탯처럼 실방무 기준
+  const X = M.bossExtra(C);   // 실방무 자동 보정: 코강 방무·직업 스킬/디버프 방무는 곱으로, 보약 보공은 더함 — 환산주스탯처럼 보스전 기준
   const bd = B.dmg + B.boss - HYV.dmg(L('dmg')) - HYV.boss(L('boss')) + X.bd;
   const R0 = (1 - B.ied / 100) / (1 - HYV.ied(L('ied')) / 100) * (1 - X.ied / 100);
   const cr = B.cr - HYV.cr(L('cr')), cd = B.cd - L('cd');
@@ -1513,6 +1513,12 @@ function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프�
   }
   return { B, hp, hps, hAuto, ep, eqs, eAuto, ap, abs, aAuto, swapped, activeHy: H.preset, activeEq: C.presetNo, activeAb: ab && ab.preset };
 }
+function iedBox(C, mod, B) {   // 실방무 자동 계산 근거
+  const X = mod.X, p = X.p;
+  const list = p ? [...p.glob.map((g) => `${esc(g.name)} ${g.kind} ${g.v}%`), ...p.skill.map((s) => `${esc(s.name)} 스킬 방무 ${s.v}%`)] : [];
+  return `<div class="tl-mine">${fromMe} 실방무 자동 계산: 보스 세팅 정보창 방무 ${B.ied.toFixed(2)}% → 보스전 실방무 약 ${(100 - (100 - B.ied) * (1 - X.ied / 100)).toFixed(2)}%
+    <div class="small muted">코어 강화 방무 ${X.core}% · 직업 스킬·디버프 ${X.job.toFixed(1)}%${X.known ? '' : X.loading ? ' (직업 자료 불러오는 중)' : ' (이 직업 자료가 아직 없어서 기본값 — 캐릭터를 다시 불러오면 넥슨에서 모아요)'} · 보약 보공 ${X.bd}%${list.length ? `<br>찾은 방무: ${list.join(' · ')}` : X.known ? '<br>스킬 설명에서 따로 붙는 방무를 못 찾았어요' : ''}</div></div>`;
+}
 function hyOptimize(mod, budget, fixed = {}) {
   const opts = mod.opts, used = (lv) => opts.reduce((a, k) => a + hyCum(lv[k] || 0), 0);
   const fill = (lv) => {   // 남은 포인트로 포인트당 이득이 가장 큰 레벨부터
@@ -1571,16 +1577,15 @@ function drawHyper(el) {
       <label><span>하이퍼 프리셋</span>${sel('hySelH', S.hps, HYT.hp, S.hAuto, (p) => `${p.no}번${p.no === S.activeHy ? ' (지금 켜짐)' : ''}${huntPts(p.lv) ? ' · 사냥용 ' + n0(huntPts(p.lv)) + 'P' : ''}`)}</label>
       <label><span>장비 프리셋</span>${sel('hySelE', S.eqs, HYT.ep, S.eAuto, (p) => `${p.no ? p.no + '번' : '지금 낀 장비'}${p.no && p.no === S.activeEq ? ' (지금)' : ''}${dmLines(p.items).length ? ' · 드메 ' + dmLines(p.items).length + '개' : ''}`)}</label>
       ${S.abs.length ? `<label><span>어빌 프리셋</span>${sel('hySelA', S.abs, HYT.ap, S.aAuto, (p) => `${p.no ? p.no + '번' : '지금'}${p.no && p.no === S.activeAb ? ' (지금)' : ''}${abilDM(p.info).d + abilDM(p.info).m ? ' · 드메' : ''}`)}</label>` : ''}
-      <label><span>스탯창에 없는 방무 (%)</span><input id="hyXIed" type="number" min="0" max="90" value="${mod.X.ied}" title="코어 강화·보약·스킬 방무. 설정의 보스전 보정과 같은 값"></label>
-      <label><span>보약 보공 (%)</span><input id="hyXBd" type="number" min="0" max="100" value="${mod.X.bd}"></label>
       <label><span>보스 방어율</span><select id="hyDef">${[[300, '300% (검밑솔급)'], [380, '380% (카링·대적자급)'], [400, '400%']].map(([v, t]) => `<option value="${v}" ${HYT.def == v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" id="hyKeep" ${HYT.keep ? 'checked' : ''}> 일반 몬스터·경험치 등 사냥용 포인트 남기기</label></div>
     ${huntSaved ? `<p class="small">${fromMe} 넥슨에는 지금 하이퍼 ${S.activeHy}번 · 장비 ${S.activeEq || '-'}번${S.activeAb ? ` · 어빌 ${S.activeAb}번` : ''} 세팅으로 저장돼 있어서, 보스용으로 하이퍼 ${S.hp.no}번 · ${S.ep.no ? '장비 ' + S.ep.no + '번' : '지금 장비'}${S.ap ? ` · ${S.ap.no ? '어빌 ' + S.ap.no + '번' : '지금 어빌'}` : ''}으로 바꿔서 계산했어요${S.swapped ? ` (장비 ${S.swapped}칸 바꿈)` : ''}.</p>` : ''}
+    ${iedBox(m.C, mod, S.B)}
     <div class="tl-res"><h3>추천대로 바꾸면 보스 데미지 <span class="tl-big">${gain >= 0.0005 ? '+' + pct(gain, 2) : '거의 그대로'}</span></h3>
       <p class="small muted">포인트 ${n0(total)}${HYT.keep && fixedPts ? ` 중 사냥용 ${n0(fixedPts)} 빼고` : ''} · 추천 배분 ${n0(mod.opts.reduce((a, k) => a + hyCum(rec[k] || 0), 0))} 사용 · ${esc(cs.label || mod.mains.join('+'))} 기준 · 비교는 하이퍼 ${S.hp.no}번</p>
       <div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>하이퍼 스탯</th><th class="n">${S.hp.no}번</th><th class="n">추천</th><th class="n">포인트</th><th class="n">수치</th></tr></thead><tbody>${rows}${fixedRows}</tbody></table></div>
       <details style="margin-top:8px"><summary class="small muted">계산에 쓴 스탯 (보스 세팅, 하이퍼 스탯 뺀 값)</summary><div class="small" style="margin-top:6px;line-height:1.8">
-        ${[...mod.mains, ...mod.subs].map((s) => `${s} ${n0(B.st[s] - HYV.stat(mod.cur['stat:' + s] || 0))}`).join(' · ')} · 공격력 상수 ${n0(mod.base.F0)} (장비 공% ${mod.q}%) · 데미지+보공 ${mod.base.bd.toFixed(0)}% (보약 ${mod.X.bd}% 포함) · 실방무 ${mod.base.ied.toFixed(2)}% (정보창 방무 × 추가 ${mod.X.ied}%) · 크뎀 ${mod.base.cd.toFixed(1)}% · 크확 ${mod.base.cr.toFixed(0)}%</div></details></div>
+        ${[...mod.mains, ...mod.subs].map((s) => `${s} ${n0(B.st[s] - HYV.stat(mod.cur['stat:' + s] || 0))}`).join(' · ')} · 공격력 상수 ${n0(mod.base.F0)} (장비 공% ${mod.q}%) · 데미지+보공 ${mod.base.bd.toFixed(0)}% (보약 ${mod.X.bd}% 포함) · 실방무 ${mod.base.ied.toFixed(2)}% · 크뎀 ${mod.base.cd.toFixed(1)}% · 크확 ${mod.base.cr.toFixed(0)}%</div></details></div>
     <div class="tl-res"><h3>HEXA 스탯 메인으로 좋은 순서</h3>
       <div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>스탯</th><th class="n">1레벨당 보스 데미지</th><th class="n">보공 1% 대비</th></tr></thead><tbody>
       ${hx.map((x, i) => `<tr><td>${i + 1}. ${esc(x.nm)}</td><td class="n">+${pct(x.g, 3)}</td><td class="n">${(x.g / base1).toFixed(2)}배</td></tr>`).join('')}</tbody></table></div>
@@ -1588,7 +1593,7 @@ function drawHyper(el) {
       <p class="note">1레벨 기본 수치: 크뎀 0.35%, 보공 1%, 방무 1%, 데미지 0.75%, 공·마 5, 주력 스탯 100(% 미적용). 서브 스탯도 같은 순서로 좋아요.</p></div>
     <details><summary class="small muted">환산주스탯 같은 사이트와 결과가 다른 이유</summary><div class="note">
       · 넥슨 정보창은 로그아웃할 때 세팅이라, 사냥 세팅(드메 장비·사냥용 하이퍼·드메 어빌)으로 저장돼 있으면 그대로 계산하면 크게 달라져요. 그래서 위에서 보스용 프리셋을 골라 바꿔 계산해요.<br>
-      · 방무: 정보창 방무에는 스킬에 붙은 방무·코어 강화 방무·보약·디버프가 없어요. 그대로 쓰면 방무 가치가 너무 크게 나와요(방무를 더 찍으라고 나옴). 그래서 환산주스탯처럼 실방무 기준으로, 스탯창에 없는 방무(기본 36% = 20%·20% 두 줄)와 보약 보공(기본 20%)을 더해서 계산해요. 이 값은 사이트 설정의 '보스전 보정'과 같아서 끼워보기·비교에도 똑같이 쓰여요.<br>
+      · 방무: 정보창 방무에는 스킬에 붙은 방무·코어 강화 방무·디버프가 없어요. 그대로 쓰면 방무 가치가 너무 크게 나와요(방무를 더 찍으라고 나옴). 그래서 환산주스탯처럼 실방무 기준으로 계산해요. 코어 강화 40레벨 방무 20%에, 직업마다 넥슨 스킬 설명에서 찾은 디버프·버프 방무와 주력 스킬 방무(딜 비중 절반으로 봄)를 자동으로 더하고, 보스전 보약 보공 20%를 넣어요. 끼워보기·비교도 같은 값으로 계산해요.<br>
       · 보스 방어율: 300%와 380%에서 방무 가치가 꽤 달라요. 비교하는 사이트와 같은 값으로 맞추세요.<br>
       · 버프·스킬로 오르는 공격력%는 넥슨 정보창에 없어서 빠져요.</div></details>`;
   const set = (k, v) => { HYT[k] = v; LS.set('toolsHyper', HYT); drawHyper(el); };
@@ -1599,7 +1604,6 @@ function drawHyper(el) {
     if (t.id === 'hySelH') set('hp', t.value);
     if (t.id === 'hySelE') set('ep', t.value);
     if (t.id === 'hySelA') set('ap', t.value);
-    if (t.id === 'hyXIed' || t.id === 'hyXBd') { const st = M.settings; st[t.id === 'hyXIed' ? 'bossIed' : 'bossBd'] = Math.max(0, num(t.value)); M.LS.set('settings', st); drawHyper(el); }   // 사이트 설정과 같이 바뀜
   };
   el.oninput = el.onclick = null;
 }
