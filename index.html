@@ -529,7 +529,8 @@
   <!-- 캐릭터 가치 랭킹 -->
   <section id="tab-crank" hidden>
     <div class="card">
-      <h2>캐릭터 가치 랭킹 <span class="muted small">— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)</span></h2>
+      <h2>캐릭터 랭킹 <span class="muted small" id="crSubT">— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)</span></h2>
+      <div class="sortchips" id="crMode" style="margin:0 0 8px"></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <div class="sortchips" id="crSort" style="margin:0"></div>
         <input id="crQ" placeholder="캐릭터·직업 찾기" maxlength="12" style="width:150px">
@@ -1530,6 +1531,8 @@ $('#tab-crank').addEventListener('click', (e) => {
     return;
   }
   const sb = e.target.closest('[data-crsort]'); if (sb) { CR.sort = sb.dataset.crsort; renderCrank(); return; }
+  const mb = e.target.closest('[data-crmode]'); if (mb) { CR.mode = mb.dataset.crmode; LS.set('crMode', CR.mode); renderCrank(); return; }
+  const wb = e.target.closest('[data-crweek]'); if (wb) { CR.wk = Number(wb.dataset.crweek); renderCrank(); return; }
   if (e.target.id === 'crGo') { ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); render(); $('#cvName').focus(); return; }
   const r = e.target.closest('[data-cr]'); if (r) crOpen(r.dataset.cr);
 });
@@ -3397,7 +3400,7 @@ function vsRender() {
 }
 
 // ===== 캐릭터 가치 랭킹: '내 캐릭터 가치'에서 계산이 다 끝나면 올림(char_rank). HEXA는 조각 개수만 저장하고 지금 조각 시세로 곱함 =====
-const CR = { rows: null, at: 0, g: null, sort: 'total', q: '', p: null };
+const CR = { rows: null, at: 0, g: null, sort: 'total', q: '', p: null, mode: ['value', 'exp', 'frag'].includes(LS.get('crMode', '')) ? LS.get('crMode', '') : 'value', wk: 0, W: {} };
 function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을 같이 기다림
   if (DEMO) { CR.rows = []; CR.g = ui.group; CR.at = Date.now(); return Promise.resolve(); }
   if (CR.p) return CR.p;
@@ -3406,7 +3409,70 @@ function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을
     .then((rows) => { CR.rows = rows || []; CR.g = g; CR.at = Date.now(); }).finally(() => { CR.p = null; });
   return CR.p;
 }
+// ---- 주간 랭킹 (경험치·HEXA 조각): 주 = 목요일 0시 ~ 수요일 (메이플 주간 초기화). 넥슨 날짜별 기록(char_hist)을 maple-week가 매일 아침 채움
+const kstD = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+function weekRange(k) {   // k: 0 이번 주, 1 지난주 → { thu: 주 시작(목), from: 비교 기준(그 전날 수요일 기록), to: 마지막 기록 날, end: 주 끝(수) }
+  const today = kstD(Date.now()), w = new Date(today + 'T00:00:00Z').getUTCDay();
+  const thu = addD(today, -((w - 4 + 7) % 7) - 7 * k), end = addD(thu, 6);
+  return { thu, end, from: addD(thu, -1), to: k ? end : addD(today, -1) };
+}
+function weekLoad(k) {
+  const R = weekRange(k), key = `${ui.group}|${R.from}|${R.to}`, c = CR.W[key];
+  if (c && (c.p || Date.now() - c.at < 5 * 60e3)) return c;
+  const o = CR.W[key] = { at: Date.now(), rows: c ? c.rows : null, p: null, err: null };
+  if (DEMO) { o.rows = []; return o; }
+  o.p = api.rpc('week_rank', { p_from: R.from, p_to: R.to, p_group: Number(ui.group) })
+    .then((rows) => { o.rows = rows || []; }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
+    .finally(() => { o.p = null; if (ui.tab === 'crank' && CR.mode !== 'value') renderCrank(); });
+  return o;
+}
+function expC(v) {   // 경험치 큰 수: 경·조·억
+  const a = Math.abs(v);
+  if (a >= 1e16) return (a / 1e16).toFixed(2) + '경';
+  if (a >= 1e12) return (a / 1e12).toFixed(a >= 1e14 ? 0 : a >= 1e13 ? 1 : 2) + '조';
+  if (a >= 1e8) return (a / 1e8).toFixed(a >= 1e10 ? 0 : 1) + '억';
+  return Math.round(a).toLocaleString('ko-KR');
+}
+function renderWeek(who) {
+  const ex = CR.mode === 'exp', R = weekRange(CR.wk), o = weekLoad(CR.wk), fp = cvFragPrice(), q = CR.q.trim();
+  $('#crSort').innerHTML = [[0, '이번 주'], [1, '지난주']].map(([k, l]) => `<button data-crweek="${k}" class="${CR.wk === k ? 'on' : ''}">${l}</button>`).join('');
+  $('#crSubT').textContent = `— ${md(R.thu)}(목) ~ ${CR.wk ? md(R.end) + '(수)' : md(R.end) + '(수) · ' + md(R.to) + ' 기록까지'} · ${CR.wk ? '지난주에' : '이번 주에'} ${ex ? '경험치를 가장 많이 번' : 'HEXA 강화에 솔 에르다 조각을 가장 많이 쓴'} 캐릭터`;
+  const empty = (t) => { $('#crTop').innerHTML = ''; $('#crTable').innerHTML = `<tbody><tr><td class="muted">${t}</td></tr></tbody>`; $('#crCards').innerHTML = `<div class="muted">${t}</div>`; };
+  if (!CR.wk && R.to < R.thu) return empty('이번 주는 오늘 시작했어요 — 내일 아침부터 기록이 보여요');
+  if (o.err) return empty('못 불러왔어요: ' + esc(o.err));
+  if (!o.rows) return empty('불러오는 중…');
+  const val = ex ? (r) => Math.max(0, Number(r.exp_gain) || 0) : (r) => Math.max(0, (r.frag1 || 0) - (r.frag0 || 0));
+  const all = o.rows.map((r) => ({ ...r, level: r.level1, v: val(r) })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
+  const rankOf = new Map(all.map((r, i) => [r.name, i + 1]));
+  const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)), max = Math.max(1, ...rows.map((r) => r.v));
+  const main = (r) => ex ? (r.v ? '+' + expC(r.v) : '0') : `+${r.v.toLocaleString()}조각`;
+  const lv = (l, p) => `Lv.${l} ${Number(p || 0).toFixed(2)}%`;
+  const sub = (r) => ex ? `${lv(r.level0, r.rate0)} → ${lv(r.level1, r.rate1)}${r.level1 > r.level0 ? ` · 레벨업 ${r.level1 - r.level0}번` : ''}`
+    : `${(r.frag0 || 0).toLocaleString()} → ${(r.frag1 || 0).toLocaleString()}조각${fp && r.v ? ` · 약 ${mesoC(r.v * fp.p)}` : ''}`;
+  const k1 = ex ? '경험치' : 'HEXA 조각';
+  const top = rows.slice(0, 3);
+  $('#crTop').innerHTML = top.length && !q && top[0].v > 0 ? `<div class="top3 noext">${top.map((r, i) => i === 0
+    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">1등 · ${CR.wk ? '지난주' : '이번 주'} ${k1}</div><div class="nm1">${who(r, true)}</div><div><span class="v">${main(r)}</span></div>
+        <div class="chips"><span class="chip">${sub(r)}</span></div></section>`
+    : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${main(r)}</div>
+        <div class="muted small">${sub(r)}</div></section>`).join('')}</div>` : '';
+  const bar = (r) => `<span class="barw" style="width:80px"><i style="width:${Math.max(3, r.v / max * 100).toFixed(0)}%;background:var(--accent)"></i></span>`;
+  const body = rows.map((r) => { const rk = rankOf.get(r.name);
+    return `<tr class="row" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><td class="rkc"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span></td><td class="l">${who(r)}</td>
+      <td class="l num"><b>${main(r)}</b>${bar(r)}</td><td class="l muted small">${sub(r)}</td><td class="num muted">${md(r.day1)}</td></tr>`; }).join('');
+  $('#crTable').innerHTML = `<thead><tr><th></th><th class="l">캐릭터</th><th class="l">${CR.wk ? '지난주' : '이번 주'} ${k1}</th><th class="l">변화</th><th>기록</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">${q ? '찾는 캐릭터가 없어요' : '아직 기록이 없어요 — 매일 아침 넥슨 날짜별 기록으로 채워요'}</td></tr>`}</tbody>`;
+  $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
+    return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${main(r)}</b><span>${k1}</span></span></div>
+      <div class="ic-b">${bar(r)}</div><div class="ic-m">${sub(r)} · ${md(r.day1)} 기록</div></article>`; }).join('') || '<div class="muted">아직 기록이 없어요</div>';
+  $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일' : '어제'} 기록을 비교해요 — 넥슨 날짜별 조회라 오늘 것은 내일 아침에 들어가요. 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
+    (ex ? '경험치는 200레벨부터 쌓인 양으로 비교해요 (레벨업한 만큼 그 레벨들의 필요 경험치를 더함).' : `HEXA 조각은 코어 강화와 HEXA 스탯 강화에 쓴 솔 에르다 조각이에요 (HEXA 스탯을 초기화하고 다시 올린 조각은 못 세요)${fp ? ` · 메소는 조각 시세 ${mesoC(fp.p)}로 셈` : ''}.`);
+}
 function renderCrank() {
+  $('#crMode').innerHTML = [['value', '가치'], ['exp', '주간 경험치'], ['frag', '주간 HEXA 조각']].map(([k, l]) => `<button data-crmode="${k}" class="${CR.mode === k ? 'on' : ''}">${l}</button>`).join('');
+  if (CR.mode !== 'value') return renderWeek((r, big) => `<span class="pn">${r.image ? `<span class="cimg${big ? ' big' : ''}" data-cpic="${esc(r.name)}" title="눌러서 크게 보기"><img src="${esc(r.image)}" alt="" loading="lazy"></span>` : `<span class="pic none">${esc(r.name[0])}</span>`}<span><b>${esc(r.name)}</b><div class="muted small">${esc(r.world || '')} · ${esc(r.cls || '')} · Lv.${r.level || '-'}</div></span></span>`);
+  $('#crSubT').textContent = '— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)';
   const stale = !CR.rows || CR.g !== ui.group || Date.now() - CR.at > 60e3;
   if (stale && !CR.p) crLoad().then(() => { if (ui.tab === 'crank') renderCrank(); }).catch((e) => { $('#crTable').innerHTML = `<tbody><tr><td class="bad">못 불러왔어요: ${esc(e.message)}</td></tr></tbody>`; });
   if (!CR.rows || CR.g !== ui.group) { $('#crTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>'; return; }
