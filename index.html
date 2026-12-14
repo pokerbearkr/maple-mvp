@@ -3568,7 +3568,7 @@ function lvhRender() {
       <span>레벨업 ${upsIn.reduce((a, u) => a + u.to - u.from, 0)}번</span>
       <span>번 경험치 ${expC(gain)} · 하루 평균 ${expC(gain / span)}</span></div>
     <div class="lvh-box" id="lvhChart"></div>
-    <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. 기록은 2023년 12월 21일부터 어제까지 있어요.</div>
+    <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. ${!LVH.left && all[0].day > '2023-12-21' ? `넥슨 기록은 ${dLabel(all[0].day)}부터만 있어요 — 챌린저스 월드에서 리프한 캐릭터는 리프한 날부터, 그 뒤에 만든 캐릭터는 만든 날부터 남아요.` : '넥슨 날짜별 기록은 2023년 12월 21일부터 어제까지 있어요.'}</div>
     <div class="lvh-list">${ups.slice().reverse().map((u, k, arr) => {
       const prev = arr[k + 1], took = prev && u.exact && prev.exact ? dDiff(prev.day, u.day) : null;
       return `<div class="it"><b>Lv.${u.from} → ${u.to}${u.to - u.from > 1 ? ` <span class="muted small">(${u.to - u.from}번)</span>` : ''}</b>
