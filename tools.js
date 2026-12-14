@@ -1431,20 +1431,15 @@ function hyKind(type) {
   return 'x:' + t;
 }
 const hyVal = (k, L) => (k.startsWith('stat:') ? HYV.stat(L) : HYV[k] ? HYV[k](L) : 0);
-function hyModel(C, def) {   // 하이퍼 스탯을 뺀 바탕 능력치 → 레벨 배분을 넣으면 보스 데미지 기댓값(상대값)
+function hyModel(C, B, def) {   // B: 지금 세팅의 최종 스탯(보스 세팅으로 바꾼 값) → 하이퍼 스탯을 빼고, 배분을 넣으면 보스 데미지 기댓값(상대값)
   const cs = M.clsStats(C.cls, C.stat || {}); if (!cs || cs.kind === 'da') return null;
-  const n = (k) => statN(C, k), cur = {};
-  for (const h of (C.hyper && C.hyper.stats) || []) if (h.level > 0) cur[hyKind(h.type)] = h.level;
-  const L = (k) => cur[k] || 0;
+  const cur = hyLv(C.hyper && C.hyper.stats), L = (k) => cur[k] || 0;   // 정보창에 들어 있는 건 지금 켜진 프리셋
   const mains = cs.kind === 'xenon' ? cs.mains : [cs.main], subs = cs.kind === 'xenon' ? [] : cs.sub;
-  const stBase = {}; for (const s of [...mains, ...subs]) stBase[s] = n(s) - HYV.stat(L('stat:' + s));   // 하이퍼 스탯은 % 미적용 → 그대로 빼면 됨
-  const ak = cs.mag ? '마력' : '공격력';
-  let q = 0;   // 공·마 % (장비 잠재) — 공격력 상수는 %가 곱해져서 필요
-  for (const it of C.items || []) for (const l of [...(it.pot || []), ...(it.add || [])]) { const r = String(l).match(new RegExp(`^${ak} \\+(\\d+)%$`)); if (r) q += +r[1]; }
-  const A = n(ak), F0 = A / (1 + q / 100) - HYV.att(L('att'));
-  const bd = n('데미지') + n('보스 몬스터 데미지') - HYV.dmg(L('dmg')) - HYV.boss(L('boss'));
-  const R0 = (1 - n('방어율 무시') / 100) / (1 - HYV.ied(L('ied')) / 100);
-  const cr = n('크리티컬 확률') - HYV.cr(L('cr')), cd = n('크리티컬 데미지') - L('cd');
+  const stBase = {}; for (const s of [...mains, ...subs]) stBase[s] = (B.st[s] || 0) - HYV.stat(L('stat:' + s));   // 하이퍼 스탯은 % 미적용 → 그대로 빼면 됨
+  const q = B.q, F0 = B.att / (1 + q / 100) - HYV.att(L('att'));
+  const bd = B.dmg + B.boss - HYV.dmg(L('dmg')) - HYV.boss(L('boss'));
+  const R0 = (1 - B.ied / 100) / (1 - HYV.ied(L('ied')) / 100);
+  const cr = B.cr - HYV.cr(L('cr')), cd = B.cd - L('cd');
   const D = def / 100;
   const val = (lv, ex = {}) => {
     const g = (k) => lv[k] || 0;
@@ -1457,9 +1452,67 @@ function hyModel(C, def) {   // 하이퍼 스탯을 뺀 바탕 능력치 → 레
     return S * Af * (100 + BD) * If * (1 + CR / 100 * (0.35 + CD / 100));
   };
   const opts = [...mains.map((s) => 'stat:' + s), ...subs.map((s) => 'stat:' + s), 'cr', 'cd', 'ied', 'dmg', 'boss', 'att'];
-  return { cs, cur, val, opts, mains, q, fixed: Object.keys(cur).filter((k) => !opts.includes(k)) };
+  return { cs, cur, val, opts, mains, subs, q, base: { cr, cd, bd, ied: (1 - R0) * 100, F0 } };
 }
-function hyOptimize(mod, budget) {
+const hyLv = (stats) => { const o = {}; for (const h of stats || []) if (h.level > 0) o[hyKind(h.type)] = h.level; return o; };
+const huntPts = (lv) => Object.keys(lv).filter((k) => k.startsWith('x:')).reduce((a, k) => a + hyCum(lv[k]), 0);
+function abVec(info, mag) {   // 어빌 줄 중 보스 데미지에 들어가는 것
+  const v = { boss: 0, att: 0, cr: 0 };
+  for (const x of info || []) {
+    const t = String(x.value || ''); let r;
+    if ((r = t.match(/보스 몬스터 공격 시 데미지 (\d+)% 증가/))) v.boss += +r[1];
+    else if ((r = t.match(/크리티컬 확률 (\d+)% 증가/))) v.cr += +r[1];
+    else if ((r = t.match(mag ? /^마력 (\d+) 증가/ : /^공격력 (\d+) 증가/))) v.att += +r[1];
+  }
+  return v;
+}
+const sameItem = (a, b) => a && b && a.name === b.name && a.star === b.star && (a.pot || []).join() === (b.pot || []).join() && (a.add || []).join() === (b.add || []).join();
+function bossSetup(C, sel, def) {   // 보스용 장비·하이퍼·어빌 프리셋을 고르고 그 세팅의 최종 스탯을 만듦 (넥슨 정보창은 로그아웃 때 세팅)
+  const cs = M.clsStats(C.cls, C.stat || {}), mag = cs && cs.mag, n = (k) => statN(C, k);
+  // 하이퍼 프리셋
+  const H = C.hyper || {};
+  const hps = H.presets && H.presets.length ? H.presets.map((p, i) => ({ no: i + 1, lv: hyLv(p.stats) })) : [{ no: H.preset || 1, lv: hyLv(H.stats) }];
+  const hAuto = hps.slice().sort((a, b) => huntPts(a.lv) - huntPts(b.lv) || (a.no === H.preset ? -1 : 1))[0];
+  const pick = (v) => (v === '' || v == null ? NaN : Number(v));   // 비어 있으면 자동
+  const hp = hps.find((p) => p.no === pick(sel.hp)) || hAuto;
+  // 장비 프리셋 (0 = 지금 낀 것)
+  const eqs = [{ no: 0, items: C.items || [] }, ...(C.presets || []).map((a, i) => ({ no: i + 1, items: a || [] })).filter((p) => p.items.length)];
+  const dmN = (items) => dmLines(items).reduce((a, x) => a + x.d + x.m, 0);
+  const eAuto = eqs.slice().sort((a, b) => dmN(a.items) - dmN(b.items) || a.no - b.no)[0];
+  const ep = eqs.find((p) => p.no === pick(sel.ep)) || eAuto;
+  // 어빌 프리셋 (0 = 지금)
+  const ab = C.ability || null;
+  const abs = ab ? [{ no: 0, info: ab.info || [] }, ...(ab.presets || []).map((p, i) => ({ no: i + 1, info: (p && p.info) || [] })).filter((p) => p.info.length)] : [];
+  const abDM = (info) => { const v = abilDM(info); return v.d + v.m; };
+  const aAuto = abs.slice().sort((a, b) => abDM(a.info) - abDM(b.info) || a.no - b.no)[0];
+  const ap = abs.find((p) => p.no === pick(sel.ap)) || aAuto;
+  // 최종 스탯: 정보창 → 장비 바꿔 끼기(charSwap) → 어빌 차이
+  let q = 0;
+  for (const it of ep.items) for (const l of [...(it.pot || []), ...(it.add || [])]) { const r = String(l).match(new RegExp(`^${mag ? '마력' : '공격력'} \\+(\\d+)%$`)); if (r) q += +r[1]; }
+  const B = { st: { STR: n('STR'), DEX: n('DEX'), INT: n('INT'), LUK: n('LUK') }, att: n(mag ? '마력' : '공격력'), dmg: n('데미지'), boss: n('보스 몬스터 데미지'), ied: n('방어율 무시'), cd: n('크리티컬 데미지'), cr: n('크리티컬 확률'), q };
+  let swapped = 0;
+  if (ep.no !== 0) {
+    const cur = C.items || [], slots = new Set([...cur.map((x) => x.slot), ...ep.items.map((x) => x.slot)]), swaps = [];
+    for (const sl of slots) {
+      const a = cur.find((x) => x.slot === sl), b = ep.items.find((x) => x.slot === sl);
+      if (sameItem(a, b) || (!a && !b)) continue;
+      swaps.push({ nx: b || null, slot: sl });
+    }
+    if (swaps.length) {
+      const r = M.charSwap(C, swaps, def);
+      if (r && !r.error) {
+        for (const k of Object.keys(r.fins || {})) if (B.st[k] != null) B.st[k] = r.fins[k][1];
+        B.att = r.A[1]; B.boss = r.BD[1] - B.dmg; B.ied = r.IED[1]; B.cd = r.CD[1]; swapped = swaps.length;
+      }
+    }
+  }
+  if (ap && ap.no !== 0 && ab) {
+    const a = abVec(ap.info, mag), c = abVec(ab.info, mag);
+    B.boss += a.boss - c.boss; B.cr += a.cr - c.cr; B.att += (a.att - c.att) * (1 + q / 100);
+  }
+  return { B, hp, hps, hAuto, ep, eqs, eAuto, ap, abs, aAuto, swapped, activeHy: H.preset, activeEq: C.presetNo, activeAb: ab && ab.preset };
+}
+function hyOptimize(mod, budget, fixed = {}) {
   const opts = mod.opts, used = (lv) => opts.reduce((a, k) => a + hyCum(lv[k] || 0), 0);
   const fill = (lv) => {   // 남은 포인트로 포인트당 이득이 가장 큰 레벨부터
     for (;;) {
@@ -1473,7 +1526,7 @@ function hyOptimize(mod, budget) {
       lv[best] = (lv[best] || 0) + 1;
     }
   };
-  let lv = fill({}), v = mod.val(lv);
+  let lv = fill({ ...fixed }), v = mod.val(lv);
   for (let it = 0; it < 300; it++) {   // 한두 레벨 빼서 다시 채워보기 → 나아지면 바꿈
     let better = null;
     for (const k of opts) for (const d of [1, 2, 3]) {
@@ -1486,43 +1539,62 @@ function hyOptimize(mod, budget) {
   }
   return lv;
 }
-const HYT = Object.assign({ def: 380, keep: true }, LS.get('toolsHyper', {}));
+const HYT = Object.assign({ def: 380, keep: false, hp: '', ep: '', ap: '' }, LS.get('toolsHyper', {}));
+if (LS.get('toolsHyperV', 0) < 2) { HYT.keep = false; LS.set('toolsHyperV', 2); }   // 예전 기본값(사냥용 그대로)을 끔
 const HEXA_ST = [['크리티컬 데미지', { cd: 0.35 }], ['보스 데미지', { bd: 1 }], ['방어율 무시', { ied: 1 }], ['데미지', { bd: 0.75 }], ['공격력·마력', { att: 5 }], ['주력 스탯', { stat: 100 }]];
 function drawHyper(el) {
   const m = me();
   el.innerHTML = `<h2>하이퍼 스탯 · HEXA 스탯 최적화</h2>
-    <p class="note">캐릭터 정보창 스탯에서 지금 하이퍼 스탯을 빼고, 같은 포인트로 보스 데미지가 가장 크게 나오게 다시 배분해요. 데미지 = 스탯 × 공격력 × (100 + 데미지 + 보공) × 방무 × 크리티컬로 계산해요. 공·마 %는 장비 잠재만 알 수 있어서 버프·스킬 %는 빠져요.</p>`;
+    <p class="note">보스용 세팅(장비·하이퍼·어빌 프리셋)의 스탯에서 하이퍼 스탯을 빼고, 같은 포인트로 보스 데미지가 가장 크게 나오게 다시 배분해요. 데미지 = (4×주스탯+부스탯) × 공격력 × (100 + 데미지 + 보공) × 방무 × 크리티컬로 계산해요.</p>`;
   if (!m) return needMe(el, '하이퍼 스탯 배분, 최종 스탯, HEXA 스탯을 넥슨에서 가져와요.');
   if (!m.C.hyper) { el.innerHTML += '<div class="tl-res">하이퍼 스탯 정보가 없어요. 위에서 다시 불러오세요.</div>'; return; }
-  const mod = hyModel(m.C, HYT.def);
-  if (!mod) { el.innerHTML += `<div class="tl-res">${esc(m.cls)}은(는) 아직 계산을 지원하지 않아요 (HP가 주스탯인 직업).</div>`; return; }
-  const H = m.C.hyper, total = H.total || 0;
-  const fixedPts = HYT.keep ? mod.fixed.reduce((a, k) => a + hyCum(mod.cur[k]), 0) : 0;
-  const budget = total - fixedPts;
-  const curLv = {}; for (const k of mod.opts) curLv[k] = mod.cur[k] || 0;
-  const rec = hyOptimize(mod, budget);
+  const cs = M.clsStats(m.C.cls, m.C.stat || {});
+  if (!cs || cs.kind === 'da') { el.innerHTML += `<div class="tl-res">${esc(m.cls)}은(는) 아직 계산을 지원하지 않아요 (HP가 주스탯인 직업).</div>`; return; }
+  const S = bossSetup(m.C, HYT, HYT.def), mod = hyModel(m.C, S.B, HYT.def);
+  const H = m.C.hyper, total = H.total || 0, curLv = {};
+  for (const k of mod.opts) curLv[k] = S.hp.lv[k] || 0;
+  const fixedK = Object.keys(S.hp.lv).filter((k) => !mod.opts.includes(k));
+  const fixedPts = HYT.keep ? fixedK.reduce((a, k) => a + hyCum(S.hp.lv[k]), 0) : 0;
+  const rec = hyOptimize(mod, total - fixedPts);
   const gain = mod.val(rec) / mod.val(curLv) - 1;
   const label = (k) => k.startsWith('stat:') ? k.slice(5) : HY_NAME[k] || k.slice(2);
-  const rows = mod.opts.map((k) => { const a = curLv[k] || 0, b = rec[k] || 0; return `<tr class="${a === b ? '' : 'hi'}"><td>${esc(label(k))}</td><td class="n">${a}</td><td class="n"><b>${b}</b>${a !== b ? ` <span class="small ${b > a ? 'up' : 'dn'}">${b > a ? '▲' : '▼'}${Math.abs(b - a)}</span>` : ''}</td><td class="n">${n0(hyCum(b))}</td><td class="n small muted">${k.startsWith('stat:') ? '+' + hyVal(k, b) : '+' + hyVal(k, b) + (k === 'att' ? '' : '%')}</td></tr>`; }).join('');
-  const fixedRows = mod.fixed.map((k) => `<tr class="muted"><td>${esc(label(k))}</td><td class="n">${mod.cur[k]}</td><td class="n">${HYT.keep ? mod.cur[k] : 0}</td><td class="n">${HYT.keep ? n0(hyCum(mod.cur[k])) : 0}</td><td class="n small">${HYT.keep ? '그대로' : '뺌'}</td></tr>`).join('');
-  // HEXA 스탯 효율 (레벨 1번 오를 때 기본 수치 기준, 메인 5레벨 이후엔 수치가 커지지만 종류끼리 순위는 같음)
+  const rows = mod.opts.map((k) => { const a = curLv[k] || 0, b = rec[k] || 0; return `<tr class="${a === b ? '' : 'hi'}"><td>${esc(label(k))}</td><td class="n">${a}</td><td class="n"><b>${b}</b>${a !== b ? ` <span class="small ${b > a ? 'up' : 'dn'}">${b > a ? '▲' : '▼'}${Math.abs(b - a)}</span>` : ''}</td><td class="n">${n0(hyCum(b))}</td><td class="n small muted">+${hyVal(k, b)}${k.startsWith('stat:') || k === 'att' ? '' : '%'}</td></tr>`; }).join('');
+  const fixedRows = fixedK.map((k) => `<tr class="muted"><td>${esc(label(k))}</td><td class="n">${S.hp.lv[k]}</td><td class="n">${HYT.keep ? S.hp.lv[k] : 0}</td><td class="n">${HYT.keep ? n0(hyCum(S.hp.lv[k])) : 0}</td><td class="n small">${HYT.keep ? '그대로' : '뺌'}</td></tr>`).join('');
   const v0 = mod.val(curLv), base1 = mod.val(curLv, { bd: 1 }) / v0 - 1;
   const hx = HEXA_ST.map(([nm, ex]) => ({ nm, g: mod.val(curLv, ex) / v0 - 1 })).sort((a, b) => b.g - a.g);
   const cores = (m.C.hexaStat || []).map((list, i) => ({ i: i + 1, x: (list || [])[0] })).filter((c) => c.x && c.x.main);
+  const sel = (id, list, cur, auto, name) => `<select id="${id}"><option value="">자동: ${name(auto)}</option>${list.map((p) => `<option value="${p.no}" ${String(cur) === String(p.no) ? 'selected' : ''}>${name(p)}</option>`).join('')}</select>`;
+  const huntSaved = S.hp.no !== S.activeHy || S.ep.no !== 0 || (S.ap && S.ap.no !== 0);
+  const B = S.B;
   el.innerHTML += `<div class="tl-form">
-      <label>보스 방어율<select id="hyDef">${[[300, '300% (검밑솔급)'], [380, '380% (카링·대적자급)'], [400, '400%']].map(([v, t]) => `<option value="${v}" ${HYT.def == v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label class="chk"><input type="checkbox" id="hyKeep" ${HYT.keep ? 'checked' : ''}> 일반 몬스터·경험치 등 사냥용은 지금대로</label></div>
+      <label><span>하이퍼 프리셋</span>${sel('hySelH', S.hps, HYT.hp, S.hAuto, (p) => `${p.no}번${p.no === S.activeHy ? ' (지금 켜짐)' : ''}${huntPts(p.lv) ? ' · 사냥용 ' + n0(huntPts(p.lv)) + 'P' : ''}`)}</label>
+      <label><span>장비 프리셋</span>${sel('hySelE', S.eqs, HYT.ep, S.eAuto, (p) => `${p.no ? p.no + '번' : '지금 낀 장비'}${p.no && p.no === S.activeEq ? ' (지금)' : ''}${dmLines(p.items).length ? ' · 드메 ' + dmLines(p.items).length + '개' : ''}`)}</label>
+      ${S.abs.length ? `<label><span>어빌 프리셋</span>${sel('hySelA', S.abs, HYT.ap, S.aAuto, (p) => `${p.no ? p.no + '번' : '지금'}${p.no && p.no === S.activeAb ? ' (지금)' : ''}${abilDM(p.info).d + abilDM(p.info).m ? ' · 드메' : ''}`)}</label>` : ''}
+      <label><span>보스 방어율</span><select id="hyDef">${[[300, '300% (검밑솔급)'], [380, '380% (카링·대적자급)'], [400, '400%']].map(([v, t]) => `<option value="${v}" ${HYT.def == v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" id="hyKeep" ${HYT.keep ? 'checked' : ''}> 일반 몬스터·경험치 등 사냥용 포인트 남기기</label></div>
+    ${huntSaved ? `<p class="small">${fromMe} 넥슨에는 지금 하이퍼 ${S.activeHy}번 · 장비 ${S.activeEq || '-'}번${S.activeAb ? ` · 어빌 ${S.activeAb}번` : ''} 세팅으로 저장돼 있어서, 보스용으로 하이퍼 ${S.hp.no}번 · ${S.ep.no ? '장비 ' + S.ep.no + '번' : '지금 장비'}${S.ap ? ` · ${S.ap.no ? '어빌 ' + S.ap.no + '번' : '지금 어빌'}` : ''}으로 바꿔서 계산했어요${S.swapped ? ` (장비 ${S.swapped}칸 바꿈)` : ''}.</p>` : ''}
     <div class="tl-res"><h3>추천대로 바꾸면 보스 데미지 <span class="tl-big">${gain >= 0.0005 ? '+' + pct(gain, 2) : '거의 그대로'}</span></h3>
-      <p class="small muted">포인트 ${n0(total)} (프리셋 ${H.preset}) · 사냥용에 ${n0(fixedPts)} · 추천 배분 ${n0(mod.opts.reduce((a, k) => a + hyCum(rec[k] || 0), 0))} 사용 · ${esc(mod.cs.label || mod.mains.join('+'))} 기준</p>
-      <div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>하이퍼 스탯</th><th class="n">지금</th><th class="n">추천</th><th class="n">포인트</th><th class="n">수치</th></tr></thead><tbody>${rows}${fixedRows}</tbody></table></div></div>
+      <p class="small muted">포인트 ${n0(total)}${HYT.keep && fixedPts ? ` 중 사냥용 ${n0(fixedPts)} 빼고` : ''} · 추천 배분 ${n0(mod.opts.reduce((a, k) => a + hyCum(rec[k] || 0), 0))} 사용 · ${esc(cs.label || mod.mains.join('+'))} 기준 · 비교는 하이퍼 ${S.hp.no}번</p>
+      <div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>하이퍼 스탯</th><th class="n">${S.hp.no}번</th><th class="n">추천</th><th class="n">포인트</th><th class="n">수치</th></tr></thead><tbody>${rows}${fixedRows}</tbody></table></div>
+      <details style="margin-top:8px"><summary class="small muted">계산에 쓴 스탯 (보스 세팅, 하이퍼 스탯 뺀 값)</summary><div class="small" style="margin-top:6px;line-height:1.8">
+        ${[...mod.mains, ...mod.subs].map((s) => `${s} ${n0(B.st[s] - HYV.stat(mod.cur['stat:' + s] || 0))}`).join(' · ')} · 공격력 상수 ${n0(mod.base.F0)} (장비 공% ${mod.q}%) · 데미지+보공 ${mod.base.bd.toFixed(0)}% · 방무 ${mod.base.ied.toFixed(2)}% · 크뎀 ${mod.base.cd.toFixed(1)}% · 크확 ${mod.base.cr.toFixed(0)}%</div></details></div>
     <div class="tl-res"><h3>HEXA 스탯 메인으로 좋은 순서</h3>
       <div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>스탯</th><th class="n">1레벨당 보스 데미지</th><th class="n">보공 1% 대비</th></tr></thead><tbody>
       ${hx.map((x, i) => `<tr><td>${i + 1}. ${esc(x.nm)}</td><td class="n">+${pct(x.g, 3)}</td><td class="n">${(x.g / base1).toFixed(2)}배</td></tr>`).join('')}</tbody></table></div>
       ${cores.length ? `<p class="small">지금 HEXA 스탯: ${cores.map((c) => `코어 ${c.i} 메인 <b>${esc(c.x.main)}</b> ${c.x.lv[0]}레벨`).join(' · ')}</p>` : ''}
-      <p class="note">1레벨 기본 수치: 크뎀 0.35%, 보공 1%, 방무 1%, 데미지 0.75%, 공·마 5, 주력 스탯 100(% 미적용). 서브 스탯도 같은 순서로 좋아요.</p></div>`;
+      <p class="note">1레벨 기본 수치: 크뎀 0.35%, 보공 1%, 방무 1%, 데미지 0.75%, 공·마 5, 주력 스탯 100(% 미적용). 서브 스탯도 같은 순서로 좋아요.</p></div>
+    <details><summary class="small muted">환산주스탯 같은 사이트와 결과가 다른 이유</summary><div class="note">
+      · 넥슨 정보창은 로그아웃할 때 세팅이라, 사냥 세팅(드메 장비·사냥용 하이퍼·드메 어빌)으로 저장돼 있으면 그대로 계산하면 크게 달라져요. 그래서 위에서 보스용 프리셋을 골라 바꿔 계산해요.<br>
+      · 보스 방어율: 300%와 380%에서 방무 가치가 꽤 달라요. 비교하는 사이트와 같은 값으로 맞추세요.<br>
+      · 넥슨 정보창에 없는 것(버프·스킬로 오르는 공격력%·방무·크확, 유니온·링크 일부)은 여기선 빠져요. 그래서 공격력 가치가 조금 낮게, 방무 가치가 조금 높게 나올 수 있어요.</div></details>`;
+  const set = (k, v) => { HYT[k] = v; LS.set('toolsHyper', HYT); drawHyper(el); };
   el.onchange = (e) => {
-    if (e.target.id === 'hyDef') { HYT.def = Number(e.target.value); LS.set('toolsHyper', HYT); drawHyper(el); }
-    if (e.target.id === 'hyKeep') { HYT.keep = e.target.checked; LS.set('toolsHyper', HYT); drawHyper(el); }
+    const t = e.target;
+    if (t.id === 'hyDef') set('def', Number(t.value));
+    if (t.id === 'hyKeep') set('keep', t.checked);
+    if (t.id === 'hySelH') set('hp', t.value);
+    if (t.id === 'hySelE') set('ep', t.value);
+    if (t.id === 'hySelA') set('ap', t.value);
   };
   el.oninput = el.onclick = null;
 }
