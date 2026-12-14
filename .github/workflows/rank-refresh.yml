@@ -48,3 +48,13 @@ jobs:
             echo "$r" | grep -q '"used":0' && break
             sleep 5
           done
+      - name: 경험치 그래프 기록 미리 채우기 (넥슨 날짜 조회, 레벨업한 날 찾기 — 하루 450번까지)
+        if: ${{ always() }}
+        run: |
+          for i in 1 2 3 4; do
+            r=$(curl -sS --max-time 150 "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-lvhist?auto=1")
+            echo "$r" | cut -c1-500
+            echo "$r" | grep -q '"used":0' && break
+            echo "$r" | grep -q '"left":0,' && break
+            sleep 3
+          done
