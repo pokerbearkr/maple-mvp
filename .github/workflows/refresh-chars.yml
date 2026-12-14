@@ -1,0 +1,26 @@
+# 캐릭터 정보 새로 받기: 서버(maple-char)를 사이트에서 '다시 불러오기' 누른 것처럼 불러줌 (Actions 탭에서 이름 넣고 실행)
+name: refresh-chars
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: '쉼표로 구분한 캐릭터 이름'
+        required: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: maple-char 호출
+        env:
+          NAMES: ${{ inputs.names }}
+        run: |
+          IFS=',' read -ra A <<< "$NAMES"
+          for n in "${A[@]}"; do
+            n="$(echo "$n" | xargs)"
+            [ -z "$n" ] && continue
+            curl -sS -G "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-char" \
+              --data-urlencode "name=$n" --data-urlencode "fresh=1" \
+              -o out.json -w "$n HTTP %{http_code}\n"
+            head -c 200 out.json; echo
+            sleep 3
+          done
