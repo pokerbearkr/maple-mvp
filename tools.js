@@ -1722,6 +1722,10 @@ async function drawHist(el) {
 // ---------------- 시작 ----------------
 window.MVPTools = { render() {
   const C = CH.data, key = C ? C.name + '|' + (C.fetched_at || '') : '';
+  if (C && C.name && !C.union && !CH.auto && !M.DEMO) {   // 예전에 받은 캐릭터(유니온·링크 없음)는 한 번 알아서 새로 받음
+    CH.auto = true;
+    M.charFetch(C.name, false).then((d) => { CH.data = d; LS.set('toolsChar', d); meBar(); draw(); }).catch(() => {});
+  }
   if (C && LS.get('toolsCharApplied', '') !== key) { try { applyChar(); } catch (e) { console.error(e); } LS.set('toolsCharApplied', key); }
   shell(); draw();
 } };

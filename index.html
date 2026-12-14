@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="8">
+<meta name="tools-v" content="9">
 <title>MVP작 효율표</title>
 <script>
   // ▼ Supabase 프로젝트 값. 공개 키(Publishable key, sb_publishable_… 또는 예전 anon 키)는 공개돼도 되는 키예요. Secret/service_role 키는 절대 넣지 마세요.
@@ -4161,6 +4161,18 @@ calcUpdate();
 refresh();
 recordVisit();
 loadSnippets();
+// 주소에 ?refresh=이름1,이름2 가 있으면 그 캐릭터들을 넥슨에서 새로 받아 둠 (서버가 바뀐 뒤 '다시 불러오기'를 하나씩 안 눌러도 되게, 최대 5명)
+(async () => {
+  const p = new URLSearchParams(location.search).get('refresh'); if (!p || DEMO) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const names = [...new Set(p.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 5);
+  let ok = 0;
+  for (const n of names) {
+    toast(`${n} 새로 받는 중… (${ok + 1}/${names.length})`);
+    try { await charFetch(n, true); ok++; } catch (e) { toast(`${n}: ${e && e.message || '못 받았어요'}`); }
+  }
+  toast(`캐릭터 ${ok}명을 새로 받았어요`);
+})();
 { let C2 = null; try { C2 = JSON.parse(localStorage.getItem('mvp.toolsChar') || 'null'); } catch { /* 없음 */ }
   Promise.all([CH.data, CV.data, VS.a, VS.b, C2].filter(Boolean).map((c) => jobIedLoad(c.cls))).then((a) => { if (a.some(Boolean)) render(); }); }
 setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);
