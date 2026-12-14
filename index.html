@@ -2306,7 +2306,8 @@ async function jobIedLoad(cls) {
   try { const rows = await api.select('job_ied', `select=lines&cls=eq.${encodeURIComponent(cls)}`); JOB_IED[cls] = rows && rows[0] ? rows[0].lines || [] : []; return true; }
   catch { delete JOB_IED[cls]; return false; }
 }
-const IED_SKILL_W = 0.5;   // 특정 스킬에만 붙는 방무는 그 스킬 딜 비중만큼만 (직업마다 달라서 절반으로 봄)
+// 특정 스킬에만 붙는 방무는 그 스킬 딜 비중만큼만: 하이퍼 패시브(주력 4차기 이그노어 가드 등) 절반, 3·4차 공격기 30%, 5·6차 공격기 15%
+const IED_SKILL_W = (g) => (g === 'hyperpassive' ? 0.5 : /^(5|6)$/.test(String(g)) ? 0.15 : 0.3);
 function iedParse(lines) {   // → { glob: [{name, v, kind}], skill: [{name, v}], job }
   const glob = [], skill = [];
   for (const x of lines || []) {
@@ -2315,13 +2316,13 @@ function iedParse(lines) {   // → { glob: [{name, v, kind}], skill: [{name, v}
     if (m) { glob.push({ name: x.name, v: num(m), kind: '디버프' }); continue; }
     m = t.match(/방어율\s*무시(?:가|를)?\s*(\d+(?:\.\d+)?)%/); if (!m) continue;
     const v = num(m), timed = /(지속|동안|초간|초 동안)/.test(t), attack = /\d+%로[^\n]*공격/.test(t);
-    if (x.g === 'hyperpassive' || attack) skill.push({ name: x.name, v });
+    if (x.g === 'hyperpassive' || attack) skill.push({ name: x.name, v, w: IED_SKILL_W(x.g) });
     else if (timed && /^(hyperactive|5|6)$/.test(String(x.g))) glob.push({ name: x.name, v, kind: '버프' });
     // 그 밖(늘 켜진 패시브)은 정보창 방무에 이미 들어 있음
   }
   let R = 1; for (const g of glob) R *= 1 - Math.min(90, g.v) / 100;
-  const sMax = skill.reduce((a, s) => Math.max(a, s.v), 0); R *= 1 - IED_SKILL_W * Math.min(100, sMax) / 100;
-  return { glob, skill, job: Math.min(60, (1 - R) * 100) };
+  for (const k of skill) R *= 1 - k.w * Math.min(100, k.v) / 100;
+  return { glob, skill, job: Math.min(50, (1 - R) * 100) };
 }
 function bossExtra(C) {   // → { ied: 정보창에 곱할 추가 방무 %, bd: 보약 보공 %, core, job, known, p }
   const core = (Number(C && C.level) || 0) >= 200 ? 20 : 0;   // 코어 강화 40레벨 방무 20% (5차 주력기)
