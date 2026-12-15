@@ -1,9 +1,12 @@
-# 캐릭터 가치 랭킹 자동 갱신: 매일 아침 사이트의 '내 캐릭터 가치'를 캐릭터마다 열어 다시 계산 + 주간 랭킹 기록 채우기 (사용자 요청 2026-12-14)
+# 캐릭터 가치 랭킹 자동 갱신: 사이트의 '내 캐릭터 가치'를 캐릭터마다 열어 다시 계산 + 주간 랭킹·경험치 그래프·코디 기록 채우기 (사용자 요청 2026-12-14)
+# 12-16 사용자 "주간 경험치 랭킹 매일 12시에 자동 갱신": 낮 12시 전후 세 번(GitHub 예약은 늦거나 빠질 때가 있어서 — 06:17 예약은 한 번도 안 돌았음).
+# 단계마다 이미 채운 건 건너뛰어서 두 번째·세 번째는 금방 끝남. 넥슨은 전날 기록을 새벽에 만들어서 12시엔 항상 있음
 name: rank-refresh
 on:
   schedule:
-    - cron: '17 21 * * *'   # 매일 06:17 (한국 시간)
-    - cron: '7 14 * * *'    # 매일 23:07 (한국 시간) — 경험치 그래프 매일 기록만, 그날 남은 넥슨 한도로
+    - cron: '47 2 * * *'    # 매일 11:47 (한국 시간)
+    - cron: '17 3 * * *'    # 매일 12:17 — 앞 회차가 빠졌을 때 대비
+    - cron: '47 3 * * *'    # 매일 12:47 — 〃
   workflow_dispatch:
     inputs:
       names:
@@ -29,12 +32,12 @@ jobs:
         with:
           node-version: 20
       - name: playwright 설치 (브라우저는 러너에 있는 크롬 사용)
-        if: ${{ inputs.mode != 'week' && github.event.schedule != '7 14 * * *' }}
+        if: ${{ inputs.mode != 'week' }}
         run: npm i --no-save --no-package-lock playwright@1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: 랭킹 캐릭터 가치 다시 계산
-        if: ${{ inputs.mode != 'week' && github.event.schedule != '7 14 * * *' }}
+        if: ${{ inputs.mode != 'week' }}
         run: node .github/scripts/rank-refresh.mjs
         env:
           NAMES: ${{ inputs.names }}
@@ -52,7 +55,7 @@ jobs:
       - name: 경험치 그래프 기록 채우기 (넥슨 날짜 조회 — 아침엔 450번까지, 밤 11시 이후엔 그날 남은 한도로 매일 기록)
         if: ${{ always() }}
         run: |
-          N=4; [ "${{ github.event.schedule }}" = "7 14 * * *" ] && N=9
+          N=6
           for i in $(seq 1 $N); do
             r=$(curl -sS --max-time 150 "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-lvhist?auto=1")
             echo "$r" | cut -c1-500
