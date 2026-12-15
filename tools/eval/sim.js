@@ -162,10 +162,10 @@ window.__sim = (() => {
         await mkLoad(C.items.map((x) => x.name));
         const w = vsWorth(C);
         out[n] = { t: w && Math.round(w.t / 1e8), a: w && w.a, b: w && w.b, items: C.items.filter((x) => x.slot !== '예비 특수 반지').map((x) => {
-          const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), r = iw ? iw(m, e, null, x) : null;
+          const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), v = E('nxValue')(x, C), raw = v ? E('rawCost')(x, v) : null, r = iw ? iw(m, e, raw, x) : null;
           const fin = r ? r.w : m && m.med ? m.med : e ? e.est : 0;
           const q = (v) => Math.round((v || 0) / 1e7) / 10;
-          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? q(m.med) : null, e ? q(e.est) : null, q(fin), e ? [q(e.nj), q(e.sf), q(e.potM), e.adj, e.statF] : null, m && m.list ? m.list.map((t) => [q(t.p), t.star, (t.pot || []).join('/'), t.addG || t.ag]).slice(0, 9) : null];
+          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? q(m.med) : null, e ? q(e.est) : null, q(fin), e ? [q(e.nj), q(e.sf), q(e.potM), e.adj, e.statF] : null, m && m.list ? m.list.map((t) => [q(t.p), t.star, (t.pot || []).join('/'), t.addG || t.ag]).slice(0, 9) : null, q(raw), e && e.noTrade ? 1 : 0, r ? r.src : null, v ? [q(v.sf), q(v.pot), q(v.add), q(v.fl)] : null];
         }) };
       } catch (e) { out[n] = { err: String(e && e.message || e) }; }
     }
