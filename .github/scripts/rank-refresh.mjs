@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 
 const SITE = process.env.SITE || 'https://pokerbearkr.github.io/maple-mvp/';
-const MAX = Number(process.env.MAX || 25);                 // 한 번에 최대 몇 명 (넥슨 호출 하루 한도를 같이 씀: 한 명 약 13번)
+const MAX = Number(process.env.MAX || 100);                // 한 번에 최대 몇 명 (서비스 키라 넥슨 한도 걱정 없음, 한 명 30초쯤)
 const SKIP_H = Number(process.env.SKIP_HOURS || 18);        // 최근 이 시간 안에 갱신된 캐릭터는 건너뜀
 const ONLY = (process.env.NAMES || '').split(',').map((s) => s.trim()).filter(Boolean);
 const eok = (v) => (Number(v || 0) / 1e8).toFixed(0) + '억';

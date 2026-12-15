@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="tools-v" content="12">
+<meta name="info-v" content="1">
 <title>메이플 스펙로그</title>
 <meta name="description" content="메이플스토리 캐릭터 가치·주간 경험치/HEXA 랭킹·경험치 그래프·MVP작 효율과 스펙업 계산 도구">
 <meta property="og:site_name" content="메이플 스펙로그">
@@ -486,6 +487,7 @@
     <nav id="nav">
       <button data-tab="rank" class="on">효율 랭킹</button>
       <button data-tab="credit">크레딧</button>
+      <button data-tab="info">캐릭터 정보</button>
       <button data-tab="crank">캐릭터 랭킹</button>
       <button data-tab="manage">상품 관리</button>
       <button data-tab="plan">목표 등급</button>
@@ -710,7 +712,7 @@
     <div class="card fg-char" id="fgCharCard">
       <h3 style="margin:0 0 8px">내 캐릭터에 끼워보기 <span class="small muted">넥슨 오픈API</span></h3>
       <div class="fg-row"><input id="fgCharName" placeholder="캐릭터 이름" maxlength="12" style="width:160px">
-        <button class="btn primary" data-cact="load">불러오기</button><button class="btn" data-cact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
+        <button class="btn primary" data-cact="load">불러오기</button><button class="btn" data-cact="refresh" title="넥슨에서 새로 불러오기 (30초에 한 번)">새로고침</button>
         <span class="small muted" style="margin-left:auto">보스 방어율 <select id="fgCharDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
       <div id="fgCharBox" class="small muted" style="margin-top:8px">캐릭터 이름을 넣으면 지금 장비를 불러와서, 위에서 만든 아이템으로 바꿨을 때 보스 상대 데미지가 얼마나 오르는지 계산해요.</div>
     </div>
@@ -719,7 +721,7 @@
     <div class="card" id="cvCard">
       <h3 style="margin:0 0 8px">내 캐릭터 가치 <span class="small muted">장비 + 심볼 + HEXA · 넥슨 오픈API</span></h3>
       <div class="fg-row"><input id="cvName" placeholder="캐릭터 이름" maxlength="12" style="width:160px">
-        <button class="btn primary" data-wact="go">불러오기</button><button class="btn" data-wact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
+        <button class="btn primary" data-wact="go">불러오기</button><button class="btn" data-wact="refresh" title="넥슨에서 새로 불러오기 (30초에 한 번)">새로고침</button>
         <span class="small muted" style="margin-left:auto">솔 에르다 조각 1개 <input id="cvFrag" type="number" min="0" step="1" style="width:80px"> 만 메소</span>
         <span class="small muted">제작비 <select id="cvCost"></select></span></div>
       <div id="cvBox" class="small muted" style="margin-top:8px">캐릭터 이름을 넣으면 장비(경매장 시세·추정 시세), 심볼 강화에 쓴 메소, HEXA 코어·스탯에 쓴 솔 에르다 조각(경매장 시세로 환산)을 더해서 총 가치를 보여줘요.</div>
@@ -729,7 +731,7 @@
     <div class="card fg-vs" id="fgVsCard">
       <h3 style="margin:0 0 8px">두 캐릭터 장비 비교 <span class="small muted">넥슨 오픈API</span></h3>
       <div class="fg-row"><input id="fgVsA" placeholder="캐릭터 1" maxlength="12" style="width:130px"><button class="btn small" data-vact="flip" title="왼쪽·오른쪽 바꾸기">⇄</button><input id="fgVsB" placeholder="캐릭터 2" maxlength="12" style="width:130px">
-        <button class="btn primary" data-vact="go">비교하기</button><button class="btn" data-vact="refresh" title="넥슨에서 새로 불러오기 (3분에 한 번)">새로고침</button>
+        <button class="btn primary" data-vact="go">비교하기</button><button class="btn" data-vact="refresh" title="넥슨에서 새로 불러오기 (30초에 한 번)">새로고침</button>
         <span class="small muted" style="margin-left:auto">제작비 <select id="fgVsCost"></select></span>
         <span class="small muted">보스 방어율 <select id="fgVsDef"><option value="380" selected>380%</option><option value="300">300%</option><option value="250">250%</option></select></span></div>
       <div id="fgVsBox" class="small muted" style="margin-top:8px">캐릭터 두 개를 불러와서 능력치와 부위별 장비를 나란히 보여주고, 서로의 아이템을 끼면 보스 상대 데미지가 몇 % 달라지는지 계산해요.</div>
@@ -752,6 +754,7 @@
 
   <!-- 도구: tools.js를 처음 열 때 불러옴 -->
   <section id="tab-tools" hidden><div id="toolsRoot"><div class="card muted">도구를 불러오는 중…</div></div></section>
+  <section id="tab-info" hidden><div id="infoRoot"><div class="card muted">캐릭터 정보를 불러오는 중…</div></div></section>
 
   <!-- 설정 -->
   <section id="tab-settings" hidden>
@@ -865,7 +868,8 @@ let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: fal
 const saveUi = () => LS.set('ui', ui);
 // 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
 if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
-if (!['rank', 'credit', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (!['rank', 'credit', 'info', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (new URLSearchParams(location.search).get('char')) ui.tab = 'info';   // ?char=이름 → 캐릭터 정보 탭
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
@@ -1524,7 +1528,7 @@ async function act(fn, okMsg) {
 }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
-  for (const t of ['rank', 'credit', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  for (const t of ['rank', 'credit', 'info', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
   $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
   renderRunStatus();
   if (ui.tab === 'rank') renderRank();
@@ -1534,6 +1538,7 @@ function render() {
   if (ui.tab === 'plan') renderPlan();
   if (ui.tab === 'settings') renderSettings();
   if (ui.tab === 'tools') toolsOpen();
+  if (ui.tab === 'info') infoOpen();
   if (ui.tab === 'toy') { toySubApply(); renderToy(); if (ui.toySub === 'worth') cvRender(); }
   calcUpdate();
 }
@@ -1566,13 +1571,22 @@ $('#tab-crank').addEventListener('click', (e) => {
   crOpen(r.dataset.cr);
 });
 $('#lvhClose').onclick = () => $('#lvh').close();
-$('#lvh').addEventListener('click', (e) => {
+function lvhClick(e) {
   if (e.target === $('#lvh')) return $('#lvh').close();   // 바깥 누르면 닫기
-  const g = e.target.closest('[data-lvh-go]'); if (g) { $('#lvh').close(); return crOpen(g.dataset.lvhGo); }
+  const g = e.target.closest('[data-lvh-go]'); if (g) { if ($('#lvh').open) $('#lvh').close(); return crOpen(g.dataset.lvhGo); }
+  const gi = e.target.closest('[data-lvh-info]'); if (gi) { $('#lvh').close(); return infoGo(gi.dataset.lvhInfo); }
   const a = e.target.closest('[data-lvhrange]'); if (a) { LVH.range = a.dataset.lvhrange; LS.set('lvhRange', LVH.range); return lvhRender(); }
   const v = e.target.closest('[data-lvhview]'); if (v) { LVH.view = v.dataset.lvhview; LS.set('lvhView', LVH.view); return lvhRender(); }
   const tb = e.target.closest('[data-lvhtab]'); if (tb) { LVH.tab = tb.dataset.lvhtab; LS.set('lvhTab', LVH.tab); return lvhRender(); }
-});
+}
+$('#lvh').addEventListener('click', lvhClick);
+function lvhEmbed(el, r) {   // 캐릭터 정보 탭의 '경험치'에 그래프를 그대로 넣음
+  if (!el.dataset.lvh) { el.dataset.lvh = '1'; el.addEventListener('click', lvhClick); }
+  LVH.host = el;
+  if (LVH.name !== r.name) Object.assign(LVH, { rows: [], left: 0, used: 0 });
+  Object.assign(LVH, { name: r.name, info: r, err: '', note: '' });
+  lvhRender(); lvhFetch();
+}
 $('#crQ').addEventListener('input', (e) => { CR.q = e.target.value; renderCrank(); });
 $('#nav').onclick = (e) => { const b = e.target.closest('button'), t = b?.dataset.tab; if (t) { ui.tab = t; saveUi(); render(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
 // 화면 테마: 자동(기기 설정) → 라이트 → 다크
@@ -3524,7 +3538,10 @@ const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note
 const WD = '일월화수목금토';
 const dLabel = (d) => `${d}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
 const dDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const lvhBox = () => LVH.host || $('#lvhBody');   // 그래프를 그리는 곳: 창(#lvh) 또는 캐릭터 정보 탭 안(LVH.host)
+const lvhAlive = () => LVH.host ? LVH.host.isConnected && !LVH.host.closest('[hidden]') : $('#lvh').open;
 function lvhOpen(r) {
+  LVH.host = null;
   if (LVH.name !== r.name) Object.assign(LVH, { rows: [], left: 0, used: 0 });
   Object.assign(LVH, { name: r.name, info: r, err: '', note: '' });
   $('#lvhTitle').textContent = r.name;
@@ -3536,7 +3553,7 @@ async function lvhFetch() {
   if (DEMO) { LVH.err = '데모에서는 기록을 불러오지 않아요'; return lvhRender(); }
   const name = LVH.name; LVH.busy = true; lvhRender();
   try {
-    for (let k = 0; k < 15 && LVH.name === name && $('#lvh').open; k++) {   // 다 채울 때까지 이어서 (한 번에 넥슨 40번)
+    for (let k = 0; k < 15 && LVH.name === name && lvhAlive(); k++) {   // 다 채울 때까지 이어서 (한 번에 넥슨 300번)
       const res = await fetch(CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/maple-lvhist?name=' + encodeURIComponent(name));
       const j = await res.json().catch(() => ({}));
       if (LVH.name !== name) return;
@@ -3546,7 +3563,7 @@ async function lvhFetch() {
       if (!LVH.left || !LVH.used || LVH.note) break;
     }
   } catch (e) { if (LVH.name === name) LVH.err = '못 불러왔어요'; }
-  finally { if (LVH.name === name) { LVH.busy = false; if ($('#lvh').open) lvhRender(); } }
+  finally { if (LVH.name === name) { LVH.busy = false; if (lvhAlive()) lvhRender(); } }
 }
 function lvhUps(rows) {   // 레벨업: 앞 기록보다 레벨이 오른 곳. 하루 차이면 정확한 날, 아니면 그 사이 어딘가(아직 찾는 중)
   const ups = [];
@@ -3557,11 +3574,10 @@ function lvhUps(rows) {   // 레벨업: 앞 기록보다 레벨이 오른 곳. �
   return ups;
 }
 function lvhRender() {
-  const body = $('#lvhBody'), all = LVH.rows;
+  const body = lvhBox(), all = LVH.rows;
   const status = LVH.err ? `<span class="bad">${esc(LVH.err)}</span>`
     : LVH.busy ? `넥슨 날짜별 기록을 채우는 중…${LVH.left ? ` (남은 날짜 ${LVH.left}곳)` : ''}`
-    : LVH.left ? (LVH.used ? '아직 다 못 채웠어요 — 다시 열면 이어서 채워요' : '오늘 조회 한도를 다 써서 나머지는 내일 아침에 채워져요') + ` (남은 날짜 ${LVH.left}곳)`
-    : LVH.dayLeft ? `매일 기록 채우는 중 — 남은 ${LVH.dayLeft.toLocaleString()}일 (넥슨 하루 조회 한도 안에서 매일 아침·밤에 채워요)` : '';
+    : LVH.left ? (LVH.used ? '아직 다 못 채웠어요 — 다시 열면 이어서 채워요' : '넥슨 API가 잠깐 바빠요 — 조금 뒤에 다시 열면 이어서 채워요') + ` (남은 날짜 ${LVH.left.toLocaleString()}곳)` : '';
   const chips = (k, opts) => `<div class="sortchips" style="margin:0">${opts.map(([v, l]) => `<button data-lvh${k}="${v}" class="${LVH[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (all.length < 2) {
     body.innerHTML = `<p class="muted" style="padding:20px 0">${status || (LVH.busy ? '' : '아직 기록이 없어요')}${LVH.busy && !all.length ? '<br><span class="small">처음 여는 캐릭터는 10초쯤 걸려요</span>' : ''}</p>`;
@@ -3601,12 +3617,12 @@ function lvhRender() {
     <div class="lvh-sum"><span>${dLabel(p0.day)} ${lvTxt(p0)} → ${dLabel(p1.day)} ${lvTxt(p1)}</span>
       <span>레벨업 ${upsIn.reduce((a, u) => a + u.to - u.from, 0)}번</span>
       <span>번 경험치 ${expC(gain)} · 하루 평균 ${expC(gain / span)}</span></div>
-    <div class="lvh-box" id="lvhChart"></div>
+    <div class="lvh-box lvh-chart"></div>
     <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. ${!LVH.left && all[0].day > '2023-12-21' ? `넥슨 기록은 ${dLabel(all[0].day)}부터만 있어요 — 챌린저스 월드에서 리프한 캐릭터는 리프한 날부터, 그 뒤에 만든 캐릭터는 만든 날부터 남아요.` : '넥슨 날짜별 기록은 2023년 12월 21일부터 어제까지 있어요.'}</div>
     <div class="sortchips" style="margin:14px 0 0">${[['day', '날짜별 경험치'], ['up', '레벨업 기록']].map(([v, l]) => `<button data-lvhtab="${v}" class="${LVH.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${LVH.tab === 'up' ? upHtml : dayHtml}
-    <div style="text-align:right;margin-top:10px"><button class="btn" data-lvh-go="${esc(LVH.name)}">가치 내역 보기</button></div>`;
-  lvhChart($('#lvhChart'), pts, upAt);
+    <div style="text-align:right;margin-top:10px">${LVH.host ? '' : `<button class="btn" data-lvh-info="${esc(LVH.name)}">캐릭터 정보 보기</button> `}<button class="btn" data-lvh-go="${esc(LVH.name)}">가치 내역 보기</button></div>`;
+  lvhChart(body.querySelector('.lvh-chart'), pts, upAt);
 }
 function lvhChart(box, pts, upAt) {
   const ex = LVH.view === 'exp', base = expTotal(pts[0].level, pts[0].exp);
@@ -4402,7 +4418,7 @@ window.MVP = {
   sym: { SYM_COST, SYM_REQ, symKind, symNeed, cvSymbols },
   hexa: { HEXA_COST, HEXA_STAT_FRAG, cvHexa, cvClsCores },
   cube: { cubeTbl, cubeGoalChance, cubeMeso, famOf, numOf, lvKey, CUBE_GRADE },
-  EXPT, clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
+  EXPT, expC, lvhEmbed, clsStats, charSwap, bossExtra, fnUrl: (f) => CFG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + f,
 };
 function toolsOpen() {
   if (window.MVPTools) return window.MVPTools.render();
@@ -4412,6 +4428,21 @@ function toolsOpen() {
   sc.src = 'tools.js?v=' + (document.querySelector('meta[name="tools-v"]')?.content || '1');
   sc.onload = () => window.MVPTools && window.MVPTools.render();
   sc.onerror = () => { toolsOpen.loading = false; $('#toolsRoot').innerHTML = '<div class="card"><b class="err">도구를 못 불러왔어요. 새로고침해 보세요.</b></div>'; };
+  document.head.appendChild(sc);
+}
+
+function infoGo(name) {   // 다른 곳에서 캐릭터 정보 탭으로 바로 가기
+  LS.set('infoName', name); ui.tab = 'info'; saveUi(); render(); scrollTo(0, 0);
+  if (window.MVPInfo) window.MVPInfo.open(name);
+}
+function infoOpen() {   // 캐릭터 정보 탭 (info.js, 처음 열 때 불러옴)
+  if (window.MVPInfo) return window.MVPInfo.render();
+  if (infoOpen.loading) return;
+  infoOpen.loading = true;
+  const sc = document.createElement('script');
+  sc.src = 'info.js?v=' + (document.querySelector('meta[name="info-v"]')?.content || '1');
+  sc.onload = () => window.MVPInfo && window.MVPInfo.render();
+  sc.onerror = () => { infoOpen.loading = false; $('#infoRoot').innerHTML = '<div class="card"><b class="err">캐릭터 정보를 못 불러왔어요. 새로고침해 보세요.</b></div>'; };
   document.head.appendChild(sc);
 }
 
@@ -4425,7 +4456,7 @@ loadSnippets();
 (async () => {
   const p = new URLSearchParams(location.search).get('refresh'); if (!p || DEMO) return;
   history.replaceState(null, '', location.pathname + location.hash);
-  const names = [...new Set(p.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 5);
+  const names = [...new Set(p.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 30);
   let ok = 0;
   for (const n of names) {
     toast(`${n} 새로 받는 중… (${ok + 1}/${names.length})`);
