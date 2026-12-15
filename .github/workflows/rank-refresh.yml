@@ -60,3 +60,13 @@ jobs:
             echo "$r" | grep -q '"left":0,' && break
             sleep 3
           done
+      - name: 코디 기록 채우기 (넥슨 날짜 조회로 랭킹 캐릭터의 날마다 코디·헤어·성형)
+        if: ${{ always() }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            r=$(curl -sS --max-time 150 "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-look?auto=1")
+            echo "$r" | cut -c1-800
+            echo "$r" | grep -q '"used":0' && break
+            echo "$r" | grep -q '"left":0,' && break
+            sleep 3
+          done

@@ -59,12 +59,28 @@ css.textContent = `
   .if-bar2 i { display: block; height: 100%; background: var(--accent); }
   .if-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 18px; }
   .if-kv div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
-  .if-kv div span:first-child { color: var(--sub); }
+  .if-kv div span:first-child { color: var(--sub); white-space: nowrap; }
   .if-kv div span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
   .if-h { font-size: 14px; font-weight: 800; margin: 16px 0 8px; }
   .if-h:first-child { margin-top: 0; }
   .if-list { display: grid; gap: 4px; font-size: 13px; }
   .if-note { font-size: 12px; color: var(--sub); margin-top: 10px; }
+  .if-lk { display: grid; gap: 8px; }
+  .if-lkc { display: grid; grid-template-columns: 84px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; background: var(--card); color: var(--ink); font: inherit; width: 100%; }
+  .if-lkc:hover { border-color: var(--accent); }
+  .if-lkc .im { width: 84px; height: 84px; border-radius: 10px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+  .if-lkc .im img { max-width: 84px; max-height: 84px; }
+  .if-lkc .dt { font-weight: 700; font-size: 13px; }
+  .if-lkc .dt span { font-weight: 400; color: var(--sub); }
+  .if-chg { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .if-chg span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); }
+  .if-chg span.off { background: var(--bg); color: var(--sub); }
+  .if-icons { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
+  .if-icons img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .if-lkd { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 14px; font-size: 12px; }
+  .if-lkd div { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+  .if-lkd img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+  @media (max-width: 760px) { .if-lkc { grid-template-columns: 64px 1fr; } .if-lkc .im, .if-lkc .im img { width: 64px; height: 64px; } }
   @media (max-width: 760px) {
     .if-prof { grid-template-columns: 96px 1fr; gap: 12px; } .if-img, .if-img img { width: 96px; height: 96px; }
     .if-name { font-size: 20px; } .if-eq { grid-template-columns: 1fr; }
@@ -184,7 +200,62 @@ function cashHtml() {
       ${(x.opts || []).length ? `<div class="if-s">${x.opts.map((o) => `${esc(o.option_type)} +${esc(o.option_value)}`).join(', ')}</div>` : ''}
       ${x.coloring ? `<div class="if-s">컬러링 프리즘 적용</div>` : ''}</div></div>`).join('')}</div>` : '<p class="muted">코디 정보가 없어요</p>'}
     ${c && (c.addBase || []).length ? `<div class="if-h">추가 코디 (제로·엔젤릭버스터 등)</div><div class="if-cards">${c.addBase.map((x) => `<div class="if-card">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : ''}<div><div class="if-t">${esc(x.name || '')}</div><div class="if-s">${esc(x.slot || '')}</div></div></div>`).join('')}</div>` : ''}
-    ${b ? `<div class="if-h">헤어 · 성형 · 피부</div><div class="if-kv"><div><span>헤어</span><span>${BEAUTY(b.hair, 'hair') || '-'}</span></div><div><span>성형</span><span>${BEAUTY(b.face, 'face') || '-'}</span></div><div><span>피부</span><span>${BEAUTY(b.skin, 'skin') || '-'}</span></div></div>` : ''}`;
+    ${b ? `<div class="if-h">헤어 · 성형 · 피부</div><div class="if-kv"><div><span>헤어</span><span>${BEAUTY(b.hair, 'hair') || '-'}</span></div><div><span>성형</span><span>${BEAUTY(b.face, 'face') || '-'}</span></div><div><span>피부</span><span>${BEAUTY(b.skin, 'skin') || '-'}</span></div></div>` : ''}
+    <div id="ifLook">${lookHtml()}</div>`;
+}
+
+// ---------------- 코디 기록 (maple-look: 날마다 코디를 받아 바뀐 날만) ----------------
+const LK = { name: '', periods: [], left: 0, first: '', busy: false, err: '', open: new Set(), all: false, at: 0 };
+const bStr = (v) => { const [n, b, m, r] = String(v || '').split('|'); return n ? `${n}${m ? ` (${b} ${100 - Number(r || 0)}% + ${m} ${r}%)` : ''}` : '-'; };
+const lkDay = (d) => { const t = new Date(d + 'T00:00:00+09:00'); return `${t.getFullYear()}.${t.getMonth() + 1}.${t.getDate()}`; };
+function lkChanges(p, old) {
+  if (!old) return [['기록 처음', 1]];
+  const om = new Map(old.c.map((x) => [x[0], x])), nm = new Map(p.c.map((x) => [x[0], x])), out = [];
+  for (const [slot, x] of nm) { const o = om.get(slot); if (!o) out.push([`${slot}: ${x[1]}`]); else if (o[1] !== x[1]) out.push([`${slot}: ${x[1]}`]); else if (o[3] !== x[3]) out.push([`${slot} 컬러링 변경`]); }
+  for (const [slot] of om) if (!nm.has(slot)) out.push([`${slot} 벗음`, 1]);
+  if (p.h !== old.h) out.push([`헤어: ${bStr(p.h)}`]);
+  if (p.f !== old.f) out.push([`성형: ${bStr(p.f)}`]);
+  if (p.s !== old.s) out.push([`피부: ${p.s || '-'}`]);
+  return out;
+}
+function lookHtml() {
+  const ps = LK.periods, list = ps.map((p, i) => ({ p, chg: lkChanges(p, ps[i - 1]), i })).reverse();
+  const shown = LK.all ? list : list.slice(0, 20);
+  const status = LK.busy ? `넥슨에서 날짜별 코디를 받는 중…${LK.left ? ` (남은 날짜 ${n0(LK.left)}일)` : ''}` : LK.err ? LK.err : LK.left ? `아직 ${n0(LK.left)}일 못 받았어요 — 다시 열면 이어서 받아요` : '';
+  return `<div class="if-h">코디 기록 <span class="muted" style="font-weight:600">${ps.length ? `모습 ${ps.length}가지${LK.first ? ` · ${lkDay(LK.first)}부터` : ''}` : ''}</span></div>
+    ${status ? `<p class="small ${LK.err && !LK.busy ? 'bad' : 'muted'}" style="margin:0 0 8px">${esc(status)}</p>` : ''}
+    ${!ps.length && !LK.busy ? '<p class="muted">코디 기록이 없어요</p>' : ''}
+    <div class="if-lk">${shown.map(({ p, chg, i }) => `<button class="if-lkc" data-iflk="${i}">
+      <div class="im">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : ''}</div>
+      <div style="min-width:0"><div class="dt">${p.from === p.to ? lkDay(p.from) : `${lkDay(p.from)} ~ ${lkDay(p.to)}`} <span>· ${n0(p.n)}일${i === ps.length - 1 ? ' · 최근 모습' : ''}</span></div>
+        <div class="if-chg">${chg.slice(0, 8).map(([t, off]) => `<span class="${off ? 'off' : ''}">${esc(t)}</span>`).join('')}${chg.length > 8 ? `<span class="off">+${chg.length - 8}</span>` : ''}</div>
+        ${LK.open.has(i) ? `<div class="if-lkd">${p.c.map((x) => `<div>${x[2] ? `<img src="${esc(x[2])}" alt="">` : ''}<span><span class="muted">${esc(x[0])}</span> ${esc(x[1])}${x[3] ? ` <span class="muted">(컬러링)</span>` : ''}</span></div>`).join('')}
+          <div><span><span class="muted">헤어</span> ${esc(bStr(p.h))}</span></div><div><span><span class="muted">성형</span> ${esc(bStr(p.f))}</span></div><div><span><span class="muted">피부</span> ${esc(p.s || '-')}</span></div></div>`
+        : `<div class="if-icons">${p.c.filter((x) => x[2]).map((x) => `<img src="${esc(x[2])}" alt="" title="${esc(x[0] + ' · ' + x[1])}" loading="lazy">`).join('')}</div>`}
+      </div></button>`).join('')}</div>
+    ${list.length > shown.length ? `<div style="text-align:center;margin-top:8px"><button class="btn" data-iflkall="1">전부 보기 (${list.length}개)</button></div>` : ''}`;
+}
+const lkPaint = () => { const el = $('#ifLook'); if (el) el.innerHTML = lookHtml(); };
+async function lookLoad(name) {
+  if (LK.busy) return;
+  if (LK.name !== name) Object.assign(LK, { periods: [], open: new Set(), all: false, left: 0, first: '' });
+  Object.assign(LK, { name, busy: true, err: '', at: Date.now() });
+  lkPaint();
+  let prevLeft = Infinity;
+  for (let k = 0; k < 12; k++) {
+    if (LK.name !== name || S.data?.name !== name) break;
+    try {
+      const r = await fetch(M.fnUrl('maple-look') + '?name=' + encodeURIComponent(name));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error(j.error || '코디 기록을 못 불러왔어요');
+      LK.periods = j.periods || []; LK.left = j.left || 0; LK.first = j.first || '';
+      if (j.note) LK.err = j.note;
+      lkPaint();
+      if (!LK.left || j.note || !j.used || LK.left >= prevLeft) break;
+      prevLeft = LK.left;
+    } catch (e) { LK.err = e.message; break; }
+  }
+  LK.busy = false; lkPaint();
 }
 
 // ---------------- 심볼 ----------------
@@ -284,6 +355,7 @@ function render() {
   el.innerHTML = bar + profileHtml() + `<div class="card"><div class="if-tabs">${TABS.map(([k, l]) => `<button data-iftab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div id="ifBody">${S.tab === 'exp' ? '' : body ? body() : ''}</div></div>`;
   if (S.tab === 'exp') M.lvhEmbed($('#ifBody'), { name: d.name, world: d.basic?.world, cls: d.basic?.cls, level: d.basic?.level });
+  if (S.tab === 'cash' && (LK.name !== d.name || (!LK.busy && LK.left > 0 && Date.now() - LK.at > 20000))) lookLoad(d.name);
 }
 
 document.addEventListener('click', (e) => {
@@ -296,6 +368,8 @@ document.addEventListener('click', (e) => {
   if ((b = t('data-ifeqp'))) { S.eqP = b.dataset.ifeqp; return render(); }
   if ((b = t('data-ifslot'))) { S.sel = S.sel === b.dataset.ifslot ? null : b.dataset.ifslot; return render(); }
   if ((b = t('data-ifcashp'))) { S.cashP = b.dataset.ifcashp; return render(); }
+  if ((b = t('data-iflk'))) { const i = Number(b.dataset.iflk); LK.open.has(i) ? LK.open.delete(i) : LK.open.add(i); return lkPaint(); }
+  if ((b = t('data-iflkall'))) { LK.all = true; return lkPaint(); }
   if ((b = t('data-ifhy'))) { S.hyP = Number(b.dataset.ifhy); return render(); }
   if ((b = t('data-ifab'))) { S.abP = b.dataset.ifab === 'cur' ? 'cur' : Number(b.dataset.ifab); return render(); }
 });
