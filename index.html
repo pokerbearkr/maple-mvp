@@ -3062,6 +3062,14 @@ async function vsLoad(fresh) {
 const VS_COST_ORDER = ['무기', '보조무기', '엠블렘', '모자', '상의', '하의', '신발', '장갑', '망토', '어깨장식', '벨트', '얼굴장식', '눈장식', '귀고리', '반지1', '반지2', '반지3', '반지4', '펜던트', '펜던트2', '포켓 아이템', '기계 심장', '뱃지', '훈장'];
 // ===== 경매장 실거래: 수집기가 하루 몇 개씩 모으는 장비 판매완료 거래 (equip_trades, 최근 60일) =====
 const MK = { g: null, data: new Map(), pending: new Set(), cache: new Map() };
+// 메소 옮기기 거래 빼기: 잠재·에디가 에픽 이하(또는 없음)인 0성 템이 같은 템 레전드리 거래 하위 25%의 1.5배보다 비싸게 팔린 건 시세가 아님 (레전드리 8건 이상인 템만)
+// 12-15 기준 약 230건: 글로리 매직윙 잠재 없는 게 300~775억 수십 건(레전드리 하위 25% 26억), 파사부 최대 1,330억, 슬래싱 섀도우 600억, 하프 이어링 860억 — 노작 시세·보정 곡선을 크게 틀어 놓았음
+function tradeClean(rows) {
+  const leg = new Map(), cap = new Map();
+  for (const r of rows || []) if (r.pot_grade === 4) { if (!leg.has(r.name)) leg.set(r.name, []); leg.get(r.name).push(Number(r.price)); }
+  for (const [n, a] of leg) if (a.length >= 8) { a.sort((x, y) => x - y); cap.set(n, a[Math.floor(a.length * 0.25)] * 1.5); }
+  return (rows || []).filter((r) => { const c = cap.get(r.name); return !(c && !(r.star > 0) && (r.pot_grade || 0) <= 2 && (r.add_grade || 0) <= 2 && Number(r.price) > c); });
+}
 const vsDefNow = () => Number(($('#fgVsDef') || {}).value) || 380;
 async function mkLoad(names) {
   if (MK.g !== ui.group) { MK.g = ui.group; MK.data.clear(); MK.cache.clear(); }
@@ -3075,7 +3083,7 @@ async function mkLoad(names) {
     const res = await Promise.all(parts.map((ns) => api.select('equip_trades', `select=name,price,traded_at,star,pot_grade,pot,add_grade,add,st&world_group=eq.${encodeURIComponent(ui.group)}` +
       `&collected_at=gte.${since}&name=in.(${encodeURIComponent(ns.map((n) => '"' + n.replace(/["\\]/g, '') + '"').join(','))})&order=traded_at.desc.nullslast&limit=1000`)));   // 수집기가 60일 넘은 거래는 안 받아서 수집 시각으로 거름
     for (const n of need) MK.data.set(n, []);
-    for (const rows of res) for (const r of rows || []) if (MK.data.has(r.name)) MK.data.get(r.name).push(r);
+    for (const r of tradeClean(res.flat())) if (MK.data.has(r.name)) MK.data.get(r.name).push(r);
     MK.cache.clear();
     return true;
   } catch (e) { for (const n of need) MK.data.set(n, []); return false; }
@@ -3215,7 +3223,7 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 13 && Date.now() - c.at < 12 * 3600e3) {   // 저장해 둔 보정이라도 그 뒤에 새 거래가 모였으면 다시 계산
+  if (c && c.key === key && c.v === 14 && Date.now() - c.at < 12 * 3600e3) {   // 저장해 둔 보정이라도 그 뒤에 새 거래가 모였으면 다시 계산
     let fresh = true;
     try { const r = await api.select('equip_trades', `select=collected_at&world_group=eq.${encodeURIComponent(ui.group)}&order=collected_at.desc&limit=1`); if (r && r[0] && Date.parse(r[0].collected_at) > c.at) fresh = false; } catch (e) { /* 확인 못 하면 저장해 둔 것 */ }
     if (fresh) { CAL.key = key; CAL.data = c; return true; }
@@ -3227,10 +3235,10 @@ async function calBuild() {
     if (CAL.rowsKey !== ui.group || !CAL.rows) {
       const since = new Date(Date.now() - 60 * 864e5).toISOString(), rows = [];
       for (let off = 0; off < 300000; off += 1000) {   // 거래가 3만 건을 넘어도 다 (전엔 3만 건에서 끊김)
-        const r = await api.select('equip_trades', `select=name,price,star,pot_grade,pot,add_grade,add,st&world_group=eq.${encodeURIComponent(ui.group)}&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`);
+        let r; for (let t = 0; ; t++) { try { r = await api.select('equip_trades', `select=name,price,star,pot_grade,pot,add_grade,add,st&world_group=eq.${encodeURIComponent(ui.group)}&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`); break; } catch (e) { if (t >= 3) throw e; await new Promise((ok) => setTimeout(ok, 2000 * (t + 1))); } }   // DB가 가끔 시간 초과(뒤쪽 쪽수)
         rows.push(...(r || [])); if (!r || r.length < 1000) break;
       }
-      CAL.rows = rows; CAL.rowsKey = ui.group;
+      CAL.rows = tradeClean(rows); CAL.rowsKey = ui.group;
     }
     const rows = CAL.rows, md = (a) => { a = a.slice().sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
     const np = {}; for (const r of rows) if (!r.star && !r.pot_grade && !r.add_grade && !(r.st && r.st.sc)) (np[r.name] = np[r.name] || []).push(Number(r.price));
@@ -3263,7 +3271,7 @@ async function calBuild() {
     };
     let { curves, drop } = mkCurves({});
     let zero = []; try { zero = (await api.select('equip_targets', 'select=name&last_n=eq.0')).map((r) => r.name); } catch (e) { /* 없으면 이름 규칙만 */ }
-    CAL.key = key; CAL.data = { v: 13, key, at: Date.now(), n: rows.length, nj, curves, drop, zero, adj: {}, prem: {}, stat: {} };
+    CAL.key = key; CAL.data = { v: 14, key, at: Date.now(), n: rows.length, nj, curves, drop, zero, adj: {}, prem: {}, stat: {} };
     // 무교 보정: 스타포스 템은 무교가 같은 스펙 1회 교환보다 비쌈 (17성 이상 대부분은 1회 교환). 추정 대비 비율 중앙값 차이 → 구간별 배율(무교 5건 이상, 적으면 1에 가깝게)
     const rs = {};
     for (let i = 0; i < seen.length; i++) {
