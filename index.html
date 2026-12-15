@@ -17,7 +17,8 @@
     SUPABASE_ANON_KEY: 'sb_publishable_lEtWyr3AVEEC70m0Yw-4rg_r6rJaw9O',   // sb_publishable_… 키
   };
   // 화면 테마: 'light' / 'dark' 고정, 없으면 기기 설정 따라감
-  try { const t = JSON.parse(localStorage.getItem('mvp.theme') || 'null'); if (t === 'light' || t === 'dark' || t === 'maple') document.documentElement.dataset.theme = t; } catch {}
+  // 고른 적 없으면 메이플(12-15부터 기본), '기기 설정 따라가기'(auto)를 고른 사람은 그대로
+  try { const t = JSON.parse(localStorage.getItem('mvp.theme') || 'null') || 'maple'; if (t === 'light' || t === 'dark' || t === 'maple') document.documentElement.dataset.theme = t; } catch { document.documentElement.dataset.theme = 'maple'; }
   // 메이플 테마 글꼴(주아): 고를 때만 불러옴
   window.mapleFont = () => { if (document.getElementById('mapleFont')) return; const l = document.createElement('link'); l.id = 'mapleFont'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Jua&display=swap'; document.head.appendChild(l); };
   if (document.documentElement.dataset.theme === 'maple') mapleFont();
@@ -840,7 +841,7 @@
       <h2>내 설정 <span class="muted small">— 이 브라우저에만 저장돼요</span></h2>
       <div class="grid">
         <label class="f">내 이름 (추가·변경 기록용)<input id="sName" maxlength="20" placeholder="닉네임"></label>
-        <label class="f">화면 테마<select id="sTheme"><option value="auto">기기 설정 따라가기</option><option value="light">라이트</option><option value="dark">다크</option><option value="maple">메이플 (나무 창틀 · 양피지)</option></select></label>
+        <label class="f">화면 테마<select id="sTheme"><option value="maple">메이플 (기본)</option><option value="auto">기기 설정 따라가기</option><option value="light">라이트</option><option value="dark">다크</option></select></label>
         <label class="f">경매장 수수료 (%)<input id="sFee" type="number" min="0" max="20" step="0.1"></label>
         <label class="f">충전 실비율 (%)<input id="sRate" type="number" min="50" max="100" step="0.1" title="10만 캐시를 93,000원에 샀다면 93"></label>
         <label class="f">마일리지 원가치 (%)<input id="sMileage" type="number" min="0" max="100" step="1" title="마일리지 1을 몇 원으로 칠지. 0이면 공짜로 침"></label>
@@ -1675,9 +1676,9 @@ const THEME_ICON = {
   maple: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.6 5.5 6 .8-4.4 4.1 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.3l6-.8z"/></svg>',
 };
 const THEME_LABEL = { auto: '기기 설정 따라가기', light: '라이트', dark: '다크', maple: '메이플' };
-const THEME_NEXT = { auto: 'light', light: 'dark', dark: 'maple', maple: 'auto' };
+const THEME_NEXT = { maple: 'light', light: 'dark', dark: 'auto', auto: 'maple' };
 function applyTheme() {
-  const t = LS.get('theme', 'auto'), b = $('#theme');
+  const t = LS.get('theme', 'maple'), b = $('#theme');
   if (t === 'light' || t === 'dark' || t === 'maple') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   if (t === 'maple') window.mapleFont();
   b.innerHTML = THEME_ICON[t] || THEME_ICON.auto;
@@ -1688,7 +1689,7 @@ function applyTheme() {
 $('#sTheme').onchange = (e) => { LS.set('theme', e.target.value); applyTheme(); };
 function navOverflow() { const n = $('#nav'); n.classList.toggle('ovf', n.scrollWidth > n.clientWidth + 2); }
 addEventListener('resize', navOverflow); navOverflow();
-$('#theme').onclick = () => { const t = LS.get('theme', 'auto'); const n = THEME_NEXT[t] || 'light'; LS.set('theme', n); applyTheme(); toast('화면 테마: ' + THEME_LABEL[n]); };
+$('#theme').onclick = () => { const t = LS.get('theme', 'maple'); const n = THEME_NEXT[t] || 'maple'; LS.set('theme', n); applyTheme(); toast('화면 테마: ' + THEME_LABEL[n]); };
 applyTheme();
 $('#toySub').onclick = (e) => { const b = e.target.closest('[data-sub]'); if (b) { ui.toySub = b.dataset.sub; saveUi(); toySubApply(); if (ui.toySub === 'worth') { if (!CV.data && CH.data && !$('#cvName').value) $('#cvName').value = CH.data.name; cvRender(); } } };
 function toySubApply() {
