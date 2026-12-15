@@ -19,7 +19,7 @@ async function open(useCand) {
       const mem = new Map();
       const fake = { getItem: (k) => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); }, key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; }, clear: () => mem.clear() };
       Object.defineProperty(window, 'localStorage', { configurable: true, get: () => fake });
-      const tail = 'recordVisit();\nloadSnippets();\nsetInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);\n})();\n</script>';
+      const tail = 'setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);\n})();\n</script>';   // 사이트 끝부분(12-15에 앞쪽 줄이 바뀌어서 마지막 줄만)
       if (!src.includes(tail)) return 'tail not found';
       document.open(); document.write(src.replace(tail, 'window.__E = (s) => eval(s);\n})();\n</script>')); document.close(); return 'ok';
     }, cand));

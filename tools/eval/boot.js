@@ -5,7 +5,7 @@
     key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; }, clear: () => mem.clear() };
   Object.defineProperty(window, 'localStorage', { configurable: true, get: () => fake });
   const src = await (await fetch('https://pokerbearkr.github.io/maple-mvp/index.html?v=' + Date.now(), { cache: 'no-store' })).text();
-  const tail = 'recordVisit();\nloadSnippets();\nsetInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);\n})();\n</script>';
+  const tail = 'setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);\n})();\n</script>';   // 사이트 끝부분(12-15에 앞쪽 줄이 바뀌어서 마지막 줄만)
   if (!src.includes(tail)) return 'tail not found';
   const h = src.replace(tail, 'window.__E = (s) => eval(s);\n})();\n</script>');
   document.open(); document.write(h); document.close();

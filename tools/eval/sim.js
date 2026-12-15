@@ -21,7 +21,8 @@ window.__sim = (() => {
   async function build(tr) {
     const CAL = E('CAL'), ui = E('ui');
     ui.group = '1';
-    CAL.rows = tr; CAL.rowsKey = ui.group; CAL.key = null; CAL.data = null;
+    let clean = tr; try { clean = E('tradeClean')(tr); } catch (e) { /* 지금 사이트엔 없음 */ }
+    CAL.rows = clean; CAL.rowsKey = ui.group; CAL.key = null; CAL.data = null;
     localStorage.removeItem('mvp.mkCal');
     E('MK').cache.clear();
     return await E('calBuild')();
