@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="tools-v" content="12">
+<meta name="tools-v" content="13">
 <meta name="info-v" content="3">
 <title>메이플 스펙로그</title>
 <meta name="description" content="메이플스토리 캐릭터 가치·주간 경험치/HEXA 랭킹·경험치 그래프·MVP작 효율과 스펙업 계산 도구">
@@ -3633,7 +3633,7 @@ function renderWeek(who) {
 }
 // ---- 경험치 그래프: 주간 랭킹에서 캐릭터를 누르면. 넥슨 날짜별 기록(2023-12-21~어제)으로 볼 수 있는 최대 기간 + 레벨업한 날
 // 기록은 maple-lvhist가 28일 간격(최근 12주는 7일)으로 채우고, 레벨이 바뀐 구간을 반씩 좁혀 레벨업한 날을 찾음. 처음 여는 캐릭터는 몇 번에 나눠 채움
-const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note: '', range: LS.get('lvhRange', 'all'), view: LS.get('lvhView', 'lv'), tab: LS.get('lvhTab', 'day') };
+const LVH = { name: null, rows: [], left: 0, used: 0, busy: false, err: '', note: '', range: LS.get('lvhRange', 'm1'), view: 'lv', tab: LS.get('lvhTab', 'day') };
 const WD = '일월화수목금토';
 const dLabel = (d) => `${d}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
 const dDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -3710,69 +3710,119 @@ function lvhRender() {
       <td class="nw">${fd(r.day)}</td>
       <td><span class="nw">Lv.${r.level} <span class="muted">${Number(r.exp_rate).toFixed(2)}%</span></span>${pr && r.level > pr.level ? ` <span class="lvh-up nw">레벨업${r.level - pr.level > 1 ? ' ×' + (r.level - pr.level) : ''}</span>` : ''}</td>
       <td class="num">${g == null ? '<span class="muted">처음 기록</span>' : `<b>+${expC(g)}</b>${gap > 1 ? `<div class="muted small">${gap}일간 · 하루 ${expC(g / gap)}</div>` : ''}`}</td></tr>`).join('')}</tbody></table></div>`;
+  // 요약: 번 경험치·하루 평균, 가장 많이 번 날, 레벨업, 다음 레벨 예상(최근 7일 속도)
+  const D = lvhDaily(all), inR = [...D.entries()].filter(([d]) => d >= p0.day && d <= p1.day);
+  const sumG = inR.reduce((a2, [, v]) => a2 + v.g, 0), bestD = inR.filter(([, v]) => v.span === 1).reduce((m, e) => !m || e[1].g > m[1].g ? e : m, null);
+  const r7 = [...Array(7)].map((_, i) => D.get(addD(p1.day, -i))).filter(Boolean), pace = r7.length ? r7.reduce((a2, v) => a2 + v.g, 0) / r7.length : 0;
+  const need = p1.level >= 200 && p1.level < 300 ? EXPT[p1.level - 200] - Number(p1.exp) : 0;
+  const predN = need > 0 && pace > 0 ? Math.ceil(need / pace) : null, pred = predN != null && predN <= 365 ? addD(p1.day, predN) : null;
+  const nUp = upsIn.reduce((a2, u) => a2 + u.to - u.from, 0);
+  const kpi = (k, v, sub, hl) => `<div class="kpi"${hl ? ' style="background:var(--accent-soft)"' : ''}><div class="k">${k}</div><div class="v" style="font-size:18px;font-weight:700">${v}</div><div class="small muted">${sub}</div></div>`;
   body.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      ${chips('range', [['all', '전체'], ['y1', '1년'], ['m6', '6개월'], ['m3', '3개월'], ['m1', '1개월']])}
-      ${chips('view', [['lv', '레벨'], ['exp', '번 경험치']])}</div>
-    <div class="lvh-sum"><span>${dLabel(p0.day)} ${lvTxt(p0)} → ${dLabel(p1.day)} ${lvTxt(p1)}</span>
-      <span>레벨업 ${upsIn.reduce((a, u) => a + u.to - u.from, 0)}번</span>
-      <span>번 경험치 ${expC(gain)} · 하루 평균 ${expC(gain / span)}</span></div>
+      ${chips('range', [['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년'], ['all', '전체']])}</div>
+    <div class="kpis" style="margin:10px 0 4px">
+      ${kpi('번 경험치', inR.length ? expC(sumG) : '-', inR.length ? `하루 평균 ${expC(sumG / inR.length)}` : '200레벨부터 계산해요')}
+      ${kpi('가장 많이 번 날', bestD ? expC(bestD[1].g) : '-', bestD ? `${md(bestD[0])}(${WD[new Date(bestD[0] + 'T00:00:00Z').getUTCDay()]})` : '')}
+      ${kpi('레벨업', `${nUp}번`, `Lv.${p0.level} → Lv.${p1.level}`)}
+      ${kpi(`Lv.${Math.min(300, p1.level + 1)} 예상`, p1.level >= 300 ? '만렙' : pred ? `${+pred.slice(5, 7)}월 ${+pred.slice(8, 10)}일` : predN ? '1년 넘게' : '-', pred || predN ? `약 ${predN}일 뒤 · 최근 7일 하루 ${expC(pace)} 기준` : '최근 7일 기록이 없어요', true)}
+    </div>
     <div class="lvh-box lvh-chart"></div>
-    <div class="small muted">${status ? status + ' · ' : ''}점은 레벨업한 날(빈 점은 그 사이 어딘가 — 찾는 중), 선은 넥슨 날짜별 기록을 이은 것. ${!LVH.left && all[0].day > '2023-12-21' ? `넥슨 기록은 ${dLabel(all[0].day)}부터만 있어요 — 챌린저스 월드에서 리프한 캐릭터는 리프한 날부터, 그 뒤에 만든 캐릭터는 만든 날부터 남아요.` : '넥슨 날짜별 기록은 2023년 12월 21일부터 어제까지 있어요.'}</div>
+    <div class="small muted">${status ? status + ' · ' : ''}막대 = 그날 번 경험치(흐린 막대는 기록이 며칠 비어서 그 기간 하루 평균), 선 = 7일 평균, 튀는 날은 잘라서 숫자로. 레벨 그래프의 점 = 레벨업한 날, 점선 = 최근 7일 속도로 본 예상. 200레벨 전은 빼고 그려요. ${!LVH.left && all[0].day > '2023-12-21' ? `넥슨 기록은 ${dLabel(all[0].day)}부터만 있어요 — 챌린저스 월드에서 리프한 캐릭터는 리프한 날부터, 그 뒤에 만든 캐릭터는 만든 날부터 남아요.` : '넥슨 날짜별 기록은 2023년 12월 21일부터 어제까지 있어요.'}</div>
     <div class="sortchips" style="margin:14px 0 0">${[['day', '날짜별 경험치'], ['up', '레벨업 기록']].map(([v, l]) => `<button data-lvhtab="${v}" class="${LVH.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${LVH.tab === 'up' ? upHtml : dayHtml}
     <div style="text-align:right;margin-top:10px">${LVH.host ? '' : `<button class="btn" data-lvh-info="${esc(LVH.name)}">캐릭터 정보 보기</button> `}<button class="btn" data-lvh-go="${esc(LVH.name)}">가치 내역 보기</button></div>`;
-  lvhChart(body.querySelector('.lvh-chart'), pts, upAt);
+  lvhChart(body.querySelector('.lvh-chart'), pts, upAt, { D, pred, predLv: Math.min(300, p1.level + 1) });
 }
-function lvhChart(box, pts, upAt) {
-  const ex = LVH.view === 'exp', base = expTotal(pts[0].level, pts[0].exp);
-  const val = (r) => ex ? expTotal(r.level, r.exp) - base : r.level + Number(r.exp_rate) / 100;
-  const W = Math.max(320, box.clientWidth || 700), H = 250, L = ex ? 58 : 52, R = 16, T = 18, B = 26;
-  const ts = pts.map((r) => Date.parse(r.day + 'T00:00:00Z')), t0 = ts[0], t1 = ts[ts.length - 1];
-  const vs = pts.map(val);
-  let lo = Math.min(...vs), hi = Math.max(...vs);
-  if (hi - lo < (ex ? 1 : 0.02)) { hi += ex ? 1 : 0.5; lo -= ex ? 0 : 0.5; }
-  const yt = niceTicks(lo, hi);
-  const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
-  const y = (v) => T + (H - T - B) * (1 - (v - yt.lo) / (yt.hi - yt.lo));
-  const fy = (v) => ex ? (v ? expC(v) : '0') : (Number.isInteger(v) ? 'Lv.' + v : v.toFixed(1));
-  const s = [];
-  for (const v of yt.ticks) s.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--sub)">${fy(v)}</text>`);
-  const spanD = (t1 - t0) / 864e5, nx = Math.max(2, Math.min(6, Math.floor((W - L - R) / 90)));
-  for (let k = 0; k < nx; k++) {
-    const t = t0 + (t1 - t0) * k / (nx - 1), d = new Date(t).toISOString().slice(0, 10);
-    const lab = spanD > 300 ? `${d.slice(2, 4)}.${+d.slice(5, 7)}` : md(d);
-    s.push(`<text x="${x(t).toFixed(1)}" y="${H - 7}" text-anchor="${k === 0 ? 'start' : k === nx - 1 ? 'end' : 'middle'}" font-size="11" fill="var(--sub)">${lab}</text>`);
+function lvhDaily(all) {   // 날짜 → { g: 그날 번 경험치, span }. 기록 사이가 며칠 비면 그 기간 하루 평균(span = 일수). 200레벨부터
+  const out = new Map();
+  for (let k = 1; k < all.length; k++) {
+    const r = all[k], pr = all[k - 1], gap = dDiff(pr.day, r.day);
+    if (pr.level < 200 || gap < 1) continue;
+    const g = (expTotal(r.level, r.exp) - expTotal(pr.level, pr.exp)) / gap;
+    for (let j = 0; j < gap; j++) out.set(addD(r.day, -j), { g, span: gap });
   }
-  s.push(`<path d="${pts.map((r, i) => `${i ? 'L' : 'M'}${x(ts[i]).toFixed(1)},${y(vs[i]).toFixed(1)}`).join('')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+  return out;
+}
+// 경험치 그래프 (12-15 개편): 위 = 하루에 번 경험치 막대 + 7일 평균선, 아래 = 레벨(200 이상, 보이는 구간에 맞춤) + 레벨업 점 + 다음 레벨 예상 점선. 마우스는 두 그래프 같이
+function lvhChart(box, pts, upAt, ctx) {
+  const { D, pred, predLv } = ctx;
+  const W = Math.max(320, box.clientWidth || 700), L = 54, R = 14, PW = W - L - R;
+  const hi200 = pts.filter((r) => r.level >= 200), lp = hi200.length >= 2 ? hi200 : pts;
+  const d0 = lp[0].day, dL = lp[lp.length - 1].day, spanD = dDiff(d0, dL);
+  const d1 = pred && dDiff(dL, pred) <= Math.max(30, spanD * 0.5) ? pred : dL;   // 예상일이 너무 멀면 그래프엔 안 그림
+  const nd = dDiff(d0, d1) + 1, sw = PW / nd, xd = (d) => L + (dDiff(d0, d) + 0.5) * sw;
+  const f1 = (v) => v.toFixed(1);
+  const xTicks = (H) => { const nx = Math.max(2, Math.min(7, Math.floor(PW / 95))), o = []; for (let k = 0; k < nx; k++) { const d = addD(d0, Math.round((nd - 1) * k / (nx - 1))); o.push(`<text x="${f1(xd(d))}" y="${H - 6}" text-anchor="${k === 0 ? 'start' : k === nx - 1 ? 'end' : 'middle'}" font-size="11" fill="var(--sub)">${nd > 300 ? `${d.slice(2, 4)}.${+d.slice(5, 7)}` : md(d)}</text>`); } return o.join(''); };
+  const futR = (T, B) => d1 > dL ? `<rect x="${f1(xd(dL) + sw / 2)}" y="${T}" width="${f1(L + PW - xd(dL) - sw / 2)}" height="${B - T}" fill="color-mix(in srgb, var(--line) 45%, transparent)"/>` : '';
+  // ---- 위: 하루에 번 경험치 ----
+  const H1 = 210, T1 = 16, B1 = H1 - 24, days = [];
+  for (let d = d0; d <= dL; d = addD(d, 1)) { const v = D.get(d); if (v) days.push([d, v]); }
+  const avg = new Map(days.map(([d]) => { const w = [...Array(7)].map((_, i) => D.get(addD(d, -i))).filter(Boolean); return [d, w.reduce((a, v) => a + v.g, 0) / w.length]; }));
+  const gs = days.map(([, v]) => v.g).sort((a, b) => a - b), q9 = gs[Math.floor(gs.length * 0.9)] || 1;
+  const top = gs.filter((v) => v <= q9 * 2.5).pop() || 1, yt1 = niceTicks(0, top, 4), yMax = yt1.hi || 1;
+  const y1 = (v) => B1 - Math.min(Math.max(v, 0), yMax) / yMax * (B1 - T1);
+  const s1 = [futR(T1, B1)];
+  for (const v of yt1.ticks) s1.push(`<line x1="${L}" x2="${W - R}" y1="${f1(y1(v))}" y2="${f1(y1(v))}" stroke="var(--line)"/><text x="${L - 6}" y="${f1(y1(v) + 4)}" text-anchor="end" font-size="11" fill="var(--sub)">${v ? expC(v) : '0'}</text>`);
+  const bw = Math.max(1.5, sw * 0.72);
+  for (const [d, v] of days) {
+    if (v.g <= 0) continue;
+    const bx = xd(d) - bw / 2, by = y1(v.g), r = Math.min(3, bw / 2, B1 - by);
+    s1.push(`<path d="M${f1(bx)},${B1} V${f1(by + r)} Q${f1(bx)},${f1(by)} ${f1(bx + r)},${f1(by)} H${f1(bx + bw - r)} Q${f1(bx + bw)},${f1(by)} ${f1(bx + bw)},${f1(by + r)} V${B1} Z" fill="var(--s1)"${v.span > 1 ? ' fill-opacity=".45"' : ''}/>`);
+    if (v.g > yMax) s1.push(`<line x1="${f1(bx - 1)}" x2="${f1(bx + bw + 1)}" y1="${f1(by + 12)}" y2="${f1(by + 7)}" stroke="var(--card)" stroke-width="3"/><text x="${f1(xd(d))}" y="${f1(by + 26)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="3">${expC(v.g)}</text>`);
+  }
+  if (days.length > 1) {
+    s1.push(`<path d="${days.map(([d], i) => `${i ? 'L' : 'M'}${f1(xd(d))},${f1(y1(avg.get(d)))}`).join('')}" fill="none" stroke="var(--s2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+    const [ld] = days[days.length - 1];
+    s1.push(`<text x="${f1(Math.min(xd(ld) + 8, W - R - 4))}" y="${f1(y1(avg.get(ld)) - 6)}" text-anchor="${xd(ld) + 90 > W - R ? 'end' : 'start'}" font-size="11" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="3">7일 평균 ${expC(avg.get(ld))}</text>`);
+  }
+  s1.push(`<line x1="${L}" x2="${W - R}" y1="${B1}" y2="${B1}" stroke="var(--sub)" stroke-opacity=".5"/>${xTicks(H1)}`);
+  // ---- 아래: 레벨 ----
+  const H2 = 190, T2 = 16, B2 = H2 - 24, lv = (r) => r.level + Number(r.exp_rate) / 100, vs = lp.map(lv);
+  let lo = Math.floor(Math.min(...vs)), hi = Math.max(Math.ceil(Math.max(...vs)), d1 > dL ? predLv : 0);
+  if (hi - lo < 1) hi = lo + 1;
+  const st = [1, 2, 5, 10, 20, 25, 50, 100].find((k) => (hi - lo) / k <= 5); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+  const y2 = (v) => B2 - (v - lo) / (hi - lo) * (B2 - T2);
+  const s2 = [futR(T2, B2)];
+  for (let v = lo; v <= hi; v += st) s2.push(`<line x1="${L}" x2="${W - R}" y1="${f1(y2(v))}" y2="${f1(y2(v))}" stroke="var(--line)"/><text x="${L - 6}" y="${f1(y2(v) + 4)}" text-anchor="end" font-size="11" fill="var(--sub)">Lv.${v}</text>`);
+  s2.push(`<path d="${lp.map((r, i) => `${i ? 'L' : 'M'}${f1(xd(r.day))},${f1(y2(vs[i]))}`).join('')}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+  if (d1 > dL) {
+    const last = lp[lp.length - 1], px = xd(pred), py = y2(predLv);
+    s2.push(`<line x1="${f1(xd(dL))}" y1="${f1(y2(lv(last)))}" x2="${f1(px)}" y2="${f1(py)}" stroke="var(--s1)" stroke-width="2" stroke-dasharray="5 5"/><circle cx="${f1(px)}" cy="${f1(py)}" r="4.5" fill="var(--card)" stroke="var(--s1)" stroke-width="2"/>
+      <text x="${f1(px - 8)}" y="${f1(py < T2 + 20 ? py + 18 : py - 9)}" text-anchor="end" font-size="11" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="3">Lv.${predLv} 예상 ${md(pred)}</text>`);
+  }
   let lastLab = -1e9;
-  pts.forEach((r, i) => {
+  lp.forEach((r, i) => {
     const u = upAt.get(r.day); if (!u || i === 0) return;
-    const cx = x(ts[i]), cy = y(vs[i]);
-    s.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${u.exact ? 'var(--accent)' : 'var(--card)'}" stroke="${u.exact ? 'var(--card)' : 'var(--accent)'}" stroke-width="2"/>`);
-    if (cx - lastLab > 30 && cy > T + 10 && cx > L + 10) { s.push(`<text x="${cx.toFixed(1)}" y="${(cy - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="var(--ink)">${u.to}</text>`); lastLab = cx; }
+    const cx = xd(r.day), cy = y2(vs[i]);
+    s2.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="4.5" fill="${u.exact ? 'var(--s1)' : 'var(--card)'}" stroke="${u.exact ? 'var(--card)' : 'var(--s1)'}" stroke-width="2"/>`);
+    if (cx - lastLab > 44 && cy > T2 + 12) { s2.push(`<text x="${f1(cx)}" y="${f1(cy - 9)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="3">Lv.${u.to}</text>`); lastLab = cx; }
   });
-  s.push(`<line class="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--sub)" stroke-dasharray="3 3" visibility="hidden"/><circle class="hp" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>`);
-  s.push(`<rect class="hit" x="${L - 6}" y="0" width="${W - L - R + 12}" height="${H - B}" fill="transparent"/>`);
-  const last = pts[pts.length - 1];
-  box.innerHTML = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(LVH.name)} ${ex ? '번 경험치' : '레벨'} 추이: ${pts[0].day} Lv.${pts[0].level}부터 ${last.day} Lv.${last.level}까지">${s.join('')}</svg><div class="chart-tip" hidden></div>`;
-  const svg = box.querySelector('svg'), tip = box.querySelector('.chart-tip'), xh = svg.querySelector('.xh'), hp = svg.querySelector('.hp');
-  const show = (cxClient) => {
+  s2.push(`<line x1="${L}" x2="${W - R}" y1="${B2}" y2="${B2}" stroke="var(--sub)" stroke-opacity=".5"/>${xTicks(H2)}`);
+  const hov = (T, B) => `<line class="xh" x1="0" x2="0" y1="${T}" y2="${B}" stroke="var(--sub)" stroke-dasharray="3 3" visibility="hidden"/><rect class="hit" x="${L}" y="0" width="${PW}" height="${B}" fill="transparent"/>`;
+  const lg = `<div class="small muted" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:2px 0 2px"><b style="color:var(--ink)">하루에 번 경험치</b><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--s1);margin-right:4px"></i>그날</span><span><i style="display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--s2);margin-right:4px;vertical-align:middle"></i>7일 평균</span></div>`;
+  box.innerHTML = lg + (days.length ? `<svg class="chart" width="${W}" height="${H1}" viewBox="0 0 ${W} ${H1}" role="img" aria-label="${esc(LVH.name)} 하루에 번 경험치: ${d0}부터 ${dL}까지 ${days.length}일">${s1.join('')}${hov(T1, B1)}</svg>` : '<p class="small muted" style="margin:6px 0 10px">200레벨 이상 기록이 2일 넘게 있어야 그려요</p>')
+    + `<div class="small" style="margin:8px 0 2px"><b>레벨</b></div><svg class="chart" width="${W}" height="${H2}" viewBox="0 0 ${W} ${H2}" role="img" aria-label="${esc(LVH.name)} 레벨: ${d0} Lv.${lp[0].level}부터 ${dL} Lv.${lp[lp.length - 1].level}까지${d1 > dL ? `, Lv.${predLv} 예상 ${pred}` : ''}">${s2.join('')}<circle class="hp" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>${hov(T2, B2)}</svg><div class="chart-tip" hidden></div>`;
+  const svgs = [...box.querySelectorAll('svg')], tip = box.querySelector('.chart-tip'), hp = box.querySelector('.hp');
+  const recAt = (d) => { let r = lp[0]; for (const x of lp) { if (x.day <= d) r = x; else break; } return r; };
+  const show = (svg, cxClient) => {
     const rc = svg.getBoundingClientRect(), mx = (cxClient - rc.left) * (W / rc.width);
-    let k = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(x(ts[i]) - mx) < Math.abs(x(ts[k]) - mx)) k = i;
-    const r = pts[k], px = x(ts[k]), u = upAt.get(r.day), pr = pts[k - 1];
-    xh.setAttribute('x1', px); xh.setAttribute('x2', px); xh.setAttribute('visibility', 'visible');
-    hp.setAttribute('cx', px); hp.setAttribute('cy', y(vs[k])); hp.setAttribute('visibility', 'visible');
+    let k = Math.floor((mx - L) / sw); k = Math.max(0, Math.min(dDiff(d0, dL), k));
+    const d = addD(d0, k), px = xd(d), r = recAt(d), v = D.get(d), u = upAt.get(d);
+    for (const sv of svgs) { const xh = sv.querySelector('.xh'); xh.setAttribute('x1', px); xh.setAttribute('x2', px); xh.setAttribute('visibility', 'visible'); }
+    if (r.day === d) { hp.setAttribute('cx', px); hp.setAttribute('cy', y2(lv(r))); hp.setAttribute('visibility', 'visible'); } else hp.setAttribute('visibility', 'hidden');
     tip.hidden = false;
-    tip.innerHTML = `<b>${dLabel(r.day)}</b><br>Lv.${r.level} ${Number(r.exp_rate).toFixed(2)}%` +
-      (u && k ? `<br>레벨업 Lv.${u.from} → ${u.to}${u.exact ? '' : ` (${md(u.after)}~${md(u.day)} 사이)`}` : '') +
-      (pr ? `<br><span class="muted">${dDiff(pr.day, r.day)}일 전 기록보다 +${expC(expTotal(r.level, r.exp) - expTotal(pr.level, pr.exp))}</span>` : '');
-    const bw = box.getBoundingClientRect().width, tx = px * rc.width / W;
-    tip.style.left = Math.max(0, Math.min(bw - 190, tx + 12)) + 'px'; tip.style.top = '6px';
+    tip.innerHTML = `<b>${dLabel(d)}</b>` + (v ? `<br>번 경험치 <b>${expC(v.g)}</b>${v.span > 1 ? ` <span class="muted">(${v.span}일 평균)</span>` : ''}` : '') + (avg.get(d) != null ? `<br>7일 평균 ${expC(avg.get(d))}` : '')
+      + `<br>${r.day === d ? '' : `<span class="muted">${md(r.day)} 기록 · </span>`}Lv.${r.level} ${Number(r.exp_rate).toFixed(2)}%` + (u ? `<br>레벨업 Lv.${u.from} → ${u.to}${u.exact ? '' : ` (${md(u.after)}~${md(u.day)} 사이)`}` : '');
+    const bw2 = box.getBoundingClientRect().width, tx = px * rc.width / W;
+    tip.style.left = Math.max(0, Math.min(bw2 - 200, tx + 12)) + 'px'; tip.style.top = '24px';
   };
-  const hit = svg.querySelector('.hit');
-  hit.onmousemove = (e) => show(e.clientX);
-  hit.ontouchstart = hit.ontouchmove = (e) => { if (e.touches[0]) show(e.touches[0].clientX); };
-  hit.onmouseleave = () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); hp.setAttribute('visibility', 'hidden'); };
+  const hide = () => { tip.hidden = true; hp.setAttribute('visibility', 'hidden'); for (const sv of svgs) sv.querySelector('.xh').setAttribute('visibility', 'hidden'); };
+  for (const sv of svgs) {
+    const hit = sv.querySelector('.hit');
+    hit.onmousemove = (e) => show(sv, e.clientX);
+    hit.ontouchstart = hit.ontouchmove = (e) => { if (e.touches[0]) show(sv, e.touches[0].clientX); };
+    hit.onmouseleave = hide;
+  }
 }
 function renderCrank() {
   $('#crMode').innerHTML = [['value', '가치'], ['exp', '주간 경험치'], ['frag', '주간 HEXA 조각']].map(([k, l]) => `<button data-crmode="${k}" class="${CR.mode === k ? 'on' : ''}">${l}</button>`).join('');

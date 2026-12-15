@@ -1688,7 +1688,7 @@ async function drawHist(el) {
     if (!r.ok || j.error) throw new Error(j.error || '불러오지 못했어요');
   } catch (e) { if ($('#hsOut')) $('#hsOut').innerHTML = `<b class="err">${esc(e.message)}</b>`; return; }
   const out = $('#hsOut'); if (!out || T.tab !== 'hist') return;
-  const rows = (j.rows || []).map((r) => ({ day: r.day, level: Number(r.level), exp: Number(r.exp) || 0, rate: Number(r.exp_rate) || 0, power: Number(r.power) || 0 }));
+  const rows = (j.rows || []).map((r) => ({ day: r.day, level: Number(r.level), exp: Number(r.exp) || 0, rate: Number(r.exp_rate) || 0, power: Number(r.power) || 0 })).filter((r) => r.level > 0);   // 캐릭터가 없던 날(레벨 없음)은 빼기 — 전엔 0으로 그려졌음
   // 오늘(지금 불러온 값)도 끝에 붙임
   const td = new Date(Date.parse(m.C.fetched_at || Date.now()) + KST).toISOString().slice(0, 10);   // 불러온 날 값도 붙임
   if (m.level && m.expRate != null && !rows.some((r) => r.day >= td)) rows.push({ day: td, level: m.level, exp: Number(m.exp) || 0, rate: Number(m.expRate) || 0, power: m.power, now: true });
@@ -1705,11 +1705,11 @@ async function drawHist(el) {
       ${g != null && b.level < 300 ? `<div class="kpi"><div class="k">이 속도면 다음 레벨</div><div class="v">${n0(Math.ceil(expNeed(b.level) * (1 - b.rate / 100) / (g / days)))}일 뒤</div></div>` : ''}
     </div>
     ${j.note ? `<p class="small muted">${esc(j.note)}</p>` : ''}
-    <h3 style="font-size:14px;margin:12px 0 4px">레벨 (경험치 % 포함)</h3><div class="chartwrap" id="hsLv"></div>
+    <h3 style="font-size:14px;margin:12px 0 4px">경험치 · 레벨</h3><div id="hsLv"></div>
     ${pw.length > 1 ? '<h3 style="font-size:14px;margin:12px 0 4px">전투력</h3><div class="chartwrap" id="hsPw"></div>' : ''}
     <details style="margin-top:8px"><summary class="small muted">날짜별 표</summary><div class="tl-scroll"><table class="tl-tbl"><thead><tr><th>날짜</th><th class="n">레벨</th><th class="n">경험치</th><th class="n">전투력</th></tr></thead>
     <tbody>${rows.slice().reverse().map((r) => `<tr><td>${r.day}${r.now ? ' (지금)' : ''}</td><td class="n">${r.level}</td><td class="n">${r.rate.toFixed(3)}%</td><td class="n">${r.power ? mesoC(r.power) : '-'}</td></tr>`).join('')}</tbody></table></div></details>`;
-  lineChart($('#hsLv'), rows.map((r) => ({ day: r.day, v: lvF(r), tip: `Lv.${r.level} (${r.rate.toFixed(3)}%)` })), (v) => v.toFixed(v % 1 ? 1 : 0), 'var(--s1)', '레벨 추이');
+  M.lvhEmbed($('#hsLv'), { name: m.name, world: m.C && m.C.world, cls: m.C && m.C.cls, level: m.level });   // 캐릭터 랭킹·캐릭터 정보와 같은 경험치 그래프(전체 기간 매일 기록)
   if (pw.length > 1) lineChart($('#hsPw'), pw.map((r) => ({ day: r.day, v: r.power, tip: `전투력 ${n0(r.power)}` })), mesoC, 'var(--s2)', '전투력 추이');
 }
 
