@@ -14,8 +14,10 @@ css.textContent = `
   .if-recent { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .if-recent button { font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
   .if-prof { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
-  .if-img { width: 150px; height: 150px; border-radius: 14px; background: radial-gradient(circle at 50% 60%, var(--accent-soft), transparent 70%); display: grid; place-items: center; overflow: hidden; }
-  .if-img img { width: 150px; height: 150px; object-fit: contain; image-rendering: auto; }
+  .if-img { position: relative; width: 150px; height: 150px; border-radius: 14px; background: radial-gradient(circle at 50% 60%, var(--accent-soft), transparent 70%); overflow: hidden; }
+  /* 넥슨 캐릭터 그림은 300×300 안에 캐릭터가 작게 있어서 가운데만 잘라 크게 보여줌 */
+  .if-img img, .if-lkc .im img { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; image-rendering: pixelated; }
+  .if-img img { width: 450px; height: 450px; transform: translate(-50%, -56%); }
   .if-name { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
   .if-sub { color: var(--sub); margin-top: 2px; }
   .if-lv { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
@@ -66,10 +68,10 @@ css.textContent = `
   .if-list { display: grid; gap: 4px; font-size: 13px; }
   .if-note { font-size: 12px; color: var(--sub); margin-top: 10px; }
   .if-lk { display: grid; gap: 8px; }
-  .if-lkc { display: grid; grid-template-columns: 84px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; background: var(--card); color: var(--ink); font: inherit; width: 100%; }
+  .if-lkc { display: grid; grid-template-columns: 132px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; background: var(--card); color: var(--ink); font: inherit; width: 100%; }
   .if-lkc:hover { border-color: var(--accent); }
-  .if-lkc .im { width: 84px; height: 84px; border-radius: 10px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
-  .if-lkc .im img { max-width: 84px; max-height: 84px; }
+  .if-lkc .im { position: relative; width: 132px; height: 132px; border-radius: 10px; background: var(--bg); overflow: hidden; }
+  .if-lkc .im img { width: 375px; height: 375px; transform: translate(-50%, -56%); }
   .if-lkc .dt { font-weight: 700; font-size: 13px; }
   .if-lkc .dt span { font-weight: 400; color: var(--sub); }
   .if-chg { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
@@ -80,9 +82,9 @@ css.textContent = `
   .if-lkd { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 14px; font-size: 12px; }
   .if-lkd div { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
   .if-lkd img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
-  @media (max-width: 760px) { .if-lkc { grid-template-columns: 64px 1fr; } .if-lkc .im, .if-lkc .im img { width: 64px; height: 64px; } }
+  @media (max-width: 760px) { .if-lkc { grid-template-columns: 100px 1fr; gap: 10px; } .if-lkc .im { width: 100px; height: 100px; } .if-lkc .im img { width: 300px; height: 300px; } }
   @media (max-width: 760px) {
-    .if-prof { grid-template-columns: 96px 1fr; gap: 12px; } .if-img, .if-img img { width: 96px; height: 96px; }
+    .if-prof { grid-template-columns: 110px 1fr; gap: 12px; } .if-img { width: 110px; height: 110px; } .if-img img { width: 330px; height: 330px; }
     .if-name { font-size: 20px; } .if-eq { grid-template-columns: 1fr; }
   }`;
 document.head.appendChild(css);
