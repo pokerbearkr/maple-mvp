@@ -2545,7 +2545,12 @@ function flameDecompose(item, tgt) {   // 넥슨 추옵 합계 → 줄(옵션·�
 }
 function nxKnown(x) {   // 넥슨 장비 → 장난감에 있는 같은 아이템 (옛 표기 에테르널·파이럿, 데스티니 1·2차는 주문서 9작이면 2차)
   const xn = x.name.replace(/에테르널/g, '에테르넬').replace(/파이럿/g, '파이렛');
-  return ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9)))) || null;
+  const f = ITEMS.find((i) => !i.custom && (i.name === xn || (i.name.replace(/ \((1|2)차\)$/, '') === xn && (/\(2차\)/.test(i.name) ? x.scroll >= 9 : x.scroll < 9))));
+  if (f) return f;
+  // 목록에 없는 새 직업 특수 무기(렌 '제네시스 창세검' 등)도 규칙은 같게: 제네시스·데스티니 1차 = 22성 고정, 데스티니 2차(9작) = 22성부터 직접 강화 — 12-15 전엔 0→22성 스타포스 제작비가 붙었음
+  if (/^제네시스 /.test(xn) || (/^데스티니 /.test(xn) && !(x.scroll >= 9))) return { name: xn, lv: 200, job: fgJob(xn), sfFix: 22, scroll: 8, pot0: [3, 2], weapon: true };
+  if (/^데스티니 /.test(xn)) return { name: xn, lv: 250, job: fgJob(xn), sfStart: 22, sfCap: 25, scroll: 9, destiny2: true, pot0: [3, 2], weapon: true };
+  return null;
 }
 function charMakeImport(x, C, mine, auto) {   // 넥슨 장비 1개 → 장난감 '내 장비' 목록에 넣기만 (고르기·화면은 안 바꿈)
   const part = slotPart(x);
@@ -2936,7 +2941,7 @@ function vsItem(c, C, side, multi) {
   const pl = (g, ls, t) => g && ls.length ? `<div class="vs-ln"><span class="tt-badge bg${VS_G[g] || 1}" title="${t} ${g}">${t[0]}</span>${ls.map((l) => esc(vsLine(l))).join(' · ')}</div>` : '';
   const fl = vsFlame(x, C);
   return `<div class="vs-nm"><img src="${esc(x.icon)}" alt="" loading="lazy"><span title="${esc(x.name)}">${esc(x.name)}</span></div>
-    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const e = mkEst(x); if (e && e.noTrade) { const v0 = e.v ? rawCost(x, e.v) : 0; return `<span class="vs-val muted" title="교환이 안 되는 템이라 시세 대신 다시 만드는 기대값(제작비)">교환 불가${v0 > 0 ? ` · 기대값 ${mesoS(v0)}` : ''}</span>`; } if (e) return `<span class="vs-val" title="노작 ${mesoS(e.nj)} + 스타포스 ${mesoS(e.sf)} + 잠재·에디·추옵(보정) ${mesoS(e.potM)} · 제작비 ${mesoS(e.v.total)}">시세 ${mesoS(e.est)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
+    <div class="vs-sub">${x.star ? `<b class="vs-star">★${x.star}</b>` : ''}${multi ? `<span class="muted">${esc(c.slot)}</span>` : ''}${fl ? `<span class="muted">${fl}</span>` : ''}${(() => { const m = mkMatch(x, C); if (m && m.med) return `<span class="vs-val" title="${mkTitle(m)}">경매장 ${mesoS(m.med)}</span>`; const e = mkEst(x); if (e && e.noTrade) return `<span class="vs-val muted" title="교환이 안 되는 템이라 스타포스 제작비 + 잠재·에디·추옵 시장값">교환 불가${e.alt > 0 ? ` · ${mesoS(e.alt)}` : ''}</span>`; if (e) return `<span class="vs-val" title="노작 ${mesoS(e.nj)} + 스타포스 ${mesoS(e.sf)} + 잠재·에디·추옵(보정) ${mesoS(e.potM)} · 제작비 ${mesoS(e.v.total)}">시세 ${mesoS(e.est)}</span>`; const v = nxValue(x, C); return v && v.total >= 1e6 ? `<span class="vs-val" title="노작부터 지금 상태까지 메소로 다시 만드는 비용(${esc(costMode().label)}) — ${valTitle(v)}">제작비 ${mesoS(v.total)}</span>` : ''; })()}${slotPart(x) && x.base ? `<button class="vs-imp" data-vact="imp" data-side="${side}" data-slot="${esc(x.slot)}" title="이 아이템을 장난감으로 가져와서 돌려보기">돌려보기</button>` : ''}</div>` +
     pl(x.potG, x.pot, '잠재') + pl(x.addG, x.add, '에디');
 }
 function vsGainHtml(g, seed) {
@@ -3169,7 +3174,7 @@ function calScore(x) {
   const s = (ls) => (ls || []).reduce((t, l) => t + (g.w[famOf(l)] || 0) * numOf(l), 0);
   return s(x.pot) + CAL_ADDK * s(x.add);
 }
-// 교환 불가(시세 없음 → 가치는 다시 만드는 기대값): 시드링·이벤트 링·제네시스·데스티니·MVP·블랙 세트·아스트라 등 + 수집기가 검색했는데 거래가 0건이었던 템
+// 교환 불가(시세 없음 → 가치는 스타포스 제작비 + 잠재·에디·추옵 시장값): 시드링·이벤트 링·제네시스·데스티니·MVP·블랙 세트·아스트라 등 + 수집기가 검색했는데 거래가 0건이었던 템
 const CAL_NOTRADE = /^(MVP |제네시스 |데스티니 |블랙 |아스트라 )|리스트레인트|컨티뉴어스|웨폰퍼프|레벨퍼프|리스크테이커|크라이시스|오버패스|듀라빌리티|크리데미지|크리디펜스|실드 스와프|링 오브 썸|얼티메이덤|이터널 플레임 링|글로리온|어센던트|테네브리스 원정대|핑크빛 성배/;
 function calTradeX(r) {   // 판매완료 거래 → 넥슨 장비 모양 (제작비 계산용)
   const st = r.st || {}, slot = st.c0 === '무기' ? '무기' : st.c0 === '보조무기' ? '보조무기' : CAL_SLOT[st.cat]; if (!slot) return null;   // c0 = 툴팁 첫 분류(무기·보조무기는 끝 분류가 '폴암'·'부적'처럼 종류라서)
@@ -3325,14 +3330,17 @@ async function calBuild() {
 function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 또는 null (보정 데이터 없으면). raw: true = 템별·주스탯 보정 전, 2 = 주스탯 보정 전 (보정 계산용)
   const d = CAL.data; if (!d || CAL.key !== `${ui.group}|${COST_MODE}`) return null;
   const v = nxValue(x, { cs: calCs(x) }); if (!v) return null;
-  if (CAL_NOTRADE.test(x.name) || (x.slot === '기계 심장' && !/컴플리트 언더컨트롤/.test(x.name)) || (d.zero || []).includes(x.name)) return { nj: 0, njKnown: false, sf: 0, potM: 0, X: 0, est: 0, v, curveOk: true, noTrade: true };
-  const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), X = v.pot + v.add + v.fl, nj = d.nj[x.name] || 0;
+  const noTrade = CAL_NOTRADE.test(x.name) || (x.slot === '기계 심장' && !/컴플리트 언더컨트롤/.test(x.name)) || (d.zero || []).includes(x.name);
+  const g = calGrade(VS_G[x.potG] || 0), grp = calGroup(x), X = v.pot + v.add + v.fl, nj = noTrade ? 0 : d.nj[x.name] || 0;
   let cv, potM, dk = '';
   if (grp === '무보엠') { cv = d.curves['S|무보엠']; potM = cv ? calFS(cv, calScore(x)) + v.fl * calCfg().wbFl : X; }   // 무보엠: 쓸모 점수 곡선 + 추옵 제작비 (곡선 없으면 제작비 그대로)
   else if (grp === '드메' && d.drop && (dk = dropKey(x.pot))) { const t = d.drop.tab[dk]; potM = t != null ? t : +dk[0] * d.drop.dv + +dk[1] * d.drop.mv; cv = true; }   // 드메: 드롭·메획 줄 조합표 (없는 조합은 줄당 값 합)
   else if (grp === '드메' && !d.curves[`${g}|드메`]) { cv = d.curves[`${g}|*`]; potM = cv ? calF(cv, v.add + v.fl) : v.add + v.fl; }
   else { cv = d.curves[`${g}|${grp}`] || d.curves[`${g}|*`]; potM = cv ? calF(cv, X) : X; }
   const prem = x.once === 0 && x.star > 0 && grp !== '하트' && d.prem ? d.prem[calStarB(x.star)] || 1 : 1;   // 경매장 거래 중 무교 스타포스 템만 (캐릭터가 낀 템은 1회 교환 기준)
+  // 교환 불가 템: 시세(0) 대신 '같은 줄이 교환 가능한 템에 붙었을 때 시장이 쳐주는 값' = 스타포스 제작비 + 잠재·에디·추옵 시장값 (노작 없음, 템별·주스탯 보정 없음).
+  // 큐브 기대값을 그대로 쓰면 보보보 제네시스 무기가 4,600억처럼 터무니없어서(12-15 점검) 교환 가능한 템과 같은 시장 보정을 씀
+  if (noTrade) return { nj: 0, njKnown: false, sf: v.sf, potM, X, est: 0, alt: v.sf + potM, v, curveOk: !!cv, noTrade: true, adj: 1, statF: 1, prem: 1, dk };
   const adj = raw === true ? 1 : (d.adj && d.adj[calAdjKey(x, grp)]) || 1;
   const mn = raw || grp === '드메' || fgJob(x.name) ? null : calMain(x), statF = mn && d.stat ? d.stat[grp + '|' + mn] || 1 : 1;
   const f = adj * statF * prem, est = (nj + v.sf + potM) * f;
@@ -3343,7 +3351,7 @@ function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 
 // 템 가치: 경매장 중앙값(데미지 비슷한 거래 n건)과 추정 시세를 n : k로 섞음 — 12-07 점검(그 뒤 팔린 10억↑ 434건)에서 경매장만 84.3% · 추정만 85.7% → 섞으면 87%대, 오차도 줄어듦
 function itemWorth(m, e, raw, x) {
   const k = x ? blendK(x) : 2, hasM = !!(m && m.med), hasE = !!(e && !e.noTrade && e.est > 0);
-  if (e && e.noTrade && !hasM) return raw > 0 ? { w: raw, src: 'xc' } : { w: 0, src: 'x' };   // 교환 불가 템은 시세가 없어서 다시 만드는 기대값(제작비)으로 (12-15 사용자 요청, 전엔 0)
+  if (e && e.noTrade && !hasM) return e.alt > 0 ? { w: e.alt, src: 'xc' } : { w: 0, src: 'x' };   // 교환 불가 템: 스타포스 제작비 + 잠재·에디·추옵 시장값 (12-15 사용자 요청, 전엔 0)
   if (hasM && hasE) return { w: (m.n * m.med + k * e.est) / (m.n + k), src: 'ab' };
   if (hasM) return { w: m.med, src: 'a' };
   if (hasE) return { w: e.est, src: 'b' };
@@ -3375,7 +3383,8 @@ function itemDetailHtml(x, C) {   // 장비 표에서 누르면: 아이템 툴�
   const e = mkEst(x), v = e ? e.v : nxValue(x, null), m = mkMatch(x, C);
   const row = (k, val, sub) => `<div class="xd-kv"><span>${k}</span><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
   let val = '';
-  if (e && e.noTrade) val = row('시세', '0', `교환이 안 되는 템 (다시 만드는 제작비 ${mesoS(v.total)})`);
+  if (e && e.noTrade) val = row('스타포스', e.sf ? mesoS(e.sf) : '-', '제작비') + row('잠재·에디·추옵', mesoS(e.potM), `제작비 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} → 교환 가능한 템에 같은 줄이 붙었을 때 시세`)
+    + row('가치', mesoS(e.alt || 0), `교환이 안 되는 템이라 시세 대신 스타포스 + 잠재·에디·추옵 시장값 (다시 만드는 제작비 ${mesoS(v.total)})`);
   else if (v) {
     const drop = potGoal(x.pot || [], null);
     val = row('노작', e && e.njKnown ? mesoS(e.nj) : '-', '0성·잠재 없음 판매완료 중앙값') + row('스타포스', v.sf ? mesoS(v.sf) : '-', '제작비')
@@ -3412,12 +3421,12 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
       : `<td class="muted" title="${m.all ? `같은 이름 거래 ${m.all}건 중 데미지가 비슷한 게 없어요` : '아직 모은 거래가 없어요'}">-</td>`;
     const e = mkEst(x), v = e ? e.v : nxValue(x, null);
     if (!v) { if (m && m.med) { worth += m.med; wA++; } return tr('muted', `${head}<td colspan="4">계산 안 함</td>${mc}<td>${m && m.med ? `<b>${mesoS(m.med)}</b>` : '-'}</td>`); }
-    const est = e ? e.est : rawCost(x, v), iw = itemWorth(m, e, e && e.noTrade ? rawCost(x, v) : est, x);
+    const est = e ? e.est : rawCost(x, v), iw = itemWorth(m, e, est, x);
     worth += iw.w; if (m && m.med) { wA++; mkV += m.med; mkE += est; mkN++; } else wB++;
-    const wc = `<td title="${iw.src === 'ab' ? `경매장 ${m.n}건 : 추정 시세 ${blendK(x)}의 비율로 섞은 값` : iw.src === 'a' ? '경매장 중앙값' : iw.src === 'x' ? '교환 불가' : iw.src === 'xc' ? '교환 불가라 다시 만드는 기대값(제작비)' : '추정 시세'}"><b>${iw.w >= 1e6 ? mesoS(iw.w) : iw.w ? mesoS(iw.w) : '0'}</b></td>`;
+    const wc = `<td title="${iw.src === 'ab' ? `경매장 ${m.n}건 : 추정 시세 ${blendK(x)}의 비율로 섞은 값` : iw.src === 'a' ? '경매장 중앙값' : iw.src === 'x' ? '교환 불가' : iw.src === 'xc' ? '교환 불가라 스타포스 제작비 + 잠재·에디·추옵 시장값' : '추정 시세'}"><b>${iw.w >= 1e6 ? mesoS(iw.w) : iw.w ? mesoS(iw.w) : '0'}</b></td>`;
     sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
-    if (e && e.noTrade) return tr('muted', `${head}<td colspan="3" title="교환이 안 되는 템이라 시세 대신 다시 만드는 기대값(스타포스·잠재·에디·추옵 제작비)으로 봐요">교환 불가 · 기대값</td><td>${iw.w ? mesoS(iw.w) : '0'}</td>${mc}${wc}`);
     const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e ? e.curveOk ? (calGroup(x) === '무보엠' ? ` → 쓸모 점수 ${Math.round(calScore(x) * 10) / 10}점 기준 시세 ${mesoS(e.potM)}` : ` → 시장 보정 ${mesoS(e.potM)}`) : ' (이 부위는 보정할 거래가 아직 없어서 제작비 그대로)' : '');
+    if (e && e.noTrade) return tr('muted', `${head}<td title="교환 불가라 노작 시세 없음">교환 불가</td>${c(e.sf)}${c(e.potM, pt)}<td title="교환이 안 되는 템이라 시세 대신 스타포스 제작비 + 잠재·에디·추옵 시장값(교환 가능한 템에 같은 줄이 붙었을 때 시세)으로 봐요 · 다시 만드는 제작비 ${mesoS(v.total)}">${iw.w ? mesoS(iw.w) : '0'}</td>${mc}${wc}`);
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${e && e.adj !== 1 ? ` · 이 템 실거래로 ×${e.adj} 보정` : ''}${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
     return tr('', `${head}${nc}${c(v.sf)}${c(e ? e.potM : v.pot + v.add + v.fl, pt)}${ec}${mc}${wc}`);
@@ -3913,7 +3922,7 @@ function cvRender() {
     `</div>` +
     `<details class="fg-note"><summary>계산 기준 보기</summary><ul>
       <li><b>프리셋</b> — 넥슨 정보는 마지막에 끼고 있던 장비라 사냥·드메셋이 잡힐 수 있어요. 아이템 드롭률·메소 획득량 줄이 가장 적은 프리셋을 기본으로 쓰고(버튼으로 바꿀 수 있음), 능력치는 그 프리셋으로 바꿔 낀 것으로 다시 계산해요. '프리셋 전체 합치기'를 켜면 다른 프리셋에만 있는 템(드메 장신구 등)도 더해요.</li>
-      <li><b>장비</b> — 두 캐릭터 비교와 같은 방법: 데미지가 비슷한 판매완료 매물이 있으면 그 중앙값, 없으면 추정 시세(노작 + 스타포스 + 잠재·에디·추옵을 실거래로 보정). 교환 불가 템은 시세가 없어서 다시 만드는 기대값(스타포스·잠재·에디·추옵 제작비).</li>
+      <li><b>장비</b> — 두 캐릭터 비교와 같은 방법: 데미지가 비슷한 판매완료 매물이 있으면 그 중앙값, 없으면 추정 시세(노작 + 스타포스 + 잠재·에디·추옵을 실거래로 보정). 교환 불가 템은 시세가 없어서 스타포스 제작비 + 잠재·에디·추옵 시장값(같은 줄이 교환 가능한 템에 붙었을 때 값).</li>
       <li><b>심볼</b> — 지금 레벨까지 강화에 쓴 메소(아케인은 2026년 9월 30% 인하 후 가격). 심볼 자체(일퀘로 모은 것)는 사고팔 수 없어서 안 셈.</li>
       <li><b>HEXA</b> — 지금 레벨까지 쓴 솔 에르다 조각 × 조각 시세. 솔 에르다는 교환이 안 돼서 개수만 보여줘요. 스킬 코어는 넥슨이 주는 순서대로 오리진(1레벨 무료) · 어센트 · 세 번째 스킬 코어 표를 써요.</li>
       <li><b>HEXA 스탯</b> — 강화 횟수만큼만 돌렸다고 본 최소치(메인 레벨에 따라 1번에 10~50개). 초기화해서 다시 돌린 조각은 알 수 없어 빠져요. 2·3번째 코어 활성화 비용은 첫 코어와 같다고 봤어요.</li>
