@@ -67,6 +67,6 @@ jobs:
             r=$(curl -sS --max-time 150 "https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1/maple-look?auto=1")
             echo "$r" | cut -c1-800
             echo "$r" | grep -q '"used":0' && break
-            echo "$r" | grep -q '"left":0,' && break
+            echo "$r" | grep -q '"used":[0-9]*,"left":0,' && break   # 맨 앞 남은 날짜 (캐릭터별 left와 헷갈리지 않게)
             sleep 3
           done
