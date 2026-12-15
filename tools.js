@@ -815,7 +815,7 @@ function timerDone() {
   HT.end = 0; HT.left = 0; if (HT.day !== today()) { HT.day = today(); HT.n = 0; } HT.n++; LS.set('toolsTimer', HT);
   if (HT.sound) beep();
   toast(`${HT.len}분 끝! 비약을 다시 먹을 시간이에요`);
-  try { if (window.Notification && Notification.permission === 'granted') new Notification('MVP작 효율표', { body: `${HT.len}분 사냥이 끝났어요` }); } catch {}
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('메이플 스펙로그', { body: `${HT.len}분 사냥이 끝났어요` }); } catch {}
   if (T.tab === 'hunt' && $('#htClock')) drawHunt($('#tlMain'));
 }
 armBg();
@@ -855,7 +855,7 @@ function drawHunt(el) {
     const run = HT.end > Date.now(), left = run ? HT.end - Date.now() : (HT.left || HT.len * 60e3);
     clock.textContent = fmt(left); clock.classList.toggle('done', run && left < 60e3);
     btn.textContent = run ? '멈춤' : HT.left ? '이어서' : '시작';
-    document.title = run ? `${fmt(left)} · MVP작` : 'MVP작 효율표';
+    document.title = run ? `${fmt(left)} · 스펙로그` : '메이플 스펙로그';
   };
   tick(); stopTicker(); ticker = setInterval(tick, 500);
   el.onclick = (e) => {
