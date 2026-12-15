@@ -13,7 +13,7 @@ window.__sim = (() => {
     if (S.rows) return S.rows;
     const api = E('api'), since = new Date(Date.now() - 60 * 864e5).toISOString(), out = [];
     for (let off = 0; off < 60000; off += 1000) {
-      const r = await api.select('equip_trades', `select=trade_key,name,price,star,pot_grade,pot,add_grade,add,st,traded_at,collected_at&world_group=eq.1&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`);
+      let r; for (let t = 0; ; t++) { try { r = await api.select('equip_trades', `select=trade_key,name,price,star,pot_grade,pot,add_grade,add,st,traded_at,collected_at&world_group=eq.1&collected_at=gte.${since}&order=trade_key&offset=${off}&limit=1000`); break; } catch (e) { if (t >= 4) throw e; await new Promise((ok) => setTimeout(ok, 3000 * (t + 1))); } }   // DB가 가끔 시간 초과
       out.push(...(r || [])); if (!r || r.length < 1000) break;
     }
     return S.rows = out;

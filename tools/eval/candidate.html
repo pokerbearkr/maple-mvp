@@ -3062,12 +3062,12 @@ async function vsLoad(fresh) {
 const VS_COST_ORDER = ['무기', '보조무기', '엠블렘', '모자', '상의', '하의', '신발', '장갑', '망토', '어깨장식', '벨트', '얼굴장식', '눈장식', '귀고리', '반지1', '반지2', '반지3', '반지4', '펜던트', '펜던트2', '포켓 아이템', '기계 심장', '뱃지', '훈장'];
 // ===== 경매장 실거래: 수집기가 하루 몇 개씩 모으는 장비 판매완료 거래 (equip_trades, 최근 60일) =====
 const MK = { g: null, data: new Map(), pending: new Set(), cache: new Map() };
-// 메소 옮기기 거래 빼기: 잠재·에디가 에픽 이하(또는 없음)인 0성 템이 같은 템 레전드리 거래 하위 25%보다 비싸게 팔린 건 시세가 아님
-// (12-12~13 잠재 없는 글로리 매직윙 300~775억 수십 건 — 레전드리는 대부분 25~90억. 이게 노작 시세·보정 곡선을 크게 틀어 놓음)
+// 메소 옮기기 거래 빼기: 잠재·에디가 에픽 이하(또는 없음)인 0성 템이 같은 템 레전드리 거래 하위 25%의 1.5배보다 비싸게 팔린 건 시세가 아님 (레전드리 8건 이상인 템만)
+// 12-15 기준 약 230건: 글로리 매직윙 잠재 없는 게 300~775억 수십 건(레전드리 하위 25% 26억), 파사부 최대 1,330억, 슬래싱 섀도우 600억, 하프 이어링 860억 — 노작 시세·보정 곡선을 크게 틀어 놓았음
 function tradeClean(rows) {
   const leg = new Map(), cap = new Map();
   for (const r of rows || []) if (r.pot_grade === 4) { if (!leg.has(r.name)) leg.set(r.name, []); leg.get(r.name).push(Number(r.price)); }
-  for (const [n, a] of leg) if (a.length >= 8) { a.sort((x, y) => x - y); cap.set(n, a[Math.floor(a.length * 0.25)]); }
+  for (const [n, a] of leg) if (a.length >= 8) { a.sort((x, y) => x - y); cap.set(n, a[Math.floor(a.length * 0.25)] * 1.5); }
   return (rows || []).filter((r) => { const c = cap.get(r.name); return !(c && !(r.star > 0) && (r.pot_grade || 0) <= 2 && (r.add_grade || 0) <= 2 && Number(r.price) > c); });
 }
 const vsDefNow = () => Number(($('#fgVsDef') || {}).value) || 380;
