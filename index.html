@@ -3629,8 +3629,8 @@ function renderWeek(who) {
   const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)), max = Math.max(1, ...rows.map((r) => r.v));
   const main = (r) => ex ? (r.v ? '+' + expC(r.v) : '0') : `+${r.v.toLocaleString()}조각`;
   const lv = (l, p) => `Lv.${l} ${Number(p || 0).toFixed(2)}%`;
-  const since = (r) => r.day0 > R.from ? ` · ${md(r.day0)} 첫 기록부터` : '';   // 주 중간에 생긴 캐릭터(챌린저스 새 월드 등)
-  const sub = (r) => (ex ? `${lv(r.level0, r.rate0)} → ${lv(r.level1, r.rate1)}${r.level1 > r.level0 ? ` · 레벨업 ${r.level1 - r.level0}번` : ''}`
+  const since = (r) => r.level0 == null && !ex ? ' · 이번 주에 만든 캐릭터' : '';   // 수요일엔 없던 캐릭터는 0부터(week_rank 12-21) — 넥슨 날짜 기록이 그날 끝 상태라 첫 기록 날로 시작하면 첫날이 빠짐
+  const sub = (r) => (ex ? `${r.level0 == null ? '이번 주 새 캐릭터' : lv(r.level0, r.rate0)} → ${lv(r.level1, r.rate1)}${r.level0 != null && r.level1 > r.level0 ? ` · 레벨업 ${r.level1 - r.level0}번` : ''}`
     : `${(r.frag0 || 0).toLocaleString()} → ${(r.frag1 || 0).toLocaleString()}조각${fp && r.v ? ` · 약 ${mesoC(r.v * fp.p)}` : ''}`) + since(r);
   const k1 = ex ? '경험치' : 'HEXA 조각';
   const top = rows.slice(0, 3);
@@ -3647,7 +3647,7 @@ function renderWeek(who) {
   $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
     return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${main(r)}</b><span>${k1}</span></span></div>
       <div class="ic-b">${bar(r)}</div><div class="ic-m">${sub(r)} · ${md(r.day1)} 기록</div></article>`; }).join('') || '<div class="muted">아직 기록이 없어요</div>';
-  $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일' : '어제'} 기록을 비교해요 — 넥슨 날짜별 조회라 오늘 것은 내일 아침에 들어가요. 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
+  $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일' : '어제'} 기록을 비교해요(이번 주에 만든 캐릭터는 만든 뒤 쌓은 전부) — 넥슨 날짜별 조회라 오늘 것은 내일 아침에 들어가요. 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
     '캐릭터를 누르면 볼 수 있는 전체 기간의 경험치 그래프와 레벨업한 날이 나와요. ' + (ex ? '경험치는 200레벨부터 쌓인 양으로 비교해요 (레벨업한 만큼 그 레벨들의 필요 경험치를 더함).' : `HEXA 조각은 코어 강화와 HEXA 스탯 강화에 쓴 솔 에르다 조각이에요 (HEXA 스탯을 초기화하고 다시 올린 조각은 못 세요)${fp ? ` · 메소는 조각 시세 ${mesoC(fp.p)}로 셈` : ''}.`);
 }
 // ---- 경험치 그래프: 주간 랭킹에서 캐릭터를 누르면. 넥슨 날짜별 기록(2023-12-21~어제)으로 볼 수 있는 최대 기간 + 레벨업한 날
