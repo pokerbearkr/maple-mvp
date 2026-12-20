@@ -23,9 +23,12 @@ const ranking = async () => {
 };
 
 const before = await ranking();
-let todo = ONLY.length ? before.filter((r) => ONLY.includes(r.name)) : before.filter((r) => Date.now() - Date.parse(r.updated_at) > SKIP_H * 3600e3);
+// names에 랭킹에 없는 이름이 있으면 새로 등록(사이트에서 처음 여는 것과 같게: 일반 월드 그룹·기본 비용 기준·프리셋 자동) — 12-20 사용자 "이 캐릭터들 사이트에 등록해줘"
+const known = new Map(before.map((r) => [r.name, r]));
+let todo = ONLY.length ? ONLY.map((n) => known.get(n) || { name: n, world_group: 1, cost_mode: null, preset: null, level: null, equip: 0, symbol: 0, frag: 0, isNew: true })
+  : before.filter((r) => Date.now() - Date.parse(r.updated_at) > SKIP_H * 3600e3);
 todo = todo.slice(0, MAX);
-console.log(`랭킹 ${before.length}명 중 ${todo.length}명 갱신: ${todo.map((r) => r.name).join(', ')}`);
+console.log(`랭킹 ${before.length}명 중 ${todo.length}명 갱신: ${todo.map((r) => r.name + (r.isNew ? '(새로)' : '')).join(', ')}`);
 
 const result = {};
 for (const r of todo) {
@@ -53,7 +56,7 @@ for (const r of todo) {
 
 const after = new Map((await ranking()).map((r) => [r.name, r]));
 for (const r of todo) {
-  const a = after.get(r.name); if (!a) continue;
+  const a = after.get(r.name); if (!a) { console.log(`  ${r.name}: 랭킹에 없음`); continue; }
   console.log(`  ${r.name} Lv${r.level}→${a.level} 장비 ${eok(r.equip)}→${eok(a.equip)} 심볼 ${eok(r.symbol)}→${eok(a.symbol)} HEXA조각 ${r.frag}→${a.frag} (${a.updated_at})`);
 }
 await browser.close();
