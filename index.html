@@ -631,7 +631,7 @@
   <section id="tab-crank" hidden>
     <div class="card">
       <h2>캐릭터 랭킹 <span class="muted small" id="crSubT">— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)</span></h2>
-      <div class="sortchips" id="crMode" style="margin:0 0 8px"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div class="sortchips" id="crMode" style="margin:0"></div><div class="sortchips" id="crSv" style="margin:0" title="챌린저스 월드 캐릭터만 / 일반 월드 캐릭터만 / 모두 함께"></div></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <div class="sortchips" id="crSort" style="margin:0"></div>
         <input id="crQ" placeholder="캐릭터·직업 찾기" maxlength="12" style="width:150px">
@@ -1633,13 +1633,14 @@ $('#tab-crank').addEventListener('click', (e) => {
   const pc = e.target.closest('[data-cpic]');
   if (pc) {   // 그림은 크게 보기, 나머지는 가치 내역으로
     const r = (CR.rows || []).find((x) => x.name === pc.dataset.cpic); if (!r) return;
-    const fp = cvFragPrice(), hexa = fp ? r.frag * fp.p : 0, all = CR.rows.map((x) => Number(x.equip) + Number(x.symbol) + (fp ? x.frag * fp.p : 0));
+    const fp = cvFragPrice(), hexa = fp ? r.frag * fp.p : 0, all = CR.rows.filter(crSvOk).map((x) => Number(x.equip) + Number(x.symbol) + (fp ? x.frag * fp.p : 0));
     const total = Number(r.equip) + Number(r.symbol) + hexa;
-    cpicOpen({ ...r, equip: Number(r.equip), symbol: Number(r.symbol), hexa, total, rank: all.filter((t) => t > total).length + 1, go: true });
+    cpicOpen({ ...r, equip: Number(r.equip), symbol: Number(r.symbol), hexa, total, rank: crSvOk(r) ? all.filter((t) => t > total).length + 1 : null, scope: CR.sv !== 'all' ? CR_SV[CR.sv] + ' ' : '', go: true });
     return;
   }
   const sb = e.target.closest('[data-crsort]'); if (sb) { CR.sort = sb.dataset.crsort; renderCrank(); return; }
   const mb = e.target.closest('[data-crmode]'); if (mb) { CR.mode = mb.dataset.crmode; LS.set('crMode', CR.mode); renderCrank(); return; }
+  const svb = e.target.closest('[data-crsv]'); if (svb) { CR.sv = svb.dataset.crsv; LS.set('crSv', CR.sv); renderCrank(); return; }
   const wb = e.target.closest('[data-crweek]'); if (wb) { CR.wk = Number(wb.dataset.crweek); renderCrank(); return; }
   if (e.target.id === 'crGo') { ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); render(); $('#cvName').focus(); return; }
   const r = e.target.closest('[data-cr]'); if (!r) return;
@@ -3550,7 +3551,15 @@ function vsRender() {
 }
 
 // ===== 캐릭터 가치 랭킹: '내 캐릭터 가치'에서 계산이 다 끝나면 올림(char_rank). HEXA는 조각 개수만 저장하고 지금 조각 시세로 곱함 =====
-const CR = { rows: null, at: 0, g: null, sort: 'total', q: '', p: null, mode: ['value', 'exp', 'frag'].includes(LS.get('crMode', '')) ? LS.get('crMode', '') : 'value', wk: 0, W: {} };
+const CR = { rows: null, at: 0, g: null, sort: 'total', q: '', p: null, mode: ['value', 'exp', 'frag'].includes(LS.get('crMode', '')) ? LS.get('crMode', '') : 'value', wk: 0, W: {},
+  sv: ['all', 'norm', 'chal'].includes(LS.get('crSv', '')) ? LS.get('crSv', '') : 'all' };   // sv: 통합 / 일반 월드 / 챌린저스 (12-20 사용자 "챌섭 랭킹 따로, 통합 랭킹 따로")
+const isChal = (w) => /^챌린저스/.test(w || '');
+const crSvOk = (r) => CR.sv === 'all' || (CR.sv === 'chal') === isChal(r.world);
+const CR_SV = { all: '통합', norm: '일반 월드', chal: '챌린저스' };
+function crSvChips(rows) {   // 서버 고르기 칩 + 몇 명인지
+  const n = rows ? { all: rows.length, norm: rows.filter((r) => !isChal(r.world)).length, chal: rows.filter((r) => isChal(r.world)).length } : {};
+  $('#crSv').innerHTML = Object.entries(CR_SV).map(([k, l]) => `<button data-crsv="${k}" class="${CR.sv === k ? 'on' : ''}">${l}${n[k] != null ? ` · ${n[k]}` : ''}</button>`).join('');
+}
 function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을 같이 기다림
   if (DEMO) { CR.rows = []; CR.g = ui.group; CR.at = Date.now(); return Promise.resolve(); }
   if (CR.p) return CR.p;
@@ -3614,17 +3623,19 @@ function renderWeek(who) {
   if (o.err) return empty('못 불러왔어요: ' + esc(o.err));
   if (!o.rows) return empty('불러오는 중…');
   const val = ex ? (r) => Math.max(0, Number(r.exp_gain) || 0) : (r) => Math.max(0, (r.frag1 || 0) - (r.frag0 || 0));
-  const all = o.rows.map((r) => ({ ...r, level: r.level1, v: val(r) })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
+  crSvChips(o.rows);
+  const all = o.rows.filter(crSvOk).map((r) => ({ ...r, level: r.level1, v: val(r) })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
   const rankOf = new Map(all.map((r, i) => [r.name, i + 1]));
   const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)), max = Math.max(1, ...rows.map((r) => r.v));
   const main = (r) => ex ? (r.v ? '+' + expC(r.v) : '0') : `+${r.v.toLocaleString()}조각`;
   const lv = (l, p) => `Lv.${l} ${Number(p || 0).toFixed(2)}%`;
-  const sub = (r) => ex ? `${lv(r.level0, r.rate0)} → ${lv(r.level1, r.rate1)}${r.level1 > r.level0 ? ` · 레벨업 ${r.level1 - r.level0}번` : ''}`
-    : `${(r.frag0 || 0).toLocaleString()} → ${(r.frag1 || 0).toLocaleString()}조각${fp && r.v ? ` · 약 ${mesoC(r.v * fp.p)}` : ''}`;
+  const since = (r) => r.day0 > R.from ? ` · ${md(r.day0)} 첫 기록부터` : '';   // 주 중간에 생긴 캐릭터(챌린저스 새 월드 등)
+  const sub = (r) => (ex ? `${lv(r.level0, r.rate0)} → ${lv(r.level1, r.rate1)}${r.level1 > r.level0 ? ` · 레벨업 ${r.level1 - r.level0}번` : ''}`
+    : `${(r.frag0 || 0).toLocaleString()} → ${(r.frag1 || 0).toLocaleString()}조각${fp && r.v ? ` · 약 ${mesoC(r.v * fp.p)}` : ''}`) + since(r);
   const k1 = ex ? '경험치' : 'HEXA 조각';
   const top = rows.slice(0, 3);
   $('#crTop').innerHTML = top.length && !q && top[0].v > 0 ? `<div class="top3 noext">${top.map((r, i) => i === 0
-    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><div class="k">1등 · ${CR.wk ? '지난주' : '이번 주'} ${k1}</div><div class="nm1">${who(r, true)}</div><div><span class="v">${main(r)}</span></div>
+    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><div class="k">${CR.sv !== 'all' ? CR_SV[CR.sv] + ' ' : ''}1등 · ${CR.wk ? '지난주' : '이번 주'} ${k1}</div><div class="nm1">${who(r, true)}</div><div><span class="v">${main(r)}</span></div>
         <div class="chips"><span class="chip">${sub(r)}</span></div></section>`
     : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${main(r)}</div>
         <div class="muted small">${sub(r)}</div></section>`).join('')}</div>` : '';
@@ -3838,9 +3849,10 @@ function renderCrank() {
   $('#crSubT').textContent = '— 장난감 › 내 캐릭터 가치로 조회된 캐릭터 (장비 + 심볼 + HEXA)';
   const stale = !CR.rows || CR.g !== ui.group || Date.now() - CR.at > 60e3;
   if (stale && !CR.p) crLoad().then(() => { if (ui.tab === 'crank') renderCrank(); }).catch((e) => { $('#crTable').innerHTML = `<tbody><tr><td class="bad">못 불러왔어요: ${esc(e.message)}</td></tr></tbody>`; });
-  if (!CR.rows || CR.g !== ui.group) { $('#crTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>'; return; }
+  if (!CR.rows || CR.g !== ui.group) { crSvChips(null); $('#crTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>'; return; }
+  crSvChips(CR.rows);
   const fp = cvFragPrice(), q = CR.q.trim();
-  const all = CR.rows.map((r) => { const hexa = fp ? r.frag * fp.p : 0; return { ...r, hexa, total: Number(r.equip) + Number(r.symbol) + hexa }; });
+  const all = CR.rows.filter(crSvOk).map((r) => { const hexa = fp ? r.frag * fp.p : 0; return { ...r, hexa, total: Number(r.equip) + Number(r.symbol) + hexa }; });
   const rankOf = new Map(all.slice().sort((a, b) => b.total - a.total).map((r, i) => [r.name, i + 1]));
   const key = { total: (r) => r.total, equip: (r) => Number(r.equip), symbol: (r) => Number(r.symbol), hexa: (r) => r.frag, level: (r) => r.level }[CR.sort] || ((r) => r.total);
   const rows = all.filter((r) => !q || r.name.includes(q) || (r.cls || '').includes(q)).sort((a, b) => key(b) - key(a));
@@ -3849,7 +3861,7 @@ function renderCrank() {
   const who = (r, big) => `<span class="pn">${r.image ? `<span class="cimg${big ? ' big' : ''}" data-cpic="${esc(r.name)}" title="눌러서 크게 보기"><img src="${esc(r.image)}" alt="" loading="lazy"></span>` : `<span class="pic none">${esc(r.name[0])}</span>`}<span><b>${esc(r.name)}</b><div class="muted small">${esc(r.world || '')} · ${esc(r.cls || '')} · Lv.${r.level || '-'}</div></span></span>`;
   const top = rows.slice(0, 3);
   $('#crTop').innerHTML = top.length && !q && CR.sort === 'total' ? `<div class="top3 noext">${top.map((r, i) => i === 0
-    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">1등 · 캐릭터 가치</div><div class="nm1">${who(r, true)}</div><div><span class="v">${mesoC(r.total)}</span></div>
+    ? `<section class="hero" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k">${CR.sv !== 'all' ? CR_SV[CR.sv] + ' ' : ''}1등 · 캐릭터 가치</div><div class="nm1">${who(r, true)}</div><div><span class="v">${mesoC(r.total)}</span></div>
         <div class="chips"><span class="chip">장비 ${mesoC(Number(r.equip))}</span><span class="chip">심볼 ${mesoC(Number(r.symbol))}</span><span class="chip">HEXA ${fp ? mesoC(r.hexa) : r.frag.toLocaleString() + '조각'}</span></div></section>`
     : `<section class="podium" data-cr="${esc(r.name)}" title="눌러서 내 캐릭터 가치로 보기"><div class="k"><span class="rk r${i + 1}">${i + 1}</span>${i + 1}등</div><div class="nm1">${who(r, true)}</div><div class="v">${mesoC(r.total)}</div>
         <div class="muted small">장비 ${mesoC(Number(r.equip))} · 심볼 ${mesoC(Number(r.symbol))}</div></section>`).join('')}</div>` : '';
@@ -3870,7 +3882,7 @@ function cpicOpen(o) {   // 캐릭터 그림 크게: o = { name, image, world, c
   $('#cpicTitle').textContent = o.name;
   const k = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
   $('#cpicBody').innerHTML = `<div class="cpic-box"><img src="${esc(o.image)}" alt="${esc(o.name)}"></div>
-    <div class="muted" style="margin-top:8px;text-align:center">${esc(o.world || '')} · ${esc(o.cls || '')} · Lv.${o.level || '-'}${o.rank ? ` · 캐릭터 랭킹 ${o.rank}위` : ''}</div>
+    <div class="muted" style="margin-top:8px;text-align:center">${esc(o.world || '')} · ${esc(o.cls || '')} · Lv.${o.level || '-'}${o.rank ? ` · ${o.scope || ''}캐릭터 랭킹 ${o.rank}위` : ''}</div>
     ${o.total != null ? `<div class="cpic-k">${k('총 가치', mesoC(o.total))}${k('장비', mesoC(o.equip))}${k('심볼', mesoC(o.symbol))}${k('HEXA', o.hexa ? mesoC(o.hexa) : (o.frag || 0).toLocaleString() + '조각')}</div>` : ''}
     ${o.go ? `<div style="text-align:right;margin-top:10px"><button class="btn primary" data-cpic-go="${esc(o.name)}">가치 내역 보기</button></div>` : ''}`;
   $('#cpic').showModal();
