@@ -3580,7 +3580,7 @@ const EXPT = [2207026470, 2471869646, 2768494003, 3100713283, 3472798876, 388953
   33647601750165, 37012361925181, 40713598117699, 44784957929468, 49263453722414, 99512176519276, 109463394171203, 120409733588323, 132450706947155, 145695777641870,
   294305470836577, 323736017920234, 356109619712257, 391720581683482, 430892639851830, 870403132500696, 957443445750765, 1053187790325841, 1158506569358425, 1274357226294267];
 const expTotal = (lv, exp) => { let t = 0; for (let l = 200; l < Math.min(lv, 300); l++) t += EXPT[l - 200]; return t + (Number(exp) || 0); };   // 200레벨부터 쌓인 경험치
-// ---- 주간 랭킹 (경험치·HEXA 조각): 주 = 목요일 0시 ~ 수요일 (메이플 주간 초기화). 넥슨 날짜별 기록(char_hist)을 maple-week가 매일 낮 12시에 채움(GitHub 예약)
+// ---- 주간 랭킹 (경험치·HEXA 조각): 주 = 목요일 0시 ~ 수요일 (메이플 주간 초기화). 넥슨 날짜별 기록(char_hist)을 maple-week가 2시간마다 채움(GitHub 예약, 12-21)
 //      예약이 빠져 12시가 지났는데 어제 기록이 없으면 처음 연 사람의 브라우저가 maple-week를 한 번 불러 채움(15분에 한 번)
 const kstD = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -3597,7 +3597,7 @@ function weekLoad(k) {
   if (DEMO) { o.rows = []; return o; }
   o.p = api.rpc('week_rank', { p_from: R.from, p_to: R.to, p_group: Number(ui.group) })
     .then((rows) => { o.rows = rows || []; o.last = o.rows.reduce((m, r) => (r.day1 || '') > m ? r.day1 : m, '');
-      if (!k && o.last && o.last < R.to && new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 12) weekFill(); }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
+      if (!k && o.last && o.last < R.to && new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 8) weekFill(); }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
     .finally(() => { o.p = null; if (ui.tab === 'crank' && CR.mode !== 'value') renderCrank(); });
   return o;
 }
@@ -3617,9 +3617,9 @@ function expC(v) {   // 경험치 큰 수: 경·조·억
 function renderWeek(who) {
   const ex = CR.mode === 'exp', R = weekRange(CR.wk), o = weekLoad(CR.wk), fp = cvFragPrice(), q = CR.q.trim();
   $('#crSort').innerHTML = [[0, '이번 주'], [1, '지난주']].map(([k, l]) => `<button data-crweek="${k}" class="${CR.wk === k ? 'on' : ''}">${l}</button>`).join('');
-  $('#crSubT').textContent = `— ${md(R.thu)}(목) ~ ${CR.wk ? md(R.end) + '(수)' : md(R.end) + '(수) · ' + md(o.last || R.to) + ' 기록까지 · 매일 낮 12시 갱신' + (CR.filling ? ' · 어제 기록 채우는 중…' : '')} · ${CR.wk ? '지난주에' : '이번 주에'} ${ex ? '경험치를 가장 많이 번' : 'HEXA 강화에 솔 에르다 조각을 가장 많이 쓴'} 캐릭터`;
+  $('#crSubT').textContent = `— ${md(R.thu)}(목) ~ ${CR.wk ? md(R.end) + '(수)' : md(R.end) + '(수) · ' + md(o.last || R.to) + ' 기록까지 · 2시간마다 갱신' + (CR.filling ? ' · 어제 기록 채우는 중…' : '')} · ${CR.wk ? '지난주에' : '이번 주에'} ${ex ? '경험치를 가장 많이 번' : 'HEXA 강화에 솔 에르다 조각을 가장 많이 쓴'} 캐릭터`;
   const empty = (t) => { $('#crTop').innerHTML = ''; $('#crTable').innerHTML = `<tbody><tr><td class="muted">${t}</td></tr></tbody>`; $('#crCards').innerHTML = `<div class="muted">${t}</div>`; };
-  if (!CR.wk && R.to < R.thu) return empty('이번 주는 오늘 시작했어요 — 내일 낮 12시부터 기록이 보여요');
+  if (!CR.wk && R.to < R.thu) return empty('이번 주는 오늘 시작했어요 — 내일 아침부터 기록이 보여요');
   if (o.err) return empty('못 불러왔어요: ' + esc(o.err));
   if (!o.rows) return empty('불러오는 중…');
   const val = ex ? (r) => Math.max(0, Number(r.exp_gain) || 0) : (r) => Math.max(0, (r.frag1 || 0) - (r.frag0 || 0));
