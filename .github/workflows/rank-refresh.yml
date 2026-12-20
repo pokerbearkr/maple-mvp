@@ -1,10 +1,14 @@
 # 캐릭터 가치 랭킹 자동 갱신: 사이트의 '내 캐릭터 가치'를 캐릭터마다 열어 다시 계산 + 주간 랭킹·경험치 그래프·코디 기록 채우기 (사용자 요청 2026-12-14)
 # 12-21 사용자 "캐릭터 갱신 매일 4번, API 여유되면 12번" → 2시간마다, 같은 날 "그냥 1시간마다" → 1시간마다 24번(넥슨 서비스 키 하루 2,000만 번 중 하루 약 7,000번).
 # 단계마다 이미 채운 건 건너뜀. 넥슨 날짜별 기록(주간 랭킹·경험치 그래프·코디)은 전날 것이 새벽에 나와서 그 뒤 첫 회차에 채워짐
+# 12-21 "뭐가 문제였는지": GitHub 예약(schedule)이 이 저장소에선 매일 약 6시간 늦게 돌았음(12-16~20 '낮 12시' 회차가 한국 17~19시, 06:17 회차는 한 번도 안 돎).
+#   → 예약에 기대지 않고 '이어 달리기': 회차가 끝날 때 시작 58분 뒤에 다음 회차를 workflow_dispatch로 직접 부름(GITHUB_TOKEN이 부른 workflow_dispatch는 새 실행이 생김).
+#   schedule은 이어 달리기가 끊겼을 때 다시 잇는 예비. 멈추려면 Actions 탭에서 이 워크플로를 Disable.
+#   저장소 Settings > Environments > rank-wait에 Wait timer 40분을 넣으면 기다리는 동안 러너를 안 씀(없으면 러너 안에서 기다림)
 name: rank-refresh
 on:
   schedule:
-    - cron: '23 * * * *'    # 1시간마다 (매시 23분) — GitHub 예약은 늦거나 빠질 때가 있음
+    - cron: '23 * * * *'    # 예비 — 이어 달리기가 끊겼을 때만 실제로 다시 이음 (GitHub 예약은 몇 시간씩 늦음)
   workflow_dispatch:
     inputs:
       names:
@@ -15,13 +19,26 @@ on:
         description: 'all = 가치 랭킹 + 주간 기록, week = 주간 기록만'
         required: false
         default: 'all'
+      chain:
+        description: '1 = 앞 회차가 부른 다음 회차 (이어 달리기, rank-wait 대기 시간만큼 기다렸다 시작)'
+        required: false
+        default: ''
 permissions:
   contents: read
-concurrency:
-  group: rank-refresh
-  cancel-in-progress: false
+  actions: write   # 다음 회차를 직접 부르려고
 jobs:
+  wait:   # 이어 달리기 회차만: rank-wait 환경의 Wait timer만큼 러너 없이 기다림 (설정이 없으면 바로 지나감)
+    if: ${{ inputs.chain == '1' }}
+    runs-on: ubuntu-latest
+    environment: rank-wait
+    steps:
+      - run: echo '기다림 끝'
   refresh:
+    needs: wait
+    if: ${{ !cancelled() && needs.wait.result != 'failure' }}
+    concurrency:   # 계산은 한 번에 하나만 (기다리는 회차는 막지 않음)
+      group: rank-refresh
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -72,3 +89,17 @@ jobs:
             echo "$r" | grep -q '"used":[0-9]*,"left":0,' && break   # 맨 앞 남은 날짜 (캐릭터별 left와 헷갈리지 않게)
             sleep 3
           done
+      - name: 다음 회차 부르기 (시작 58분 뒤, 이어 달리기)
+        if: ${{ !cancelled() && inputs.names == '' && inputs.mode != 'week' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="${{ github.repository }}"; ME=${{ github.run_id }}
+          others() { gh api "repos/$R/actions/workflows/rank-refresh.yml/runs?per_page=20" --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != $ME)] | length"; }
+          [ "$(others)" = "0" ] || { echo "다른 회차가 이미 있어서 그쪽이 이어 감"; exit 0; }
+          start=$(gh api "repos/$R/actions/runs/$ME" --jq .created_at)
+          left=$(( $(date -d "$start" +%s) + 58 * 60 - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then echo "시작 58분 뒤까지 ${left}초 기다림"; sleep "$left"; fi
+          [ "$(others)" = "0" ] || { echo "기다리는 동안 다른 회차가 생겨서 그쪽이 이어 감"; exit 0; }
+          gh api -X POST "repos/$R/actions/workflows/rank-refresh.yml/dispatches" -f ref="${{ github.ref_name }}" -f 'inputs[chain]=1' -f 'inputs[mode]=all'
+          echo "다음 회차 부름"
