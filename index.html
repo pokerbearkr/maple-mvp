@@ -3438,7 +3438,11 @@ function mkEst(x, raw) {   // → { nj, sf, potM, est, X, v, adj, statF, prem } 
   return { nj, njKnown: x.name in d.nj, sf, potM, X, est, v, curveOk: !!cv, adj, statF, main: mn, prem, dk };
 }
 // 템 가치: 경매장 중앙값(데미지 비슷한 거래 n건)과 추정 시세를 n : k로 섞음 — 12-07 점검(그 뒤 팔린 10억↑ 434건)에서 경매장만 84.3% · 추정만 85.7% → 섞으면 87%대, 오차도 줄어듦
+// 챌린저스 시즌 장비(도전자의 모자·무기…, 챌린저스 … 링): 챌린저스 월드에서 받는 거래 안 되는 시즌 장비라 장비 가치 0 (12-22 사용자 "먼찬컷 템 가치 이상해" → "0으로 빼기").
+// 그전엔 교환 불가 규칙(스타포스 제작비 + 잠재·에디·추옵 시장값)으로 세서 도전자 무기 하나가 117억, 챌섭 캐릭마다 250~340억씩 들어가 있었음
+const CHAL_GEAR = /^(도전자의 |챌린저스 )/;
 function itemWorth(m, e, raw, x) {
+  if (x && CHAL_GEAR.test(x.name || '')) return { w: 0, src: 'ch' };
   const k = x ? blendK(x) : 2, hasM = !!(m && m.med), hasE = !!(e && !e.noTrade && e.est > 0);
   if (e && e.noTrade && !hasM) return e.alt > 0 ? { w: e.alt, src: 'xc' } : { w: 0, src: 'x' };   // 교환 불가 템: 스타포스 제작비 + 잠재·에디·추옵 시장값 (12-15 사용자 요청, 전엔 0)
   if (hasM && hasE) return { w: (m.n * m.med + k * e.est) / (m.n + k), src: 'ab' };
@@ -3512,9 +3516,10 @@ function vsCostHtml(C, rr = vsRender) {   // 부위별: 노작 · 스타포스 �
     if (!v) { if (m && m.med) { worth += m.med; wA++; } return tr('muted', `${head}<td colspan="4">계산 안 함</td>${mc}<td>${m && m.med ? `<b>${mesoS(m.med)}</b>` : '-'}</td>`); }
     const est = e ? e.est : rawCost(x, v), iw = itemWorth(m, e, est, x);
     worth += iw.w; if (m && m.med) { wA++; mkV += m.med; mkE += est; mkN++; } else wB++;
-    const wc = `<td title="${iw.src === 'ab' ? `경매장 ${m.n}건 : 추정 시세 ${blendK(x)}의 비율로 섞은 값` : iw.src === 'a' ? '경매장 중앙값' : iw.src === 'x' ? '교환 불가' : iw.src === 'xc' ? '교환 불가라 스타포스 제작비 + 잠재·에디·추옵 시장값' : '추정 시세'}"><b>${iw.w >= 1e6 ? mesoS(iw.w) : iw.w ? mesoS(iw.w) : '0'}</b></td>`;
-    sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; sum.cost += v.total;
+    const wc = `<td title="${iw.src === 'ab' ? `경매장 ${m.n}건 : 추정 시세 ${blendK(x)}의 비율로 섞은 값` : iw.src === 'a' ? '경매장 중앙값' : iw.src === 'x' ? '교환 불가' : iw.src === 'xc' ? '교환 불가라 스타포스 제작비 + 잠재·에디·추옵 시장값' : iw.src === 'ch' ? '챌린저스 시즌 장비라 0' : '추정 시세'}"><b>${iw.w >= 1e6 ? mesoS(iw.w) : iw.w ? mesoS(iw.w) : '0'}</b></td>`;
+    if (iw.src !== 'ch') { sum.nj += e ? e.nj : 0; sum.sf += v.sf; sum.pm += e ? e.potM : v.pot + v.add + v.fl; sum.est += est; } sum.cost += v.total;   // 챌린저스 시즌 장비는 시세 칸 합계에서 뺌
     const pt = `제작비: 잠재 ${mesoS(v.pot)} · 에디 ${mesoS(v.add)} · 추옵 ${mesoS(v.fl)} = ${mesoS(v.pot + v.add + v.fl)}` + (e ? e.curveOk ? (calGroup(x) === '무보엠' ? ` → 쓸모 점수 ${Math.round(calScore(x) * 10) / 10}점 기준 시세 ${mesoS(e.potM)}` : ` → 시장 보정 ${mesoS(e.potM)}`) : ' (이 부위는 보정할 거래가 아직 없어서 제작비 그대로)' : '');
+    if (iw.src === 'ch') return tr('muted', `${head}<td colspan="4" title="챌린저스 월드에서 받는 시즌 장비라 거래가 안 돼서 장비 가치에 넣지 않아요 · 다시 만드는 제작비 ${mesoS(v.total)}">챌린저스 시즌 장비 — 가치 0</td>${mc}${wc}`);
     if (e && e.noTrade) return tr('muted', `${head}<td title="교환 불가라 노작 시세 없음">교환 불가</td>${c(e.sf)}${c(e.potM, pt)}<td title="교환이 안 되는 템이라 시세 대신 스타포스 제작비 + 잠재·에디·추옵 시장값(교환 가능한 템에 같은 줄이 붙었을 때 시세)으로 봐요 · 다시 만드는 제작비 ${mesoS(v.total)}">${iw.w ? mesoS(iw.w) : '0'}</td>${mc}${wc}`);
     const nc = !e ? '<td class="muted">…</td>' : e.njKnown ? c(e.nj, '0성·잠재 없음 판매완료 중앙값') : '<td class="muted" title="노작 거래가 3건 미만이라 0으로 봐요">-</td>';
     const ec = `<td${m && m.med ? ' class="muted"' : ''} title="노작 + 스타포스 + 잠재·에디·추옵(시장 보정)${e && e.adj !== 1 ? ` · 이 템 실거래로 ×${e.adj} 보정` : ''}${cal ? '' : ' — 보정 계산 전이라 지금은 제작비'} · 다시 만드는 제작비 ${mesoS(v.total)}">${m && m.med ? mesoS(est) : `<b>${mesoS(est)}</b>`}</td>`;
