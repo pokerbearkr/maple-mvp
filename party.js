@@ -45,6 +45,13 @@ css.textContent = `
   .pt-mem .nm { font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pt-mem .sb { font-size: 12px; color: var(--sub); }
   .pt-mem .cnt { margin-left: auto; font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .pt-mem .st { border: 0; background: none; color: var(--line); cursor: pointer; font-size: 17px; width: 28px; height: 28px; border-radius: 6px; line-height: 1; }
+  .pt-mem .st.on { color: #e0a100; }
+  .pt-mem .st:hover { background: var(--line); }
+  .pt-favs { margin-top: 10px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+  .pt-favs .t { font-size: 12px; font-weight: 800; color: var(--sub); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .pt-favs .t button { margin-left: auto; border: 0; background: none; color: var(--accent-ink); font-weight: 800; cursor: pointer; font-size: 12px; }
+  .pt-tg .fv { color: #e0a100; font-size: 12px; margin-left: -2px; }
   .pt-mem .x { border: 0; background: none; color: var(--sub); cursor: pointer; font-size: 16px; width: 28px; height: 28px; border-radius: 6px; }
   .pt-mem .x:hover { background: var(--line); color: var(--bad); }
   .pt-av { position: relative; flex: none; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; background: var(--accent-soft); display: inline-grid; place-items: center; font-weight: 800; color: var(--accent-ink); }
@@ -163,6 +170,16 @@ const av = (m, s) => {
   const n = m && m.name || '?';
   return `<span class="pt-av${s ? ' s' : ''}" aria-hidden="true">${m && okImg(m.image) ? `<img src="${esc(m.image)}" alt="" loading="lazy">` : esc(n[0])}</span>`;
 };
+// 즐겨찾기 파티원 — 각자 브라우저(LS mvp.partyFav)에, 어느 파티표에서나 씀. 그림·직업·레벨을 같이 저장해서 이 파티표에 없어도 보여 줌 (12-21 사용자 "자주 쓰는 파티원 즐겨찾기")
+const favList = () => (LS.get('partyFav', []) || []).filter((f) => f && f.name);
+const isFav = (n) => favList().some((f) => f.name === n);
+function toggleFav(n) {
+  const L = favList();
+  if (L.some((f) => f.name === n)) LS.set('partyFav', L.filter((f) => f.name !== n));
+  else { const m = memOf(n) || { name: n }; LS.set('partyFav', [...L, { name: m.name, cls: m.cls || '', level: m.level || null, world: m.world || '', image: m.image || '' }].slice(-40)); }
+}
+const favFirst = (list) => list.slice().sort((a, b) => (isFav(b.name) ? 1 : 0) - (isFav(a.name) ? 1 : 0));
+const members0 = () => (P.data && P.data.members) || [];
 const memOf = (n) => (P.data && P.data.members || []).find((m) => m.name === n) || null;
 function shareUrl() { return location.origin + location.pathname + '?party=' + encodeURIComponent(P.board); }
 function remember(d) {
@@ -249,6 +266,7 @@ function render() {
       <h2 style="margin-top:0">파티원 <span class="muted" style="font-size:12px;font-family:inherit">${members.length}명</span></h2>
       <form class="pt-add" data-pa="addform"><label for="ptAdd" class="sr">캐릭터 이름</label><input id="ptAdd" placeholder="캐릭터 이름 (여러 명은 쉼표로)" autocomplete="off" ${P.adding ? 'disabled' : ''}><button class="pt-btn pri" ${P.adding ? 'disabled' : ''}>${P.adding ? '불러오는 중…' : '추가'}</button></form>
       <div class="pt-sub">넥슨에서 그림·직업·레벨을 불러와서 넣어요</div>
+      ${favAddHtml(members)}
       <div class="pt-roster">${rosterHtml(members, runs)}</div>
     </aside>
     <section class="pt-body">${P.view === 'char' ? charHtml(members, runs) : daysHtml(runs, today)}</section>
@@ -257,13 +275,19 @@ function render() {
   if (P.edit) { const s = $('.pt-modal', el); if (s) { if (P.edit.fresh) { P.edit.fresh = false; s.focus(); } else s.scrollTop = keep; } }
   document.body.style.overflow = P.edit ? 'hidden' : '';
 }
+function favAddHtml(members) {
+  const have = new Set(members.map((m) => m.name)), miss = favList().filter((f) => !have.has(f.name));
+  if (!miss.length) return favList().length ? '' : '<div class="pt-sub">★을 누르면 즐겨찾기 — 다른 파티표에서도 한 번에 넣을 수 있어요</div>';
+  return `<div class="pt-favs"><div class="t">★ 즐겨찾기에서 추가 ${miss.length > 1 ? `<button data-pa="favaddall" ${P.adding ? 'disabled' : ''}>모두 추가</button>` : ''}</div>`
+    + `<div class="pt-chips">${miss.map((f) => `<button class="pt-tg" data-pa="favadd" data-n="${esc(f.name)}" ${P.adding ? 'disabled' : ''} title="${esc(f.cls || '')}${f.level ? ' · Lv.' + f.level : ''}">${av(f, true)}${esc(f.name)} +</button>`).join('')}</div></div>`;
+}
 function rosterHtml(members, runs) {
   if (!members.length) return '<div class="muted" style="font-size:13px">아직 파티원이 없어요. 위에 캐릭터 이름을 넣어 주세요.</div>';
   const cnt = (n) => runs.filter((r) => (r.members || []).includes(n)).length;
   const worlds = [...new Set(members.map((m) => m.world || '기타'))];
-  return worlds.map((w) => `<div class="pt-wl">${esc(w)}</div>` + members.filter((m) => (m.world || '기타') === w).map((m) => `
-    <div class="pt-mem">${av(m)}<div style="min-width:0"><div class="nm">${esc(m.name)}</div><div class="sb">${esc(m.cls || '')}${m.level ? ' · Lv.' + m.level : ''}</div></div>
-      <span class="cnt">보스 ${cnt(m.name)}</span><button class="x" data-pa="memdel" data-n="${esc(m.name)}" aria-label="${esc(m.name)} 빼기" title="파티원에서 빼기">×</button></div>`).join('')).join('');
+  return worlds.map((w) => `<div class="pt-wl">${esc(w)}</div>` + favFirst(members.filter((m) => (m.world || '기타') === w)).map((m) => `
+    <div class="pt-mem">${av(m)}<div style="min-width:0"><div class="nm">${esc(m.name)}</div><div class="sb">${esc(m.cls || '')}${m.level ? ' · Lv.' + m.level : ''} · 보스 ${cnt(m.name)}</div></div>
+      <button style="margin-left:auto" class="st${isFav(m.name) ? ' on' : ''}" data-pa="fav" data-n="${esc(m.name)}" aria-pressed="${isFav(m.name)}" aria-label="${esc(m.name)} 즐겨찾기" title="즐겨찾기 — 다른 파티표에서도 한 번에 추가하고, 파티 짤 때 맨 앞에 나와요">★</button><button class="x" data-pa="memdel" data-n="${esc(m.name)}" aria-label="${esc(m.name)} 빼기" title="파티원에서 빼기">×</button></div>`).join('')).join('');
 }
 function runHtml(r) {
   const ms = r.members || [];
@@ -297,7 +321,8 @@ function editorHtml() {
   const bosses = BOSS.map(([n, diffs, , note]) => `<div class="pt-bcard${E.boss === n ? ' on' : ''}">${bossTile(n, 'm')}<div style="min-width:0"><div class="bn">${esc(n)}${note ? ` <small>· ${note}</small>` : ''}</div>
     <div class="pt-dps">${diffs.map((d) => { const c = DIFF[d], on = E.boss === n && E.diff === d; return `<button class="pt-dp${on ? ' on' : ''}" data-pe="boss" data-b="${esc(n)}" data-d="${d}" aria-pressed="${on}" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${d}</button>`; }).join('')}</div></div></div>`).join('');
   const days = DOW.map((dw, i) => `<button class="pt-tg day${E.day === i ? ' on' : ''}" data-pe="day" data-i="${i}" aria-pressed="${E.day === i}">${dw} ${md(addD(P.week, i))}</button>`).join('');
-  const mems = members.length ? members.map((m) => { const on = E.members.includes(m.name); return `<button class="pt-tg${on ? ' on' : ''}" data-pe="mem" data-n="${esc(m.name)}" aria-pressed="${on}">${av(m, true)}${esc(m.name)}</button>`; }).join('')
+  const favIn = members.filter((m) => isFav(m.name) && !E.members.includes(m.name));
+  const mems = members.length ? favFirst(members).map((m) => { const on = E.members.includes(m.name); return `<button class="pt-tg${on ? ' on' : ''}" data-pe="mem" data-n="${esc(m.name)}" aria-pressed="${on}">${av(m, true)}${isFav(m.name) ? '<span class="fv" aria-label="즐겨찾기">★</span>' : ''}${esc(m.name)}</button>`; }).join('')
     : '<span class="muted">먼저 왼쪽 파티원에 캐릭터를 추가해 주세요</span>';
   const gone = E.members.filter((n) => !memOf(n));
   const sum = E.boss ? `${E.boss} (${E.diff}) · ${DOW[E.day]}요일 ${md(addD(P.week, E.day))} ${E.time || '시간 미정'} · ${E.members.length}명${E.members.length ? ' — ' + E.members.join(', ') : ''}` : '보스와 난이도를 골라 주세요';
@@ -310,7 +335,7 @@ function editorHtml() {
           <div><h3>2. 요일</h3><div class="pt-chips">${days}</div></div>
           <div><label for="ptTime" style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">시간</label><input id="ptTime" type="time" value="${esc(E.time || '')}" data-pe="time"></div>
         </div>
-        <div><h3>3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / 6 — 눌러서 넣고 빼기</span></h3><div class="pt-chips">${mems}</div>
+        <div><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / 6 — 눌러서 넣고 빼기</span>${favIn.length && E.members.length < 6 ? `<button class="pt-btn" data-pe="favall" style="min-height:30px;font-size:12px">★ 즐겨찾기 넣기 (${Math.min(favIn.length, 6 - E.members.length)}명)</button>` : ''}</h3><div class="pt-chips">${mems}</div>
           ${gone.length ? `<div class="pt-sub">파티원 목록에서 빠진 캐릭터: ${gone.map(esc).join(', ')} — 저장하려면 다시 추가하거나 이 파티에서 빼 주세요 <button class="pt-btn" data-pe="dropgone" style="min-height:28px">빼기</button></div>` : ''}</div>
       </div>
       <div class="pt-foot"><div class="sum">${esc(sum)}</div>
@@ -347,7 +372,7 @@ function kakaoText() {
   return lines.join('\n');
 }
 async function addMembers(text) {
-  const names = [...new Set(String(text).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))].slice(0, 10);
+  const names = [...new Set(String(text).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))].slice(0, 20);
   if (!names.length) return;
   P.adding = true; render();
   const bad = [];
@@ -386,6 +411,7 @@ document.addEventListener('click', async (e) => {
     if (k === 'boss') { E.boss = pe.dataset.b; E.diff = pe.dataset.d; return render(); }
     if (k === 'day') { E.day = Number(pe.dataset.i); return render(); }
     if (k === 'mem') { const n = pe.dataset.n; if (E.members.includes(n)) E.members = E.members.filter((x) => x !== n); else if (E.members.length >= 6) toast('파티는 6명까지예요'); else E.members.push(n); return render(); }
+    if (k === 'favall') { for (const m of members0().filter((x) => isFav(x.name))) if (!E.members.includes(m.name) && E.members.length < 6) E.members.push(m.name); return render(); }
     if (k === 'dropgone') { E.members = E.members.filter((n) => memOf(n)); return render(); }
     if (k === 'save') return saveEdit();
     if (k === 'del') { if (!confirm(`${E.boss} (${E.diff}) 파티를 지울까요?`)) return; P.edit = null; return call('party_run_del', { p_id: E.id }, '지웠어요').catch(() => {}); }
@@ -394,6 +420,9 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-pa]'); if (!a) return;
   const k = a.dataset.pa;
   if (k === 'recent') { e.preventDefault(); return openBoard(a.dataset.id); }
+  if (k === 'fav') { toggleFav(a.dataset.n); return render(); }
+  if (k === 'favadd') { if (!P.adding) addMembers(a.dataset.n); return; }
+  if (k === 'favaddall') { const have = new Set(members0().map((m) => m.name)); if (!P.adding) addMembers(favList().filter((f) => !have.has(f.name)).map((f) => f.name).join(',')); return; }
   if (k === 'view') { P.view = a.dataset.v; LS.set('partyView', P.view); return render(); }
   if (k === 'wk') { const dd = Number(a.dataset.d); P.week = dd ? addD(P.week, dd) : curWeek(); P.data = { ...P.data, runs: [], prev: 0 }; render(); return load(); }
   if (k === 'new') { newEdit(a.dataset.day != null ? Number(a.dataset.day) : null); return render(); }
