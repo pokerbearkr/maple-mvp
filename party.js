@@ -156,7 +156,7 @@ const BOSS = [
   ['유피테르', ['노멀', '하드'], '#2E5C9A'], ['벨로나', ['이지', '노멀', '하드'], '#7A1830', '3인'], ['검은 마법사', ['하드', '익스트림'], '#2A1A2E', '월 1회'],
 ];
 // 벨로나 (12-21 사용자 "벨로나가 빠진 거 같은데"): 2026-08-20 여름 3차 업데이트 보스, 280레벨↑ · 이지/노멀/하드 · 최대 3인 파티(루리웹 넥슨 보도자료).
-// 위 결정석 표(06월)보다 나중이라 빠져 있었음. 그림은 maplestory.io(KMS 389·GMS 270·JMS 444)에 아직 없어서 색 칸 + 글자
+// 위 결정석 표(06월)보다 나중이라 빠져 있었음. 그림은 maplestory.io(KMS 389·GMS 270·JMS 444)에 아직 없어서 넥슨 업데이트 홍보 그림(루리웹 보도 기사 900×506)의 얼굴 부분(600,120 200px)을 잘라 boss/v1/bellona.webp로
 const MAXP = { '벨로나': 3 };   // 확인한 보스만, 나머지는 6명
 const maxOf = (b) => MAXP[b] || 6;
 const eun = (w) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? w + '은' : w + '는'; };   // 윌은 · 벨로나는
@@ -169,7 +169,7 @@ const mark = (n) => n.replace(/^(선택받은|감시자|최초의|찬란한|가�
 const BIMG = {
   '스우': 'lotus', '데미안': 'damien', '가디언 엔젤 슬라임': 'slime', '루시드': 'lucid', '윌': 'will', '더스크': 'gloom', '진 힐라': 'verus', '듄켈': 'darknell',
   '선택받은 세렌': 'seren', '감시자 칼로스': 'kalos', '최초의 대적자': 'adversary', '카링': 'kaling', '찬란한 흉성': 'malefic', '림보': 'limbo', '발드릭스': 'baldrix',
-  '유피테르': 'jupiter', '검은 마법사': 'blackmage',
+  '유피테르': 'jupiter', '벨로나': 'bellona', '검은 마법사': 'blackmage',
 };
 const BIMG_URL = (window.MVP_CONFIG?.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/public/boss/v1/';
 const bossTile = (n, cls = '') => {
