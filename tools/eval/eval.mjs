@@ -49,6 +49,8 @@ if (rerank) {   // 지금 사이트에서 캐릭터를 차례로 '내 캐릭터 
 } else if (names && cand) {
   const N = JSON.parse(names); res = {};
   for (const [k, useCand] of [['live', false], ['cand', true]]) { const pg = await open(useCand); res[k] = await pg.evaluate(async (n) => await window.__sim.chars(n), N); await pg.close(); }
+} else if (names) {   // 12-22: candidate 없이 지금 사이트 계산 그대로 캐릭터 템별 가치
+  const pg = await open(false); res = await pg.evaluate(async (n) => await window.__sim.chars(n), JSON.parse(names));
 } else if (cfgs && cand) {
   const pg = await open(true); res = await pg.evaluate(async (c) => await window.__sim.variants(c), JSON.parse(cfgs));
 } else {

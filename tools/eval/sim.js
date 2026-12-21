@@ -165,7 +165,7 @@ window.__sim = (() => {
           const m = mkMatch(x, withExtra(C, x)), e = mkEst(x), v = E('nxValue')(x, C), raw = v ? E('rawCost')(x, v) : null, r = iw ? iw(m, e, raw, x) : null;
           const fin = r ? r.w : m && m.med ? m.med : e ? e.est : 0;
           const q = (v) => Math.round((v || 0) / 1e7) / 10;
-          return [x.slot, x.name, x.star, m && m.med ? m.n : 0, m && m.med ? q(m.med) : null, e ? q(e.est) : null, q(fin), e ? [q(e.nj), q(e.sf), q(e.potM), e.adj, e.statF] : null, m && m.list ? m.list.map((t) => [q(t.p), t.star, (t.pot || []).join('/'), t.addG || t.ag]).slice(0, 9) : null, q(raw), e && e.noTrade ? 1 : 0, r ? r.src : null, v ? [q(v.sf), q(v.pot), q(v.add), q(v.fl)] : null, e && e.noTrade ? [q(e.sf), q(e.potM), q(e.alt)] : null];
+          return [x.slot, x.name, x.star, r ? r.src : null, e ? !!e.noTrade : null, v ? [q(v.sf), q(v.pot), q(v.add), q(v.fl)] : null, m && m.med ? m.n : 0, m && m.med ? q(m.med) : null, e ? q(e.est) : null, q(fin), e ? [q(e.nj), q(e.sf), q(e.potM), e.adj, e.statF] : null, m && m.list ? m.list.map((t) => [q(t.p), t.star, (t.pot || []).join('/'), t.addG || t.ag]).slice(0, 9) : null, q(raw), e && e.noTrade ? 1 : 0, r ? r.src : null, v ? [q(v.sf), q(v.pot), q(v.add), q(v.fl)] : null, e && e.noTrade ? [q(e.sf), q(e.potM), q(e.alt)] : null];
         }) };
       } catch (e) { out[n] = { err: String(e && e.message || e) }; }
     }
