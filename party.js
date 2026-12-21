@@ -94,6 +94,10 @@ css.textContent = `
     background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.2), rgba(255,255,255,0) 45%), var(--c, #6b3f17); border: 2px solid rgba(0,0,0,.25); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
   [data-theme="maple"] .pt-boss { font-family: var(--mfont); font-weight: 400; font-size: 18px; }
   .pt-boss.m { width: 42px; height: 42px; font-size: 15px; border-radius: 10px; }
+  .pt-boss { position: relative; overflow: hidden; }
+  .pt-boss i { font-style: normal; }
+  .pt-boss img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .pt-boss img + i { display: none; }
   .pt-diff { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; border: 1px solid; }
   .pt-crow { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .pt-crow:last-child { border-bottom: 0; }
@@ -148,7 +152,22 @@ const BOSS = [
 ];
 const BT = Object.fromEntries(BOSS.map((b) => [b[0], b[2]]));
 const mark = (n) => n.replace(/^(선택받은|감시자|최초의|찬란한|가디언 엔젤|진|검은) /, '').slice(0, 2);
-const bossTile = (n, cls = '') => `<span class="pt-boss ${cls}" style="--c:${BT[n] || '#6b3f17'}" aria-hidden="true">${esc(mark(n))}</span>`;
+// 보스 그림 (12-21): 몹 그림(maplestory.io GMS 270 — KMS 389엔 대적자·흉성·발드릭스·유피테르가 없음, 몹 번호는 같음)을 한 장씩 얼굴 위주로 잘라
+// 96px webp로 만들어 Supabase 저장소 boss/v1/에 올려 둠(17장 ≈ 110KB, 1년 캐시). 몹 번호: 스우 8240098 · 데미안 8880100 · 슬라임 8880700 · 루시드 8880140 ·
+// 윌 8880303 · 더스크 8644650(skill3 20번째, 몸이 맵 그림이라 눈알) · 진 힐라 8880405 · 듄켈 8645009 · 세렌 8880600 · 칼로스 8880800 · 대적자 8881820 · 카링 8880837 ·
+// 흉성 8881900 · 림보 8645436 · 발드릭스 8881601 · 유피테르 8882001 · 검마 8880502. 그림을 못 불러오면 원래 색 칸 + 글자 그대로
+const BIMG = {
+  '스우': 'lotus', '데미안': 'damien', '가디언 엔젤 슬라임': 'slime', '루시드': 'lucid', '윌': 'will', '더스크': 'gloom', '진 힐라': 'verus', '듄켈': 'darknell',
+  '선택받은 세렌': 'seren', '감시자 칼로스': 'kalos', '최초의 대적자': 'adversary', '카링': 'kaling', '찬란한 흉성': 'malefic', '림보': 'limbo', '발드릭스': 'baldrix',
+  '유피테르': 'jupiter', '검은 마법사': 'blackmage',
+};
+const BIMG_URL = (window.MVP_CONFIG?.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/public/boss/v1/';
+const bossTile = (n, cls = '') => {
+  const s = BIMG[n] && BIMG_URL.startsWith('https://') ? BIMG[n] : '';
+  return `<span class="pt-boss ${cls}" style="--c:${BT[n] || '#6b3f17'}" aria-hidden="true">${s ? `<img src="${BIMG_URL}${s}.webp" alt="" decoding="async">` : ''}<i>${esc(mark(n))}</i></span>`;
+};
+// 그림이 있으면 글자는 숨김(CSS img + i), 못 불러오면 그림을 지워서 글자가 다시 보임 (error는 거품이 안 올라와서 캡처로 받음)
+document.addEventListener('error', (e) => { if (e.target.matches?.('.pt-boss img')) e.target.remove(); }, true);
 const pill = (d) => { const c = DIFF[d] || DIFF['노멀']; return `<span class="pt-diff" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${esc(d)}</span>`; };
 const DOW = ['목', '금', '토', '일', '월', '화', '수'];
 
