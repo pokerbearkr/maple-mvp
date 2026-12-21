@@ -136,7 +136,7 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 
-// ---------- 보스 · 난이도 (2026-06 업데이트 결정석 판매가 표의 주간 보스, 검은 마법사는 월 1회) ----------
+// ---------- 보스 · 난이도 (2026-06 업데이트 결정석 판매가 표의 주간 보스 + 08월 벨로나, 검은 마법사는 월 1회) ----------
 const DIFF = {   // [배경, 글자, 테두리]
   '이지': ['#ECE6DA', '#4F473C', '#CFC3AE'], '노멀': ['#D5EEF3', '#0E4F5C', '#8CC9D6'], '하드': ['#FCDDE3', '#86152E', '#E99AAA'],
   '카오스': ['#3B2452', '#F6DC93', '#3B2452'], '익스트림': ['#231414', '#FF9C8C', '#231414'],
@@ -148,8 +148,13 @@ const BOSS = [
   ['진 힐라', ['노멀', '하드'], '#9A3B6A'], ['듄켈', ['노멀', '하드'], '#3B5A4A'], ['선택받은 세렌', ['노멀', '하드', '익스트림'], '#7E5A16'],
   ['감시자 칼로스', ['이지', '노멀', '카오스', '익스트림'], '#2E6A8A'], ['최초의 대적자', ['이지', '노멀', '하드', '익스트림'], '#8A2E2E'], ['카링', ['이지', '노멀', '하드', '익스트림'], '#6A3A8A'],
   ['찬란한 흉성', ['노멀', '하드'], '#8A4A1C'], ['림보', ['노멀', '하드'], '#3A3A5C'], ['발드릭스', ['노멀', '하드'], '#4A6524'],
-  ['유피테르', ['노멀', '하드'], '#2E5C9A'], ['검은 마법사', ['하드', '익스트림'], '#2A1A2E', '월 1회'],
+  ['유피테르', ['노멀', '하드'], '#2E5C9A'], ['벨로나', ['이지', '노멀', '하드'], '#7A1830', '3인'], ['검은 마법사', ['하드', '익스트림'], '#2A1A2E', '월 1회'],
 ];
+// 벨로나 (12-21 사용자 "벨로나가 빠진 거 같은데"): 2026-08-20 여름 3차 업데이트 보스, 280레벨↑ · 이지/노멀/하드 · 최대 3인 파티(루리웹 넥슨 보도자료).
+// 위 결정석 표(06월)보다 나중이라 빠져 있었음. 그림은 maplestory.io(KMS 389·GMS 270·JMS 444)에 아직 없어서 색 칸 + 글자
+const MAXP = { '벨로나': 3 };   // 확인한 보스만, 나머지는 6명
+const maxOf = (b) => MAXP[b] || 6;
+const eun = (w) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? w + '은' : w + '는'; };   // 윌은 · 벨로나는
 const BT = Object.fromEntries(BOSS.map((b) => [b[0], b[2]]));
 const mark = (n) => n.replace(/^(선택받은|감시자|최초의|찬란한|가디언 엔젤|진|검은) /, '').slice(0, 2);
 // 보스 그림 (12-21): 몹 그림(maplestory.io GMS 270 — KMS 389엔 대적자·흉성·발드릭스·유피테르가 없음, 몹 번호는 같음)을 한 장씩 얼굴 위주로 잘라
@@ -317,7 +322,7 @@ function runHtml(r) {
       <button class="info" data-pa="edit" data-id="${r.id}" title="눌러서 고치기"><div class="bn">${esc(r.boss)}</div><div class="meta">${pill(r.diff)}<span>${r.time ? esc(r.time) : '시간 미정'}</span><span>· ${ms.length}명</span></div></button>
       <button class="pt-donebtn${r.done ? ' on' : ''}" data-pa="done" data-id="${r.id}" aria-pressed="${!!r.done}">${r.done ? '✓ 끝남' : '끝남?'}</button></div>
     <div class="pt-mems">${ms.map((n) => { const m = memOf(n); return `<span class="pt-chip${m ? '' : ' gone'}">${av(m || { name: n }, true)}${esc(n)}</span>`; }).join('')}
-      ${ms.length < 6 ? `<button class="pt-slot" data-pa="edit" data-id="${r.id}">+ 자리 ${6 - ms.length}</button>` : ''}</div>
+      ${ms.length < maxOf(r.boss) ? `<button class="pt-slot" data-pa="edit" data-id="${r.id}">+ 자리 ${maxOf(r.boss) - ms.length}</button>` : ''}</div>
   </article>`;
 }
 function daysHtml(runs, today) {
@@ -356,7 +361,8 @@ function editorHtml() {
           <div><h3>2. 요일</h3><div class="pt-chips">${days}</div></div>
           <div><label for="ptTime" style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">시간</label><input id="ptTime" type="time" value="${esc(E.time || '')}" data-pe="time"></div>
         </div>
-        <div><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / 6 — 눌러서 넣고 빼기</span>${favIn.length && E.members.length < 6 ? `<button class="pt-btn" data-pe="favall" style="min-height:30px;font-size:12px">★ 즐겨찾기 넣기 (${Math.min(favIn.length, 6 - E.members.length)}명)</button>` : ''}</h3><div class="pt-chips">${mems}</div>
+        <div><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / ${maxOf(E.boss)} — 눌러서 넣고 빼기</span>${favIn.length && E.members.length < maxOf(E.boss) ? `<button class="pt-btn" data-pe="favall" style="min-height:30px;font-size:12px">★ 즐겨찾기 넣기 (${Math.min(favIn.length, maxOf(E.boss) - E.members.length)}명)</button>` : ''}</h3><div class="pt-chips">${mems}</div>
+          ${E.members.length > maxOf(E.boss) ? `<div class="pt-sub" style="color:var(--bad);font-weight:700">${esc(eun(E.boss))} ${maxOf(E.boss)}명까지예요 — ${E.members.length - maxOf(E.boss)}명을 빼 주세요</div>` : ''}
           ${gone.length ? `<div class="pt-sub">파티원 목록에서 빠진 캐릭터: ${gone.map(esc).join(', ')} — 저장하려면 다시 추가하거나 이 파티에서 빼 주세요 <button class="pt-btn" data-pe="dropgone" style="min-height:28px">빼기</button></div>` : ''}</div>
       </div>
       <div class="pt-foot"><div class="sum">${esc(sum)}</div>
@@ -413,6 +419,7 @@ async function saveEdit() {
   const E = P.edit; if (!E || !E.boss) return;
   const t = $('#ptTime'); if (t) E.time = t.value;
   if (E.members.some((n) => !memOf(n))) return toast('파티원 목록에 없는 캐릭터가 있어요');
+  if (E.members.length > maxOf(E.boss)) return toast(`${eun(E.boss)} ${maxOf(E.boss)}명까지예요`);
   E.saving = true; render();
   try {
     await api.rpc('party_run_save', { p_board: P.board, p_run: { id: E.id, week: P.week, boss: E.boss, diff: E.diff, day: E.day, time: E.time || '', members: E.members } });
@@ -431,8 +438,8 @@ document.addEventListener('click', async (e) => {
     const t = $('#ptTime'); if (t) E.time = t.value;
     if (k === 'boss') { E.boss = pe.dataset.b; E.diff = pe.dataset.d; return render(); }
     if (k === 'day') { E.day = Number(pe.dataset.i); return render(); }
-    if (k === 'mem') { const n = pe.dataset.n; if (E.members.includes(n)) E.members = E.members.filter((x) => x !== n); else if (E.members.length >= 6) toast('파티는 6명까지예요'); else E.members.push(n); return render(); }
-    if (k === 'favall') { for (const m of members0().filter((x) => isFav(x.name))) if (!E.members.includes(m.name) && E.members.length < 6) E.members.push(m.name); return render(); }
+    if (k === 'mem') { const n = pe.dataset.n; if (E.members.includes(n)) E.members = E.members.filter((x) => x !== n); else if (E.members.length >= maxOf(E.boss)) toast(`${eun(E.boss || '파티')} ${maxOf(E.boss)}명까지예요`); else E.members.push(n); return render(); }
+    if (k === 'favall') { for (const m of members0().filter((x) => isFav(x.name))) if (!E.members.includes(m.name) && E.members.length < maxOf(E.boss)) E.members.push(m.name); return render(); }
     if (k === 'dropgone') { E.members = E.members.filter((n) => memOf(n)); return render(); }
     if (k === 'save') return saveEdit();
     if (k === 'del') { if (!confirm(`${E.boss} (${E.diff}) 파티를 지울까요?`)) return; P.edit = null; return call('party_run_del', { p_id: E.id }, '지웠어요').catch(() => {}); }
