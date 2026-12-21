@@ -1,5 +1,6 @@
 // 보스 파티 탭 — 링크를 아는 사람끼리 같이 보고 고치는 이번 주 보스 파티표 (12-21, 서버 party_* RPC)
 // 파티표 = 주소 ?party=아이디. 파티원은 넥슨에서 불러온 캐릭터(그림·직업·레벨), 파티는 주(목~수)마다 따로
+// 12-21 사용자 "친구들끼리만 쓰는 사이트라 들어가면 바로 보이게, 코드 필요 없이" → 탭을 열면 공용 파티표(MAIN, 사용자가 만든 '빵야길드')가 바로 열림. ?party=는 다른 파티표용으로만 남김
 (() => {
 'use strict';
 const M = window.MVP;
@@ -164,6 +165,7 @@ function resetLeft() {
 }
 
 // ---------- 상태 ----------
+const MAIN = 'hU6RgSwjdd';   // 공용 파티표
 const P = { board: null, week: curWeek(), data: null, err: null, view: LS.get('partyView', 'day') === 'char' ? 'char' : 'day', edit: null, adding: false, loading: false, timer: null };
 const okImg = (u) => typeof u === 'string' && /^https:\/\/open\.api\.nexon\.com\//.test(u);
 const av = (m, s) => {
@@ -181,7 +183,7 @@ function toggleFav(n) {
 const favFirst = (list) => list.slice().sort((a, b) => (isFav(b.name) ? 1 : 0) - (isFav(a.name) ? 1 : 0));
 const members0 = () => (P.data && P.data.members) || [];
 const memOf = (n) => (P.data && P.data.members || []).find((m) => m.name === n) || null;
-function shareUrl() { return location.origin + location.pathname + '?party=' + encodeURIComponent(P.board); }
+function shareUrl() { return location.origin + location.pathname + (P.board === MAIN ? '' : '?party=' + encodeURIComponent(P.board)); }
 function remember(d) {
   const list = (LS.get('partyBoards', []) || []).filter((b) => b && b.id !== d.id);
   list.unshift({ id: d.id, name: d.name, at: Date.now() });
@@ -189,7 +191,7 @@ function remember(d) {
 }
 function setUrl() {
   const u = new URL(location.href);
-  if (P.board) u.searchParams.set('party', P.board); else u.searchParams.delete('party');
+  if (P.board && P.board !== MAIN) u.searchParams.set('party', P.board); else u.searchParams.delete('party');
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
 function boardFrom(text) {   // 링크나 아이디에서 파티표 아이디
@@ -204,7 +206,7 @@ async function load() {
   P.loading = true;
   try {
     const d = await api.rpc('party_get', { p_board: P.board, p_week: P.week });
-    if (!d) { P.err = '파티표를 찾을 수 없어요 (링크가 맞는지 확인해 주세요)'; P.data = null; LS.set('partyBoard', ''); }
+    if (!d) { P.err = P.board === MAIN ? '공용 파티표를 찾을 수 없어요' : '파티표를 찾을 수 없어요 (링크가 맞는지 확인해 주세요)'; P.data = null; }
     else { P.err = null; P.data = d; remember(d); }
   } catch (e) { P.err = e.message || '못 불러왔어요'; }
   P.loading = false;
@@ -247,14 +249,14 @@ function render() {
         ${isCur ? '' : '<button data-pa="wk" data-d="0">이번 주</button>'}
       </div>
     </div>
-    <div class="pt-sub">${isCur ? `초기화까지 ${resetLeft()} · ` : ''}링크를 아는 사람은 누구나 보고 고칠 수 있어요 · 다른 사람이 고친 건 20초 안에 보여요</div>
+    <div class="pt-sub">${isCur ? `초기화까지 ${resetLeft()} · ` : ''}${P.board === MAIN ? '사이트에 들어오는 친구 모두가 같이 보고 고치는 파티표예요' : '링크를 아는 사람은 누구나 보고 고칠 수 있어요'} · 다른 사람이 고친 건 20초 안에 보여요</div>
     <div class="pt-stats">
       <div class="pt-stat"><span>파티</span><b>${runs.length}</b></div>
       <div class="pt-stat good"><span>끝남</span><b>${nDone}</b></div>
       <div class="pt-stat warn"><span>남음</span><b>${runs.length - nDone}</b></div>
       <div class="pt-stat"><span>같이 가는 캐릭터</span><b>${nChars}</b></div>
       <div class="pt-acts">
-        <button class="pt-btn" data-pa="share">링크 복사</button>
+        ${P.board === MAIN ? '' : '<button class="pt-btn" data-pa="share">링크 복사</button>'}
         <button class="pt-btn" data-pa="kakao" ${runs.length ? '' : 'disabled'}>카톡용 글 복사</button>
         ${d.prev ? `<button class="pt-btn" data-pa="copyprev" title="지난주 파티 ${d.prev}개를 이번 주로 (끝남 표시는 지움, 이미 있는 건 건너뜀)">지난주 파티 가져오기</button>` : ''}
         <button class="pt-btn pri" data-pa="new">+ 파티 만들기</button>
@@ -457,8 +459,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.edit &
 // 시작: 주소의 ?party= → 마지막으로 연 파티표
 (() => {
   const q = boardFrom(new URLSearchParams(location.search).get('party') || '');
-  P.board = q || LS.get('partyBoard', '') || null;
-  if (P.board) { setUrl(); load(); poll(); }
+  P.board = q || MAIN;
+  setUrl(); load(); poll();
 })();
 
 window.MVPParty = { render, open: openBoard };
