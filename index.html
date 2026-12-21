@@ -3570,7 +3570,8 @@ function crLoad() {   // 1분마다 새로. 불러오는 중이면 그 약속을
   if (DEMO) { CR.rows = []; CR.g = ui.group; CR.at = Date.now(); return Promise.resolve(); }
   if (CR.p) return CR.p;
   const g = ui.group;
-  CR.p = api.select('char_rank', `select=*&world_group=eq.${encodeURIComponent(g)}&order=equip.desc&limit=1000`)
+  // 12-21: 랭킹 그룹은 서버가 캐릭터 월드로 정해서(일반 월드 = 1, 에오스·핼리오스 = 2) 위 월드 그룹과 상관없이 전부 보여 줌
+  CR.p = api.select('char_rank', `select=*&order=equip.desc&limit=1000`)
     .then((rows) => { CR.rows = rows || []; CR.g = g; CR.at = Date.now(); }).finally(() => { CR.p = null; });
   return CR.p;
 }
@@ -3603,7 +3604,8 @@ function weekLoad(k) {
   const o = CR.W[key] = { at: Date.now(), rows: c ? c.rows : null, p: null, err: null };
   if (DEMO) { o.rows = []; return o; }
   // week_rank_live (12-21): 끝점에 지금 정보(char_cache, 랭킹 1시간마다 갱신) — 사용자 "왜 경험치 같은 게 그대로인 것 같지"
-  o.p = api.rpc('week_rank_live', { p_from: R.from, p_to: R.to, p_group: Number(ui.group) })
+  // 주간 경험치·HEXA는 시세와 상관없어서 월드 그룹 상관없이 전부 (12-21)
+  o.p = api.rpc('week_rank_live', { p_from: R.from, p_to: R.to, p_group: null })
     .then((rows) => { o.rows = rows || []; o.last = o.rows.reduce((m, r) => (r.day1 || '') > m ? r.day1 : m, '');
       o.live = o.rows.reduce((m, r) => (r.live_at || '') > m ? r.live_at : m, '');
       if (!k && !o.live && o.last && o.last < R.to && new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 8) weekFill(); }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
@@ -3899,6 +3901,7 @@ function cpicOpen(o) {   // 캐릭터 그림 크게: o = { name, image, world, c
 function crOpen(name) {   // 랭킹에서 누르면 내 캐릭터 가치로
   ui.tab = 'toy'; ui.toySub = 'worth'; saveUi(); $('#cvName').value = name; render(); cvLoad(false); scrollTo(0, 0);
 }
+const cvGroupNote = (C0) => `랭킹은 ${/^(에오스|핼리오스)$/.test(C0.world || '') ? '에오스·핼리오스' : '일반 월드'} 시세로 계산해요 — 위 월드 그룹을 바꾸면 랭킹에 올라가요 (지금 값은 안 올림)`;
 function cvSubmit(C0, C, symM, hx) {   // 계산이 다 끝났을 때만 랭킹에 올림 (보정 곡선 + 이 캐릭터 템들의 경매장 거래까지 불러온 뒤)
   if (DEMO || !C0 || !FG.data.black) return;
   const ready = CAL.data && CAL.key === `${ui.group}|${COST_MODE}` && MK.g === ui.group && C.items.every((x) => x.slot === '예비 특수 반지' || MK.data.has(x.name));
@@ -3907,7 +3910,10 @@ function cvSubmit(C0, C, symM, hx) {   // 계산이 다 끝났을 때만 랭킹�
   const sig = [C0.name, ui.group, COST_MODE, Math.round(w.t / 1e7), Math.round(symM / 1e7), hx.fr, C.viewPreset || C0.presetNo].join('|');
   if (CV.sent === sig) return; CV.sent = sig;
   api.rpc('submit_char_rank', { p: { name: C0.name, equip: Math.round(w.t), symbol: Math.round(symM), frag: hx.fr, sol: hx.se, preset: C.viewPreset || C0.presetNo, world_group: Number(ui.group), cost_mode: COST_MODE } })
-    .then((r) => { if (r === 'ok' || r === 'too_soon') { CR.at = 0; CV.sentName = C0.name; const el = $('#cvRankNote'); if (el) el.textContent = '캐릭터 랭킹에 올라가 있어요'; } else CV.sent = null; }).catch(() => { CV.sent = null; });
+    .then((r) => { if (r === 'ok' || r === 'too_soon') { CR.at = 0; CV.sentName = C0.name; const el = $('#cvRankNote'); if (el) el.textContent = '캐릭터 랭킹에 올라가 있어요'; }
+      // 12-21: 랭킹 그룹은 캐릭터 월드로 정함(에오스·핼리오스 = 2, 나머지 = 1) — 다른 월드 그룹 시세로 본 값은 안 올림 (챌린저스 월드(3)로 연 9명이 랭킹에서 빠졌던 일)
+      else if (r === 'other_group') { CV.wrongGroup = C0.name; const el = $('#cvRankNote'); if (el) el.textContent = cvGroupNote(C0); }
+      else CV.sent = null; }).catch(() => { CV.sent = null; });
 }
 
 // ===== 내 캐릭터 가치: 장비(경매장·추정 시세) + 심볼 강화 메소 + HEXA(쓴 솔 에르다 조각 × 경매장 시세) =====
@@ -4047,7 +4053,7 @@ function cvRender() {
     <div class="hero"><div class="k">총 가치${eq == null || hxM == null ? ' (일부 계산 전)' : ''}</div><div><span class="v">${mesoT(total)}</span></div>
       <div class="cv-bar">${[[eq, 'var(--c-eq)', '장비'], [symM, 'var(--c-sym)', '심볼'], [hxM, 'var(--c-hx)', 'HEXA']].filter(([v]) => v > 0).map(([v, c, l]) => `<i style="width:${pct(v).toFixed(1)}%;background:${c}" title="${l} ${mesoC(v)} (${pct(v).toFixed(0)}%)"></i>`).join('')}</div>
       <div class="s" style="margin-top:4px">장비 ${pct(eq).toFixed(0)}% · 심볼 ${pct(symM).toFixed(0)}% · HEXA ${pct(hxM).toFixed(0)}%</div>
-      <div class="s" id="cvRankNote" style="margin-top:2px;opacity:.8">${CV.sentName === C0.name ? '캐릭터 랭킹에 올라가 있어요' : '계산이 끝나면 캐릭터 랭킹에 올라가요'}</div></div>
+      <div class="s" id="cvRankNote" style="margin-top:2px;opacity:.8">${CV.sentName === C0.name ? '캐릭터 랭킹에 올라가 있어요' : CV.wrongGroup === C0.name ? cvGroupNote(C0) : '계산이 끝나면 캐릭터 랭킹에 올라가요'}</div></div>
     ${tile('장비', 'var(--c-eq)', eq, (w ? `경매장 ${w.a}부위 · 추정 시세 ${w.b}부위` : '시세 불러오는 중') + (C.viewPreset ? ` · 프리셋 ${C.viewPreset}` : C0.presetNo && presetInfo(C0).length > 1 ? ` · 프리셋 ${C0.presetNo}` : '') + (extras.length ? ` + 다른 프리셋 ${extras.length}개` : ''))}
     ${tile('심볼', 'var(--c-sym)', symM, `강화에 쓴 메소 · 만렙까지 ${mesoC(symLeft)} 더`)}
     ${tile('HEXA', 'var(--c-hx)', hxM, (fp ? `조각 ${hx.fr.toLocaleString()}개 × ${mesoC(fp.p)}` : `조각 ${hx.fr.toLocaleString()}개 — 조각 시세를 넣어 주세요`) + `<br>만렙까지 솔 에르다 ${hx.rse.toLocaleString()} · 조각 ${hx.rfr.toLocaleString()}${fp ? ` (${mesoC(hx.rfr * fp.p)})` : ''}`)}
