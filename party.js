@@ -98,6 +98,11 @@ css.textContent = `
   .pt-boss i { font-style: normal; }
   .pt-boss img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .pt-boss img + i { display: none; }
+  .pt-rep { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: var(--accent-ink); background: var(--accent-soft); border-radius: 99px; padding: 1px 7px; }
+  .pt-rep.solo { background: none; border: 1px dashed var(--line); color: var(--sub); }
+  .pt-rbox { display: flex; flex-direction: column; gap: 6px; }
+  .pt-rbox .pt-chips { align-items: center; }
+  .pt-rbox .hint { font-size: 12px; color: var(--sub); }
   .pt-diff { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; border: 1px solid; }
   .pt-crow { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .pt-crow:last-child { border-bottom: 0; }
@@ -282,7 +287,7 @@ function render() {
       <div class="pt-acts">
         ${P.board === MAIN ? '' : '<button class="pt-btn" data-pa="share">링크 복사</button>'}
         <button class="pt-btn" data-pa="kakao" ${runs.length ? '' : 'disabled'}>카톡용 글 복사</button>
-        ${d.prev ? `<button class="pt-btn" data-pa="copyprev" title="지난주 파티 ${d.prev}개를 이번 주로 (끝남 표시는 지움, 이미 있는 건 건너뜀)">지난주 파티 가져오기</button>` : ''}
+        ${d.prev ? `<button class="pt-btn" data-pa="copyprev" title="지난주 파티 ${d.prev}개를 이번 주로 (끝남 표시는 지움, 이미 있는 건 건너뜀, 매주 반복은 빼고)">지난주 파티 가져오기</button>` : ''}
         <button class="pt-btn pri" data-pa="new">+ 파티 만들기</button>
       </div>
     </div>
@@ -319,7 +324,7 @@ function runHtml(r) {
   const ms = r.members || [];
   return `<article class="pt-run${r.done ? ' done' : ''}">
     <div class="top">${bossTile(r.boss)}
-      <button class="info" data-pa="edit" data-id="${r.id}" title="눌러서 고치기"><div class="bn">${esc(r.boss)}</div><div class="meta">${pill(r.diff)}<span>${r.time ? esc(r.time) : '시간 미정'}</span><span>· ${ms.length}명</span></div></button>
+      <button class="info" data-pa="edit" data-id="${r.id}" title="눌러서 고치기"><div class="bn">${esc(r.boss)}</div><div class="meta">${pill(r.diff)}<span>${r.time ? esc(r.time) : '시간 미정'}</span><span>· ${ms.length}명</span>${r.rep ? `<span class="pt-rep${r.solo ? ' solo' : ''}" title="${r.solo ? '매주 반복 — 이번 주만 따로 고친 칸' : '매주 반복'}">↻ 매주${r.solo ? '·이번 주만' : ''}</span>` : ''}</div></button>
       <button class="pt-donebtn${r.done ? ' on' : ''}" data-pa="done" data-id="${r.id}" aria-pressed="${!!r.done}">${r.done ? '✓ 끝남' : '끝남?'}</button></div>
     <div class="pt-mems">${ms.map((n) => { const m = memOf(n); return `<span class="pt-chip${m ? '' : ' gone'}">${av(m || { name: n }, true)}${esc(n)}</span>`; }).join('')}
       ${ms.length < maxOf(r.boss) ? `<button class="pt-slot" data-pa="edit" data-id="${r.id}">+ 자리 ${maxOf(r.boss) - ms.length}</button>` : ''}</div>
@@ -342,6 +347,11 @@ function charHtml(members, runs) {
     <div class="runs">${mine.length ? mine.map((r) => `<span class="${r.done ? 'done' : ''}">${DOW[r.day]} ${esc(mark(r.boss))} ${DSHORT[r.diff] || ''}${r.time ? ' ' + esc(r.time) : ''}</span>`).join('') : '<span class="muted" style="border:0;background:none">이번 주 파티 없음</span>'}</div>
     <div class="of">${mine.filter((r) => r.done).length} / ${mine.length} 끝남</div></div>`; }).join('')}</div>`;
 }
+function repHint(E) {
+  if (!E.repeat) return E.wasRep ? '저장하면 다음 주부터 안 나와요 (이번 주 파티는 남아요)' : '켜면 다음 주부터 같은 요일·시간·파티원으로 자동으로 들어가요';
+  if (!E.wasRep) return '이번 주부터 매주 같은 요일·시간·파티원으로 자동으로 들어가요 · 끝남 표시는 매주 새로';
+  return E.scope === 'this' ? '이 주 칸만 바뀌어요 — 그다음 주부터는 원래대로' : '이 주부터 앞으로 다 바뀌어요 (끝남 표시한 주·\'이번 주만\'으로 고친 주는 그대로)';
+}
 function editorHtml() {
   const E = P.edit, members = P.data.members || [];
   const bosses = BOSS.map(([n, diffs, , note]) => `<div class="pt-bcard${E.boss === n ? ' on' : ''}">${bossTile(n, 'm')}<div style="min-width:0"><div class="bn">${esc(n)}${note ? ` <small>· ${note}</small>` : ''}</div>
@@ -351,7 +361,7 @@ function editorHtml() {
   const mems = members.length ? favFirst(members).map((m) => { const on = E.members.includes(m.name); return `<button class="pt-tg${on ? ' on' : ''}" data-pe="mem" data-n="${esc(m.name)}" aria-pressed="${on}">${av(m, true)}${isFav(m.name) ? '<span class="fv" aria-label="즐겨찾기">★</span>' : ''}${esc(m.name)}</button>`; }).join('')
     : '<span class="muted">먼저 왼쪽 파티원에 캐릭터를 추가해 주세요</span>';
   const gone = E.members.filter((n) => !memOf(n));
-  const sum = E.boss ? `${E.boss} (${E.diff}) · ${DOW[E.day]}요일 ${md(addD(P.week, E.day))} ${E.time || '시간 미정'} · ${E.members.length}명${E.members.length ? ' — ' + E.members.join(', ') : ''}` : '보스와 난이도를 골라 주세요';
+  const sum = E.boss ? `${E.boss} (${E.diff}) · ${DOW[E.day]}요일 ${md(addD(P.week, E.day))} ${E.time || '시간 미정'} · ${E.members.length}명${E.members.length ? ' — ' + E.members.join(', ') : ''}${E.repeat ? ' · 매주 반복' : ''}` : '보스와 난이도를 골라 주세요';
   return `<div class="pt-modal" data-pe="bg" tabindex="-1" role="dialog" aria-modal="true" aria-label="${E.id ? '파티 고치기' : '파티 만들기'}">
     <div class="pt-sheet">
       <h2>${E.id ? '파티 고치기' : '파티 만들기'}</h2>
@@ -361,12 +371,15 @@ function editorHtml() {
           <div><h3>2. 요일</h3><div class="pt-chips">${days}</div></div>
           <div><label for="ptTime" style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">시간</label><input id="ptTime" type="time" value="${esc(E.time || '')}" data-pe="time"></div>
         </div>
+        <div class="pt-rbox"><div class="pt-chips"><button class="pt-tg day${E.repeat ? ' on' : ''}" data-pe="repeat" aria-pressed="${!!E.repeat}">↻ 매주 반복</button>
+          ${E.wasRep && E.repeat ? `<span class="hint" style="margin-left:6px">고친 내용을</span><button class="pt-tg day${E.scope !== 'this' ? ' on' : ''}" data-pe="scope" data-v="future" aria-pressed="${E.scope !== 'this'}">이번 주부터 계속</button><button class="pt-tg day${E.scope === 'this' ? ' on' : ''}" data-pe="scope" data-v="this" aria-pressed="${E.scope === 'this'}">이번 주만</button>` : ''}</div>
+          <div class="hint">${repHint(E)}</div></div>
         <div><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / ${maxOf(E.boss)} — 눌러서 넣고 빼기</span>${favIn.length && E.members.length < maxOf(E.boss) ? `<button class="pt-btn" data-pe="favall" style="min-height:30px;font-size:12px">★ 즐겨찾기 넣기 (${Math.min(favIn.length, maxOf(E.boss) - E.members.length)}명)</button>` : ''}</h3><div class="pt-chips">${mems}</div>
           ${E.members.length > maxOf(E.boss) ? `<div class="pt-sub" style="color:var(--bad);font-weight:700">${esc(eun(E.boss))} ${maxOf(E.boss)}명까지예요 — ${E.members.length - maxOf(E.boss)}명을 빼 주세요</div>` : ''}
           ${gone.length ? `<div class="pt-sub">파티원 목록에서 빠진 캐릭터: ${gone.map(esc).join(', ')} — 저장하려면 다시 추가하거나 이 파티에서 빼 주세요 <button class="pt-btn" data-pe="dropgone" style="min-height:28px">빼기</button></div>` : ''}</div>
       </div>
       <div class="pt-foot"><div class="sum">${esc(sum)}</div>
-        ${E.id ? '<button class="pt-btn bad" data-pe="del">파티 지우기</button>' : ''}
+        ${E.id ? (E.wasRep ? '<button class="pt-btn bad" data-pe="del">이번 주만 지우기</button><button class="pt-btn bad" data-pe="repend">반복 끝내기</button>' : '<button class="pt-btn bad" data-pe="del">파티 지우기</button>') : ''}
         <button class="pt-btn" data-pe="cancel">닫기</button>
         <button class="pt-btn pri" data-pe="save" ${E.boss && !E.saving ? '' : 'disabled'}>${E.saving ? '저장 중…' : '저장'}</button></div>
     </div></div>`;
@@ -386,6 +399,8 @@ function renderIntro(el) {
 }
 
 // ---------- 동작 ----------
+// 매주 반복 (12-21 사용자 "매주반복도 하나 넣어줘", party-v 6): 서버 party_repeat 틀 → party_get이 이번 주~70일 뒤 주를 열 때 칸을 만들어 넣음.
+// 고칠 때 '이번 주부터 계속'(틀까지) / '이번 주만'(solo), 지우기는 '이번 주만 지우기'(그 주 건너뜀) / '반복 끝내기'(이 주부터 지우고 틀 끝), 끄고 저장하면 다음 주부터 안 나옴
 function openBoard(id) { P.board = id; P.data = null; P.err = null; P.week = curWeek(); setUrl(); render(); load(); poll(); }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; }
@@ -413,7 +428,7 @@ async function addMembers(text) {
 }
 function newEdit(day) {
   const today = P.week === curWeek() ? (new Date(kstDay() + 'T00:00:00Z').getUTCDay() + 3) % 7 : 0;
-  P.edit = { id: null, boss: '', diff: '', day: day != null ? day : today, time: '21:00', members: [], fresh: true };
+  P.edit = { id: null, boss: '', diff: '', day: day != null ? day : today, time: '21:00', members: [], repeat: false, wasRep: false, scope: 'future', fresh: true };
 }
 async function saveEdit() {
   const E = P.edit; if (!E || !E.boss) return;
@@ -422,7 +437,7 @@ async function saveEdit() {
   if (E.members.length > maxOf(E.boss)) return toast(`${eun(E.boss)} ${maxOf(E.boss)}명까지예요`);
   E.saving = true; render();
   try {
-    await api.rpc('party_run_save', { p_board: P.board, p_run: { id: E.id, week: P.week, boss: E.boss, diff: E.diff, day: E.day, time: E.time || '', members: E.members } });
+    await api.rpc('party_run_save', { p_board: P.board, p_run: { id: E.id, week: P.week, boss: E.boss, diff: E.diff, day: E.day, time: E.time || '', members: E.members, repeat: !!E.repeat, scope: E.scope === 'this' ? 'this' : 'future' } });
     P.edit = null; toast('저장했어요');
   } catch (e) { E.saving = false; toast(e.message || '저장하지 못했어요'); }
   await load();
@@ -438,11 +453,14 @@ document.addEventListener('click', async (e) => {
     const t = $('#ptTime'); if (t) E.time = t.value;
     if (k === 'boss') { E.boss = pe.dataset.b; E.diff = pe.dataset.d; return render(); }
     if (k === 'day') { E.day = Number(pe.dataset.i); return render(); }
+    if (k === 'repeat') { E.repeat = !E.repeat; return render(); }
+    if (k === 'scope') { E.scope = pe.dataset.v === 'this' ? 'this' : 'future'; return render(); }
+    if (k === 'repend') { if (!confirm(`매주 반복을 끝낼까요?\n이번 주와 앞으로의 ${E.boss} (${E.diff}) 파티가 지워져요. 지난 주 기록은 남아요.`)) return; P.edit = null; return call('party_repeat_end', { p_id: E.id }, '반복을 끝냈어요').catch(() => {}); }
     if (k === 'mem') { const n = pe.dataset.n; if (E.members.includes(n)) E.members = E.members.filter((x) => x !== n); else if (E.members.length >= maxOf(E.boss)) toast(`${eun(E.boss || '파티')} ${maxOf(E.boss)}명까지예요`); else E.members.push(n); return render(); }
     if (k === 'favall') { for (const m of members0().filter((x) => isFav(x.name))) if (!E.members.includes(m.name) && E.members.length < maxOf(E.boss)) E.members.push(m.name); return render(); }
     if (k === 'dropgone') { E.members = E.members.filter((n) => memOf(n)); return render(); }
     if (k === 'save') return saveEdit();
-    if (k === 'del') { if (!confirm(`${E.boss} (${E.diff}) 파티를 지울까요?`)) return; P.edit = null; return call('party_run_del', { p_id: E.id }, '지웠어요').catch(() => {}); }
+    if (k === 'del') { if (!confirm(E.wasRep ? `이번 주 ${E.boss} (${E.diff}) 파티만 지울까요?\n다음 주부터는 계속 반복돼요.` : `${E.boss} (${E.diff}) 파티를 지울까요?`)) return; P.edit = null; return call('party_run_del', { p_id: E.id }, '지웠어요').catch(() => {}); }
     return;
   }
   const a = e.target.closest('[data-pa]'); if (!a) return;
@@ -454,12 +472,12 @@ document.addEventListener('click', async (e) => {
   if (k === 'view') { P.view = a.dataset.v; LS.set('partyView', P.view); return render(); }
   if (k === 'wk') { const dd = Number(a.dataset.d); P.week = dd ? addD(P.week, dd) : curWeek(); P.data = { ...P.data, runs: [], prev: 0 }; render(); return load(); }
   if (k === 'new') { newEdit(a.dataset.day != null ? Number(a.dataset.day) : null); return render(); }
-  if (k === 'edit') { const r = (P.data.runs || []).find((x) => String(x.id) === a.dataset.id); if (!r) return; P.edit = { id: r.id, boss: r.boss, diff: r.diff, day: r.day, time: r.time || '', members: [...(r.members || [])], fresh: true }; return render(); }
+  if (k === 'edit') { const r = (P.data.runs || []).find((x) => String(x.id) === a.dataset.id); if (!r) return; P.edit = { id: r.id, boss: r.boss, diff: r.diff, day: r.day, time: r.time || '', members: [...(r.members || [])], repeat: !!r.rep, wasRep: !!r.rep, scope: 'future', fresh: true }; return render(); }
   if (k === 'done') { const r = (P.data.runs || []).find((x) => String(x.id) === a.dataset.id); if (!r) return; r.done = !r.done; render(); return call('party_run_done', { p_id: r.id, p_done: r.done }).catch(() => {}); }
   if (k === 'memdel') { const n = a.dataset.n; if (!confirm(`${n}을(를) 파티원에서 뺄까요? (이미 짠 파티에는 이름이 남아요)`)) return; return call('party_member_del', { p_name: n }, '뺐어요').catch(() => {}); }
   if (k === 'share') { return toast(await copyText(shareUrl()) ? '링크를 복사했어요 — 친구에게 보내 주세요' : shareUrl()); }
   if (k === 'kakao') { return toast(await copyText(kakaoText()) ? '카톡에 붙여 넣을 글을 복사했어요' : '복사하지 못했어요'); }
-  if (k === 'copyprev') { if (!confirm(`지난주 파티 ${P.data.prev}개를 이 주로 가져올까요? (끝남 표시는 지우고, 이미 있는 파티는 건너뛰어요)`)) return; const n = await call('party_copy_week', { p_from: addD(P.week, -7), p_to: P.week }).catch(() => null); if (n != null) toast(n ? `${n}개 가져왔어요` : '가져올 새 파티가 없어요'); return; }
+  if (k === 'copyprev') { if (!confirm(`지난주 파티 ${P.data.prev}개를 이 주로 가져올까요? (끝남 표시는 지우고, 이미 있는 파티는 건너뛰어요. 매주 반복 파티는 알아서 들어가서 빼요)`)) return; const n = await call('party_copy_week', { p_from: addD(P.week, -7), p_to: P.week }).catch(() => null); if (n != null) toast(n ? `${n}개 가져왔어요` : '가져올 새 파티가 없어요'); return; }
   if (k === 'rename') { const nm = prompt('파티표 이름', P.data.name); if (nm == null || !nm.trim() || nm.trim() === P.data.name) return; return call('party_rename', { p_name: nm.trim() }, '이름을 바꿨어요').catch(() => {}); }
 });
 document.addEventListener('submit', async (e) => {
