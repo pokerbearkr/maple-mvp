@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="tools-v" content="13">
 <meta name="info-v" content="3">
+<meta name="party-v" content="1">
 <title>메이플 스펙로그</title>
 <meta name="description" content="메이플스토리 캐릭터 가치·주간 경험치/HEXA 랭킹·경험치 그래프·MVP작 효율과 스펙업 계산 도구">
 <meta property="og:site_name" content="메이플 스펙로그">
@@ -568,6 +569,7 @@
       <button data-tab="credit">크레딧</button>
       <button data-tab="info">캐릭터 정보</button>
       <button data-tab="crank">캐릭터 랭킹</button>
+      <button data-tab="party">보스 파티</button>
       <button data-tab="manage">상품 관리</button>
       <button data-tab="plan">목표 등급</button>
       <button data-tab="toy">장난감</button>
@@ -834,6 +836,7 @@
   <!-- 도구: tools.js를 처음 열 때 불러옴 -->
   <section id="tab-tools" hidden><div id="toolsRoot"><div class="card muted">도구를 불러오는 중…</div></div></section>
   <section id="tab-info" hidden><div id="infoRoot"><div class="card muted">캐릭터 정보를 불러오는 중…</div></div></section>
+  <section id="tab-party" hidden><div id="partyRoot"><div class="card muted">보스 파티를 불러오는 중…</div></div></section>
 
   <!-- 설정 -->
   <section id="tab-settings" hidden>
@@ -947,8 +950,9 @@ let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: fal
 const saveUi = () => LS.set('ui', ui);
 // 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
 if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
-if (!['rank', 'credit', 'info', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (!['rank', 'credit', 'info', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 if (new URLSearchParams(location.search).get('char')) ui.tab = 'info';   // ?char=이름 → 캐릭터 정보 탭
+if (new URLSearchParams(location.search).get('party')) ui.tab = 'party';   // ?party=아이디 → 보스 파티 탭 (party.js)
 
 // ---------------- 데이터 접근 ----------------
 const api = DEMO ? demoApi() : restApi();
@@ -1607,7 +1611,7 @@ async function act(fn, okMsg) {
 }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
-  for (const t of ['rank', 'credit', 'info', 'crank', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  for (const t of ['rank', 'credit', 'info', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
   $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
   renderRunStatus();
   if (ui.tab === 'rank') renderRank();
@@ -1618,6 +1622,8 @@ function render() {
   if (ui.tab === 'settings') renderSettings();
   if (ui.tab === 'tools') toolsOpen();
   if (ui.tab === 'info') infoOpen();
+  if (ui.tab === 'party') partyOpen();
+  else if (new URLSearchParams(location.search).has('party')) { const u = new URL(location.href); u.searchParams.delete('party'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
   if (ui.tab === 'toy') { toySubApply(); renderToy(); if (ui.toySub === 'worth') cvRender(); }
   calcUpdate();
 }
@@ -4603,6 +4609,16 @@ function toolsOpen() {
   document.head.appendChild(sc);
 }
 
+function partyOpen() {   // 보스 파티 탭 (party.js, 처음 열 때 불러옴)
+  if (window.MVPParty) return window.MVPParty.render();
+  if (partyOpen.loading) return;
+  partyOpen.loading = true;
+  const sc = document.createElement('script');
+  sc.src = 'party.js?v=' + (document.querySelector('meta[name="party-v"]')?.content || '1');
+  sc.onload = () => window.MVPParty && window.MVPParty.render();
+  sc.onerror = () => { partyOpen.loading = false; $('#partyRoot').innerHTML = '<div class="card"><b class="err">보스 파티를 못 불러왔어요. 새로고침해 보세요.</b></div>'; };
+  document.head.appendChild(sc);
+}
 function infoGo(name) {   // 다른 곳에서 캐릭터 정보 탭으로 바로 가기
   LS.set('infoName', name); ui.tab = 'info'; saveUi(); render(); scrollTo(0, 0);
   if (window.MVPInfo) window.MVPInfo.open(name);

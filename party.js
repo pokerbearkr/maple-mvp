@@ -1,0 +1,436 @@
+// 보스 파티 탭 — 링크를 아는 사람끼리 같이 보고 고치는 이번 주 보스 파티표 (12-21, 서버 party_* RPC)
+// 파티표 = 주소 ?party=아이디. 파티원은 넥슨에서 불러온 캐릭터(그림·직업·레벨), 파티는 주(목~수)마다 따로
+(() => {
+'use strict';
+const M = window.MVP;
+const { api, esc, toast, LS } = M;
+const $ = (s, el = document) => el.querySelector(s);
+const root = () => $('#partyRoot');
+
+const css = document.createElement('style');
+css.textContent = `
+  .pt-sr, #partyRoot .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pt-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pt-head .pt-title { font-size: 18px; font-weight: 800; margin-right: 4px; }
+  [data-theme="maple"] .pt-head .pt-title { font-family: var(--mfont); font-weight: 400; font-size: 20px; }
+  .pt-icon { border: 1px solid var(--line); background: var(--card); color: var(--sub); border-radius: 8px; width: 32px; height: 32px; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+  .pt-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+  .pt-seg button { border: 0; background: var(--card); color: var(--ink); padding: 6px 14px; cursor: pointer; font-weight: 600; }
+  .pt-seg button.on { background: var(--accent); color: #fff; }
+  [data-theme="maple"] .pt-seg button.on { background: #f6a33a; color: #3a2106; }
+  .pt-week { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+  .pt-week button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; min-width: 34px; height: 34px; cursor: pointer; font-weight: 700; padding: 0 10px; }
+  .pt-week .lbl { font-weight: 700; padding: 0 6px; font-variant-numeric: tabular-nums; }
+  .pt-sub { color: var(--sub); font-size: 13px; margin-top: 6px; }
+  .pt-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .pt-stat { border: 1px solid var(--line); background: var(--soft); border-radius: 10px; padding: 6px 12px; display: inline-flex; gap: 8px; align-items: baseline; }
+  .pt-stat span { font-size: 12px; color: var(--sub); }
+  .pt-stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  [data-theme="maple"] .pt-stat b { font-family: var(--mfont); font-weight: 400; }
+  .pt-stat.good b { color: var(--good); } .pt-stat.warn b { color: var(--accent-ink); }
+  .pt-acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .pt-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; min-height: 38px; padding: 0 12px; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+  .pt-btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  [data-theme="maple"] .pt-btn.pri { background: #f6a33a; border: 2px solid #b86a12; color: #3a2106; box-shadow: inset 0 3px 0 #ffd08a; font-family: var(--mfont); font-weight: 400; font-size: 15px; }
+  .pt-btn.bad { color: var(--bad); }
+  .pt-btn:disabled { opacity: .5; cursor: default; }
+  .pt-main { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .pt-side { flex: 1 1 260px; max-width: 320px; min-width: 0; }
+  .pt-body { flex: 999 1 560px; min-width: 0; }
+  .pt-add { display: flex; gap: 6px; }
+  .pt-add input { flex: 1; min-width: 0; }
+  .pt-roster { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .pt-wl { font-size: 12px; font-weight: 800; color: var(--sub); margin-top: 6px; }
+  .pt-mem { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+  .pt-mem .nm { font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pt-mem .sb { font-size: 12px; color: var(--sub); }
+  .pt-mem .cnt { margin-left: auto; font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .pt-mem .x { border: 0; background: none; color: var(--sub); cursor: pointer; font-size: 16px; width: 28px; height: 28px; border-radius: 6px; }
+  .pt-mem .x:hover { background: var(--line); color: var(--bad); }
+  .pt-av { position: relative; flex: none; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; background: var(--accent-soft); display: inline-grid; place-items: center; font-weight: 800; color: var(--accent-ink); }
+  .pt-av img { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; max-width: none; transform: translate(-50%, -56%); image-rendering: pixelated; }
+  .pt-av.s { width: 26px; height: 26px; border-radius: 50%; font-size: 12px; }
+  .pt-av.s img { width: 78px; height: 78px; }
+  .pt-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; align-items: start; }
+  .pt-day { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+  [data-theme="maple"] .pt-day { border: 2px solid #c19a55; box-shadow: 0 3px 0 #d8be8a; }
+  .pt-day.today { border-color: var(--accent); }
+  [data-theme="maple"] .pt-day.today { border-color: #f6a33a; }
+  .pt-dh { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; background: var(--soft); border-bottom: 1px solid var(--line); }
+  .pt-dh b { font-size: 17px; }
+  [data-theme="maple"] .pt-dh { background: #f3ddb0; border-bottom: 2px solid #c19a55; color: #4a2e0c; }
+  [data-theme="maple"] .pt-dh b { font-family: var(--mfont); font-weight: 400; font-size: 19px; }
+  .pt-day.past .pt-dh { opacity: .75; }
+  .pt-day.today .pt-dh { background: var(--hero); color: #fff; }
+  [data-theme="maple"] .pt-day.today .pt-dh { background: #6b3f17; color: #ffe7a8; }
+  .pt-dh .td { font-size: 11px; font-weight: 800; background: var(--accent); color: #fff; border-radius: 99px; padding: 1px 8px; }
+  [data-theme="maple"] .pt-dh .td { background: #f6a33a; color: #3a2106; }
+  .pt-dh .n { margin-left: auto; font-size: 12px; }
+  .pt-dl { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .pt-empty { border: 2px dashed var(--line); border-radius: 10px; padding: 10px; text-align: center; color: var(--sub); background: none; cursor: pointer; font-weight: 700; }
+  .pt-run { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); display: flex; flex-direction: column; gap: 8px; }
+  [data-theme="maple"] .pt-run { border: 2px solid #e0c185; background: #fff; box-shadow: 0 2px 0 #ead6aa; }
+  .pt-run.done { background: color-mix(in srgb, var(--good) 8%, var(--card)); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+  .pt-run .top { display: flex; gap: 10px; align-items: center; }
+  .pt-run .info { flex: 1; min-width: 0; cursor: pointer; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+  .pt-run .bn { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-theme="maple"] .pt-run .bn { font-family: var(--mfont); font-weight: 400; font-size: 18px; }
+  .pt-run .meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-top: 3px; }
+  .pt-donebtn { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--sub); border-radius: 10px; min-height: 34px; padding: 0 10px; cursor: pointer; font-weight: 800; font-size: 13px; }
+  .pt-donebtn.on { background: color-mix(in srgb, var(--good) 15%, var(--card)); color: var(--good); border-color: var(--good); }
+  .pt-mems { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pt-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 2px; border-radius: 99px; border: 1px solid var(--line); background: var(--soft); font-size: 13px; font-weight: 700; }
+  .pt-chip.gone { opacity: .55; }
+  .pt-slot { border: 2px dashed var(--line); background: none; color: var(--sub); border-radius: 99px; padding: 0 10px; min-height: 30px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .pt-boss { flex: none; width: 50px; height: 50px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px;
+    background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.2), rgba(255,255,255,0) 45%), var(--c, #6b3f17); border: 2px solid rgba(0,0,0,.25); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
+  [data-theme="maple"] .pt-boss { font-family: var(--mfont); font-weight: 400; font-size: 18px; }
+  .pt-boss.m { width: 42px; height: 42px; font-size: 15px; border-radius: 10px; }
+  .pt-diff { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; border: 1px solid; }
+  .pt-crow { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .pt-crow:last-child { border-bottom: 0; }
+  .pt-crow .who { width: 170px; min-width: 0; display: flex; gap: 8px; align-items: center; }
+  .pt-crow .runs { flex: 1 1 260px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .pt-crow .runs span { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--soft); }
+  .pt-crow .runs span.done { color: var(--good); border-color: var(--good); }
+  .pt-crow .of { font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .pt-modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
+  .pt-sheet { background: var(--card); color: var(--ink); border-radius: 14px; width: min(920px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  [data-theme="maple"] .pt-sheet { border: 2px solid #8e6430; }
+  .pt-sheet > h2 { margin: 0; padding: 12px 16px; font-size: 18px; border-bottom: 1px solid var(--line); }
+  [data-theme="maple"] .pt-sheet > h2 { font-family: var(--mfont); font-weight: 400; background: #ebc77a; color: #4a2e0c; border-bottom: 2px solid #c19a55; border-radius: 12px 12px 0 0; }
+  .pt-sb { padding: 14px 16px; display: flex; flex-direction: column; gap: 16px; }
+  .pt-sb h3 { margin: 0 0 8px; font-size: 14px; }
+  .pt-bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .pt-bcard { display: flex; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  .pt-bcard.on { border-color: var(--accent); background: var(--accent-soft); }
+  .pt-bcard .bn { font-weight: 800; font-size: 14px; }
+  .pt-bcard .bn small { font-weight: 400; color: var(--sub); font-size: 11px; }
+  .pt-dps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .pt-dp { min-height: 28px; padding: 0 9px; border-radius: 99px; font-size: 12px; font-weight: 800; border: 2px solid; cursor: pointer; }
+  .pt-dp.on { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--ink); }
+  .pt-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pt-tg { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 11px 0 4px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-weight: 700; font-size: 13px; }
+  .pt-tg.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .pt-tg.day { padding: 0 12px; }
+  .pt-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: center; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--card); border-radius: 0 0 14px 14px; }
+  .pt-foot .sum { flex: 1; min-width: 200px; font-size: 13px; color: var(--sub); }
+  .pt-intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .pt-intro .row { display: flex; gap: 6px; margin-top: 8px; }
+  .pt-intro .row input { flex: 1; min-width: 0; }
+  .pt-recent { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .pt-recent a { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--ink); background: var(--soft); }
+  @media (max-width: 640px) { .pt-week { margin-left: 0; } .pt-acts { margin-left: 0; } .pt-side { max-width: none; } .pt-crow .who { width: 100%; } }
+`;
+document.head.appendChild(css);
+
+// ---------- 보스 · 난이도 (2026-06 업데이트 결정석 판매가 표의 주간 보스, 검은 마법사는 월 1회) ----------
+const DIFF = {   // [배경, 글자, 테두리]
+  '이지': ['#ECE6DA', '#4F473C', '#CFC3AE'], '노멀': ['#D5EEF3', '#0E4F5C', '#8CC9D6'], '하드': ['#FCDDE3', '#86152E', '#E99AAA'],
+  '카오스': ['#3B2452', '#F6DC93', '#3B2452'], '익스트림': ['#231414', '#FF9C8C', '#231414'],
+};
+const DSHORT = { '이지': 'E', '노멀': 'N', '하드': 'H', '카오스': 'C', '익스트림': 'X' };
+const BOSS = [
+  ['스우', ['노멀', '하드', '익스트림'], '#5C6B8A'], ['데미안', ['노멀', '하드'], '#7A3B3B'], ['가디언 엔젤 슬라임', ['노멀', '카오스'], '#2C6A51'],
+  ['루시드', ['이지', '노멀', '하드'], '#734796'], ['윌', ['이지', '노멀', '하드'], '#4A6FA8'], ['더스크', ['노멀', '카오스'], '#5A4A3A'],
+  ['진 힐라', ['노멀', '하드'], '#9A3B6A'], ['듄켈', ['노멀', '하드'], '#3B5A4A'], ['선택받은 세렌', ['노멀', '하드', '익스트림'], '#7E5A16'],
+  ['감시자 칼로스', ['이지', '노멀', '카오스', '익스트림'], '#2E6A8A'], ['최초의 대적자', ['이지', '노멀', '하드', '익스트림'], '#8A2E2E'], ['카링', ['이지', '노멀', '하드', '익스트림'], '#6A3A8A'],
+  ['찬란한 흉성', ['노멀', '하드'], '#8A4A1C'], ['림보', ['노멀', '하드'], '#3A3A5C'], ['발드릭스', ['노멀', '하드'], '#4A6524'],
+  ['유피테르', ['노멀', '하드'], '#2E5C9A'], ['검은 마법사', ['하드', '익스트림'], '#2A1A2E', '월 1회'],
+];
+const BT = Object.fromEntries(BOSS.map((b) => [b[0], b[2]]));
+const mark = (n) => n.replace(/^(선택받은|감시자|최초의|찬란한|가디언 엔젤|진|검은) /, '').slice(0, 2);
+const bossTile = (n, cls = '') => `<span class="pt-boss ${cls}" style="--c:${BT[n] || '#6b3f17'}" aria-hidden="true">${esc(mark(n))}</span>`;
+const pill = (d) => { const c = DIFF[d] || DIFF['노멀']; return `<span class="pt-diff" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${esc(d)}</span>`; };
+const DOW = ['목', '금', '토', '일', '월', '화', '수'];
+
+// ---------- 날짜 (서울 시각, 주 = 목요일 0시 ~ 수요일) ----------
+const kstDay = (t = Date.now()) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const thuOf = (d) => addD(d, -((new Date(d + 'T00:00:00Z').getUTCDay() - 4 + 7) % 7));
+const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const curWeek = () => thuOf(kstDay());
+function resetLeft() {
+  const next = Date.parse(addD(curWeek(), 7) + 'T00:00:00+09:00'), ms = Math.max(0, next - Date.now());
+  const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
+  return d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`;
+}
+
+// ---------- 상태 ----------
+const P = { board: null, week: curWeek(), data: null, err: null, view: LS.get('partyView', 'day') === 'char' ? 'char' : 'day', edit: null, adding: false, loading: false, timer: null };
+const okImg = (u) => typeof u === 'string' && /^https:\/\/open\.api\.nexon\.com\//.test(u);
+const av = (m, s) => {
+  const n = m && m.name || '?';
+  return `<span class="pt-av${s ? ' s' : ''}" aria-hidden="true">${m && okImg(m.image) ? `<img src="${esc(m.image)}" alt="" loading="lazy">` : esc(n[0])}</span>`;
+};
+const memOf = (n) => (P.data && P.data.members || []).find((m) => m.name === n) || null;
+function shareUrl() { return location.origin + location.pathname + '?party=' + encodeURIComponent(P.board); }
+function remember(d) {
+  const list = (LS.get('partyBoards', []) || []).filter((b) => b && b.id !== d.id);
+  list.unshift({ id: d.id, name: d.name, at: Date.now() });
+  LS.set('partyBoards', list.slice(0, 8)); LS.set('partyBoard', d.id);
+}
+function setUrl() {
+  const u = new URL(location.href);
+  if (P.board) u.searchParams.set('party', P.board); else u.searchParams.delete('party');
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+function boardFrom(text) {   // 링크나 아이디에서 파티표 아이디
+  const t = String(text || '').trim(); if (!t) return '';
+  try { const u = new URL(t); const p = u.searchParams.get('party'); if (p) return p; } catch { /* 링크가 아님 */ }
+  const m = t.match(/party=([A-Za-z0-9]{6,20})/); if (m) return m[1];
+  return /^[A-Za-z0-9]{6,20}$/.test(t) ? t : '';
+}
+
+async function load() {
+  if (!P.board) return render();
+  P.loading = true;
+  try {
+    const d = await api.rpc('party_get', { p_board: P.board, p_week: P.week });
+    if (!d) { P.err = '파티표를 찾을 수 없어요 (링크가 맞는지 확인해 주세요)'; P.data = null; LS.set('partyBoard', ''); }
+    else { P.err = null; P.data = d; remember(d); }
+  } catch (e) { P.err = e.message || '못 불러왔어요'; }
+  P.loading = false;
+  render();
+}
+async function call(fn, args, okMsg) {
+  try { const r = await api.rpc(fn, { p_board: P.board, ...args }); if (okMsg) toast(okMsg); await load(); return r; }
+  catch (e) { toast(e.message || '실패했어요'); await load(); throw e; }
+}
+function poll() {   // 다른 사람이 고친 걸 20초마다 확인 (탭을 보고 있을 때만)
+  clearInterval(P.timer);
+  P.timer = setInterval(async () => {
+    if (!P.board || !P.data || P.edit || document.hidden || M.ui.tab !== 'party') return;
+    try { const rev = await api.rpc('party_rev', { p_board: P.board }); if (rev != null && Number(rev) !== Number(P.data.rev)) load(); } catch { /* 다음에 */ }
+  }, 20000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P.board && M.ui.tab === 'party' && !P.edit) load(); });
+
+// ---------- 화면 ----------
+function render() {
+  const el = root(); if (!el) return;
+  const ms = $('.pt-modal', el), keep = ms ? ms.scrollTop : 0;
+  if (!P.board || (P.err && !P.data)) return renderIntro(el);
+  if (!P.data) { el.innerHTML = '<div class="card muted">파티표를 불러오는 중…</div>'; return; }
+  const d = P.data, runs = d.runs || [], members = d.members || [];
+  const isCur = P.week === curWeek(), today = isCur ? (new Date(kstDay() + 'T00:00:00Z').getUTCDay() + 3) % 7 : -1;
+  const nDone = runs.filter((r) => r.done).length, nChars = new Set(runs.flatMap((r) => r.members || [])).size;
+  const wkLbl = `${md(P.week)}(목) ~ ${md(addD(P.week, 6))}(수)`;
+  const weekName = isCur ? '이번 주' : P.week < curWeek() ? (P.week === addD(curWeek(), -7) ? '지난주' : '지난 주') : (P.week === addD(curWeek(), 7) ? '다음 주' : '다음 주 이후');
+  el.innerHTML = `
+  <div class="card">
+    <div class="pt-head">
+      <span class="pt-title">${esc(d.name)}</span>
+      <button class="pt-icon" data-pa="rename" title="파티표 이름 바꾸기" aria-label="파티표 이름 바꾸기"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11.5V13h1.5l7.4-7.4-1.5-1.5L3 11.5zM12.7 4.8l-1.5-1.5 1-1 1.5 1.5-1 1z" fill="currentColor"></path></svg></button>
+      <div class="pt-seg" role="group" aria-label="보기"><button data-pa="view" data-v="day" class="${P.view === 'day' ? 'on' : ''}" aria-pressed="${P.view === 'day'}">요일별</button><button data-pa="view" data-v="char" class="${P.view === 'char' ? 'on' : ''}" aria-pressed="${P.view === 'char'}">캐릭터별</button></div>
+      <div class="pt-week">
+        <button data-pa="wk" data-d="-7" aria-label="지난주">◀</button>
+        <span class="lbl">${weekName} · ${wkLbl}</span>
+        <button data-pa="wk" data-d="7" aria-label="다음 주">▶</button>
+        ${isCur ? '' : '<button data-pa="wk" data-d="0">이번 주</button>'}
+      </div>
+    </div>
+    <div class="pt-sub">${isCur ? `초기화까지 ${resetLeft()} · ` : ''}링크를 아는 사람은 누구나 보고 고칠 수 있어요 · 다른 사람이 고친 건 20초 안에 보여요</div>
+    <div class="pt-stats">
+      <div class="pt-stat"><span>파티</span><b>${runs.length}</b></div>
+      <div class="pt-stat good"><span>끝남</span><b>${nDone}</b></div>
+      <div class="pt-stat warn"><span>남음</span><b>${runs.length - nDone}</b></div>
+      <div class="pt-stat"><span>같이 가는 캐릭터</span><b>${nChars}</b></div>
+      <div class="pt-acts">
+        <button class="pt-btn" data-pa="share">링크 복사</button>
+        <button class="pt-btn" data-pa="kakao" ${runs.length ? '' : 'disabled'}>카톡용 글 복사</button>
+        ${d.prev ? `<button class="pt-btn" data-pa="copyprev" title="지난주 파티 ${d.prev}개를 이번 주로 (끝남 표시는 지움, 이미 있는 건 건너뜀)">지난주 파티 가져오기</button>` : ''}
+        <button class="pt-btn pri" data-pa="new">+ 파티 만들기</button>
+      </div>
+    </div>
+  </div>
+  <div class="pt-main">
+    <aside class="pt-side card">
+      <h2 style="margin-top:0">파티원 <span class="muted" style="font-size:12px;font-family:inherit">${members.length}명</span></h2>
+      <form class="pt-add" data-pa="addform"><label for="ptAdd" class="sr">캐릭터 이름</label><input id="ptAdd" placeholder="캐릭터 이름 (여러 명은 쉼표로)" autocomplete="off" ${P.adding ? 'disabled' : ''}><button class="pt-btn pri" ${P.adding ? 'disabled' : ''}>${P.adding ? '불러오는 중…' : '추가'}</button></form>
+      <div class="pt-sub">넥슨에서 그림·직업·레벨을 불러와서 넣어요</div>
+      <div class="pt-roster">${rosterHtml(members, runs)}</div>
+    </aside>
+    <section class="pt-body">${P.view === 'char' ? charHtml(members, runs) : daysHtml(runs, today)}</section>
+  </div>
+  ${P.edit ? editorHtml() : ''}`;
+  if (P.edit) { const s = $('.pt-modal', el); if (s) { if (P.edit.fresh) { P.edit.fresh = false; s.focus(); } else s.scrollTop = keep; } }
+  document.body.style.overflow = P.edit ? 'hidden' : '';
+}
+function rosterHtml(members, runs) {
+  if (!members.length) return '<div class="muted" style="font-size:13px">아직 파티원이 없어요. 위에 캐릭터 이름을 넣어 주세요.</div>';
+  const cnt = (n) => runs.filter((r) => (r.members || []).includes(n)).length;
+  const worlds = [...new Set(members.map((m) => m.world || '기타'))];
+  return worlds.map((w) => `<div class="pt-wl">${esc(w)}</div>` + members.filter((m) => (m.world || '기타') === w).map((m) => `
+    <div class="pt-mem">${av(m)}<div style="min-width:0"><div class="nm">${esc(m.name)}</div><div class="sb">${esc(m.cls || '')}${m.level ? ' · Lv.' + m.level : ''}</div></div>
+      <span class="cnt">보스 ${cnt(m.name)}</span><button class="x" data-pa="memdel" data-n="${esc(m.name)}" aria-label="${esc(m.name)} 빼기" title="파티원에서 빼기">×</button></div>`).join('')).join('');
+}
+function runHtml(r) {
+  const ms = r.members || [];
+  return `<article class="pt-run${r.done ? ' done' : ''}">
+    <div class="top">${bossTile(r.boss)}
+      <button class="info" data-pa="edit" data-id="${r.id}" title="눌러서 고치기"><div class="bn">${esc(r.boss)}</div><div class="meta">${pill(r.diff)}<span>${r.time ? esc(r.time) : '시간 미정'}</span><span>· ${ms.length}명</span></div></button>
+      <button class="pt-donebtn${r.done ? ' on' : ''}" data-pa="done" data-id="${r.id}" aria-pressed="${!!r.done}">${r.done ? '✓ 끝남' : '끝남?'}</button></div>
+    <div class="pt-mems">${ms.map((n) => { const m = memOf(n); return `<span class="pt-chip${m ? '' : ' gone'}">${av(m || { name: n }, true)}${esc(n)}</span>`; }).join('')}
+      ${ms.length < 6 ? `<button class="pt-slot" data-pa="edit" data-id="${r.id}">+ 자리 ${6 - ms.length}</button>` : ''}</div>
+  </article>`;
+}
+function daysHtml(runs, today) {
+  return `<div class="pt-days">${DOW.map((dw, i) => {
+    const date = addD(P.week, i), rs = runs.filter((r) => r.day === i);
+    const cls = i === today ? ' today' : (P.week < curWeek() || (today >= 0 && i < today)) ? ' past' : '';
+    return `<div class="pt-day${cls}"><div class="pt-dh"><b>${dw}</b><span>${md(date)}</span>${i === today ? '<span class="td">오늘</span>' : ''}<span class="n">${rs.length ? '파티 ' + rs.length : ''}</span></div>
+      <div class="pt-dl">${rs.map(runHtml).join('')}<button class="pt-empty" data-pa="new" data-day="${i}">+ ${dw}요일 파티</button></div></div>`;
+  }).join('')}</div>`;
+}
+function charHtml(members, runs) {
+  const names = [...new Set([...members.map((m) => m.name), ...runs.flatMap((r) => r.members || [])])];
+  const rows = names.map((n) => ({ n, mine: runs.filter((r) => (r.members || []).includes(n)) })).sort((a, b) => b.mine.length - a.mine.length);
+  if (!rows.length) return '<div class="card muted">파티원과 파티를 넣으면 캐릭터마다 이번 주 일정이 보여요.</div>';
+  return `<div class="card">${rows.map(({ n, mine }) => { const m = memOf(n); return `<div class="pt-crow">
+    <div class="who">${av(m || { name: n })}<div style="min-width:0"><div style="font-weight:800">${esc(n)}</div><div class="muted" style="font-size:12px">${m ? esc(m.cls || '') + (m.level ? ' · Lv.' + m.level : '') : '파티원 목록에 없음'}</div></div></div>
+    <div class="runs">${mine.length ? mine.map((r) => `<span class="${r.done ? 'done' : ''}">${DOW[r.day]} ${esc(mark(r.boss))} ${DSHORT[r.diff] || ''}${r.time ? ' ' + esc(r.time) : ''}</span>`).join('') : '<span class="muted" style="border:0;background:none">이번 주 파티 없음</span>'}</div>
+    <div class="of">${mine.filter((r) => r.done).length} / ${mine.length} 끝남</div></div>`; }).join('')}</div>`;
+}
+function editorHtml() {
+  const E = P.edit, members = P.data.members || [];
+  const bosses = BOSS.map(([n, diffs, , note]) => `<div class="pt-bcard${E.boss === n ? ' on' : ''}">${bossTile(n, 'm')}<div style="min-width:0"><div class="bn">${esc(n)}${note ? ` <small>· ${note}</small>` : ''}</div>
+    <div class="pt-dps">${diffs.map((d) => { const c = DIFF[d], on = E.boss === n && E.diff === d; return `<button class="pt-dp${on ? ' on' : ''}" data-pe="boss" data-b="${esc(n)}" data-d="${d}" aria-pressed="${on}" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${d}</button>`; }).join('')}</div></div></div>`).join('');
+  const days = DOW.map((dw, i) => `<button class="pt-tg day${E.day === i ? ' on' : ''}" data-pe="day" data-i="${i}" aria-pressed="${E.day === i}">${dw} ${md(addD(P.week, i))}</button>`).join('');
+  const mems = members.length ? members.map((m) => { const on = E.members.includes(m.name); return `<button class="pt-tg${on ? ' on' : ''}" data-pe="mem" data-n="${esc(m.name)}" aria-pressed="${on}">${av(m, true)}${esc(m.name)}</button>`; }).join('')
+    : '<span class="muted">먼저 왼쪽 파티원에 캐릭터를 추가해 주세요</span>';
+  const gone = E.members.filter((n) => !memOf(n));
+  const sum = E.boss ? `${E.boss} (${E.diff}) · ${DOW[E.day]}요일 ${md(addD(P.week, E.day))} ${E.time || '시간 미정'} · ${E.members.length}명${E.members.length ? ' — ' + E.members.join(', ') : ''}` : '보스와 난이도를 골라 주세요';
+  return `<div class="pt-modal" data-pe="bg" tabindex="-1" role="dialog" aria-modal="true" aria-label="${E.id ? '파티 고치기' : '파티 만들기'}">
+    <div class="pt-sheet">
+      <h2>${E.id ? '파티 고치기' : '파티 만들기'}</h2>
+      <div class="pt-sb">
+        <div><h3>1. 보스 · 난이도</h3><div class="pt-bgrid">${bosses}</div></div>
+        <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end">
+          <div><h3>2. 요일</h3><div class="pt-chips">${days}</div></div>
+          <div><label for="ptTime" style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">시간</label><input id="ptTime" type="time" value="${esc(E.time || '')}" data-pe="time"></div>
+        </div>
+        <div><h3>3. 파티원 <span class="muted" style="font-weight:400;font-size:12px">${E.members.length} / 6 — 눌러서 넣고 빼기</span></h3><div class="pt-chips">${mems}</div>
+          ${gone.length ? `<div class="pt-sub">파티원 목록에서 빠진 캐릭터: ${gone.map(esc).join(', ')} — 저장하려면 다시 추가하거나 이 파티에서 빼 주세요 <button class="pt-btn" data-pe="dropgone" style="min-height:28px">빼기</button></div>` : ''}</div>
+      </div>
+      <div class="pt-foot"><div class="sum">${esc(sum)}</div>
+        ${E.id ? '<button class="pt-btn bad" data-pe="del">파티 지우기</button>' : ''}
+        <button class="pt-btn" data-pe="cancel">닫기</button>
+        <button class="pt-btn pri" data-pe="save" ${E.boss && !E.saving ? '' : 'disabled'}>${E.saving ? '저장 중…' : '저장'}</button></div>
+    </div></div>`;
+}
+function renderIntro(el) {
+  const recent = (LS.get('partyBoards', []) || []).filter((b) => b && b.id);
+  el.innerHTML = `<div class="card">
+    <h2 style="margin-top:0">보스 파티</h2>
+    <p class="muted" style="margin:0 0 12px">친구들과 같이 보고 고치는 이번 주 보스 파티표예요. 파티표를 만들고 링크를 보내면, 링크를 아는 사람은 누구나 같은 파티표를 보고 고칠 수 있어요.</p>
+    ${P.err ? `<p style="color:var(--bad);margin:0 0 12px">${esc(P.err)}</p>` : ''}
+    <div class="pt-intro">
+      <form data-pa="newboard"><b>새 파티표 만들기</b><div class="row"><label for="ptNew" class="sr">파티표 이름</label><input id="ptNew" placeholder="이름 (예: 빵야 길드 보스)" maxlength="30"><button class="pt-btn pri">만들기</button></div></form>
+      <form data-pa="openboard"><b>받은 링크로 열기</b><div class="row"><label for="ptOpen" class="sr">파티표 링크</label><input id="ptOpen" placeholder="링크나 파티표 코드 붙여넣기"><button class="pt-btn">열기</button></div></form>
+    </div>
+    ${recent.length ? `<div style="margin-top:16px"><b>최근 연 파티표</b><div class="pt-recent">${recent.map((b) => `<a href="?party=${encodeURIComponent(b.id)}" data-pa="recent" data-id="${esc(b.id)}"><span>${esc(b.name || b.id)}</span><span class="muted">${esc(b.id)}</span></a>`).join('')}</div></div>` : ''}
+  </div>`;
+}
+
+// ---------- 동작 ----------
+function openBoard(id) { P.board = id; P.data = null; P.err = null; P.week = curWeek(); setUrl(); render(); load(); poll(); }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 안 됨 */ } ta.remove(); return ok; }
+}
+function kakaoText() {
+  const d = P.data, runs = (d.runs || []).slice().sort((a, b) => a.day - b.day || String(a.time || '99').localeCompare(String(b.time || '99')));
+  const lines = [`[${d.name}] ${md(P.week)}(목)~${md(addD(P.week, 6))}(수) 보스 파티`];
+  for (const r of runs) lines.push(`${DOW[r.day]} ${md(addD(P.week, r.day))} ${r.time || '시간 미정'} ${r.boss}(${r.diff}) — ${(r.members || []).join(', ') || '파티원 없음'}${r.done ? ' [끝]' : ''}`);
+  lines.push('', shareUrl());
+  return lines.join('\n');
+}
+async function addMembers(text) {
+  const names = [...new Set(String(text).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))].slice(0, 10);
+  if (!names.length) return;
+  P.adding = true; render();
+  const bad = [];
+  for (const n of names) {
+    try { const c = await M.charFetch(n); await api.rpc('party_member_add', { p_board: P.board, p_name: c.name || n }); }
+    catch (e) { bad.push(`${n}: ${e.message || '실패'}`); }
+  }
+  P.adding = false;
+  if (bad.length) toast(bad.join(' / ')); else toast(names.length > 1 ? `${names.length}명 추가했어요` : `${names[0]} 추가했어요`);
+  await load();
+}
+function newEdit(day) {
+  const today = P.week === curWeek() ? (new Date(kstDay() + 'T00:00:00Z').getUTCDay() + 3) % 7 : 0;
+  P.edit = { id: null, boss: '', diff: '', day: day != null ? day : today, time: '21:00', members: [], fresh: true };
+}
+async function saveEdit() {
+  const E = P.edit; if (!E || !E.boss) return;
+  const t = $('#ptTime'); if (t) E.time = t.value;
+  if (E.members.some((n) => !memOf(n))) return toast('파티원 목록에 없는 캐릭터가 있어요');
+  E.saving = true; render();
+  try {
+    await api.rpc('party_run_save', { p_board: P.board, p_run: { id: E.id, week: P.week, boss: E.boss, diff: E.diff, day: E.day, time: E.time || '', members: E.members } });
+    P.edit = null; toast('저장했어요');
+  } catch (e) { E.saving = false; toast(e.message || '저장하지 못했어요'); }
+  await load();
+}
+
+document.addEventListener('click', async (e) => {
+  const el = root(); if (!el || !el.contains(e.target)) return;
+  const pe = e.target.closest('[data-pe]');
+  if (pe && P.edit) {
+    const E = P.edit, k = pe.dataset.pe;
+    if (k === 'bg' && e.target === pe) { P.edit = null; return render(); }
+    if (k === 'cancel') { P.edit = null; return render(); }
+    const t = $('#ptTime'); if (t) E.time = t.value;
+    if (k === 'boss') { E.boss = pe.dataset.b; E.diff = pe.dataset.d; return render(); }
+    if (k === 'day') { E.day = Number(pe.dataset.i); return render(); }
+    if (k === 'mem') { const n = pe.dataset.n; if (E.members.includes(n)) E.members = E.members.filter((x) => x !== n); else if (E.members.length >= 6) toast('파티는 6명까지예요'); else E.members.push(n); return render(); }
+    if (k === 'dropgone') { E.members = E.members.filter((n) => memOf(n)); return render(); }
+    if (k === 'save') return saveEdit();
+    if (k === 'del') { if (!confirm(`${E.boss} (${E.diff}) 파티를 지울까요?`)) return; P.edit = null; return call('party_run_del', { p_id: E.id }, '지웠어요').catch(() => {}); }
+    return;
+  }
+  const a = e.target.closest('[data-pa]'); if (!a) return;
+  const k = a.dataset.pa;
+  if (k === 'recent') { e.preventDefault(); return openBoard(a.dataset.id); }
+  if (k === 'view') { P.view = a.dataset.v; LS.set('partyView', P.view); return render(); }
+  if (k === 'wk') { const dd = Number(a.dataset.d); P.week = dd ? addD(P.week, dd) : curWeek(); P.data = { ...P.data, runs: [], prev: 0 }; render(); return load(); }
+  if (k === 'new') { newEdit(a.dataset.day != null ? Number(a.dataset.day) : null); return render(); }
+  if (k === 'edit') { const r = (P.data.runs || []).find((x) => String(x.id) === a.dataset.id); if (!r) return; P.edit = { id: r.id, boss: r.boss, diff: r.diff, day: r.day, time: r.time || '', members: [...(r.members || [])], fresh: true }; return render(); }
+  if (k === 'done') { const r = (P.data.runs || []).find((x) => String(x.id) === a.dataset.id); if (!r) return; r.done = !r.done; render(); return call('party_run_done', { p_id: r.id, p_done: r.done }).catch(() => {}); }
+  if (k === 'memdel') { const n = a.dataset.n; if (!confirm(`${n}을(를) 파티원에서 뺄까요? (이미 짠 파티에는 이름이 남아요)`)) return; return call('party_member_del', { p_name: n }, '뺐어요').catch(() => {}); }
+  if (k === 'share') { return toast(await copyText(shareUrl()) ? '링크를 복사했어요 — 친구에게 보내 주세요' : shareUrl()); }
+  if (k === 'kakao') { return toast(await copyText(kakaoText()) ? '카톡에 붙여 넣을 글을 복사했어요' : '복사하지 못했어요'); }
+  if (k === 'copyprev') { if (!confirm(`지난주 파티 ${P.data.prev}개를 이 주로 가져올까요? (끝남 표시는 지우고, 이미 있는 파티는 건너뛰어요)`)) return; const n = await call('party_copy_week', { p_from: addD(P.week, -7), p_to: P.week }).catch(() => null); if (n != null) toast(n ? `${n}개 가져왔어요` : '가져올 새 파티가 없어요'); return; }
+  if (k === 'rename') { const nm = prompt('파티표 이름', P.data.name); if (nm == null || !nm.trim() || nm.trim() === P.data.name) return; return call('party_rename', { p_name: nm.trim() }, '이름을 바꿨어요').catch(() => {}); }
+});
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('[data-pa]'); if (!f || !root() || !root().contains(f)) return;
+  e.preventDefault();
+  const k = f.dataset.pa;
+  if (k === 'addform') { const v = $('#ptAdd').value; if (v.trim()) addMembers(v); return; }
+  if (k === 'newboard') {
+    try { const id = await api.rpc('party_board_new', { p_name: $('#ptNew').value.trim() }); toast('파티표를 만들었어요 — 위 "링크 복사"로 친구에게 보내세요'); openBoard(id); }
+    catch (err) { toast(err.message || '만들지 못했어요'); }
+    return;
+  }
+  if (k === 'openboard') { const id = boardFrom($('#ptOpen').value); if (!id) return toast('링크나 코드가 맞지 않아요'); return openBoard(id); }
+});
+document.addEventListener('input', (e) => {   // 시간만 바꿔도 아래 요약 줄이 따라가게
+  if (!P.edit || e.target.id !== 'ptTime') return;
+  P.edit.time = e.target.value;
+  const E = P.edit, s = $('.pt-foot .sum');
+  if (s && E.boss) s.textContent = `${E.boss} (${E.diff}) · ${DOW[E.day]}요일 ${md(addD(P.week, E.day))} ${E.time || '시간 미정'} · ${E.members.length}명${E.members.length ? ' — ' + E.members.join(', ') : ''}`;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.edit && M.ui.tab === 'party') { P.edit = null; render(); } });
+
+// 시작: 주소의 ?party= → 마지막으로 연 파티표
+(() => {
+  const q = boardFrom(new URLSearchParams(location.search).get('party') || '');
+  P.board = q || LS.get('partyBoard', '') || null;
+  if (P.board) { setUrl(); load(); poll(); }
+})();
+
+window.MVPParty = { render, open: openBoard };
+})();
