@@ -3583,6 +3583,7 @@ const expTotal = (lv, exp) => { let t = 0; for (let l = 200; l < Math.min(lv, 30
 // ---- 주간 랭킹 (경험치·HEXA 조각): 주 = 목요일 0시 ~ 수요일 (메이플 주간 초기화). 넥슨 날짜별 기록(char_hist)을 maple-week가 1시간마다 채움(GitHub 예약, 12-21)
 //      예약이 빠져 12시가 지났는데 어제 기록이 없으면 처음 연 사람의 브라우저가 maple-week를 한 번 불러 채움(15분에 한 번)
 const kstD = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+const liveT = (t) => { const ms = Date.parse(t), d = kstD(ms), hm = new Date(ms + 9 * 3600e3).toISOString().slice(11, 16); return (d === kstD(Date.now()) ? '' : md(d) + ' ') + hm; };   // 지금 정보 받은 시각 (오늘이면 시:분만)
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 function weekRange(k) {   // k: 0 이번 주, 1 지난주 → { thu: 주 시작(목), from: 비교 기준(그 전날 수요일 기록), to: 마지막 기록 날, end: 주 끝(수) }
@@ -3595,9 +3596,11 @@ function weekLoad(k) {
   if (c && (c.p || Date.now() - c.at < 5 * 60e3)) return c;
   const o = CR.W[key] = { at: Date.now(), rows: c ? c.rows : null, p: null, err: null };
   if (DEMO) { o.rows = []; return o; }
-  o.p = api.rpc('week_rank', { p_from: R.from, p_to: R.to, p_group: Number(ui.group) })
+  // week_rank_live (12-21): 끝점에 지금 정보(char_cache, 랭킹 1시간마다 갱신) — 사용자 "왜 경험치 같은 게 그대로인 것 같지"
+  o.p = api.rpc('week_rank_live', { p_from: R.from, p_to: R.to, p_group: Number(ui.group) })
     .then((rows) => { o.rows = rows || []; o.last = o.rows.reduce((m, r) => (r.day1 || '') > m ? r.day1 : m, '');
-      if (!k && o.last && o.last < R.to && new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 8) weekFill(); }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
+      o.live = o.rows.reduce((m, r) => (r.live_at || '') > m ? r.live_at : m, '');
+      if (!k && !o.live && o.last && o.last < R.to && new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 8) weekFill(); }).catch((e) => { o.err = e && e.message || '못 불러왔어요'; })
     .finally(() => { o.p = null; if (ui.tab === 'crank' && CR.mode !== 'value') renderCrank(); });
   return o;
 }
@@ -3617,11 +3620,11 @@ function expC(v) {   // 경험치 큰 수: 경·조·억
 function renderWeek(who) {
   const ex = CR.mode === 'exp', R = weekRange(CR.wk), o = weekLoad(CR.wk), fp = cvFragPrice(), q = CR.q.trim();
   $('#crSort').innerHTML = [[0, '이번 주'], [1, '지난주']].map(([k, l]) => `<button data-crweek="${k}" class="${CR.wk === k ? 'on' : ''}">${l}</button>`).join('');
-  $('#crSubT').textContent = `— ${md(R.thu)}(목) ~ ${CR.wk ? md(R.end) + '(수)' : md(R.end) + '(수) · ' + md(o.last || R.to) + ' 기록까지 · 1시간마다 갱신' + (CR.filling ? ' · 어제 기록 채우는 중…' : '')} · ${CR.wk ? '지난주에' : '이번 주에'} ${ex ? '경험치를 가장 많이 번' : 'HEXA 강화에 솔 에르다 조각을 가장 많이 쓴'} 캐릭터`;
+  $('#crSubT').textContent = `— ${md(R.thu)}(목) ~ ${CR.wk ? md(R.end) + '(수)' : md(R.end) + '(수) · ' + (o.live ? liveT(o.live) + ' 기준' : md(o.last || R.to) + ' 기록까지') + ' · 1시간마다 갱신' + (CR.filling ? ' · 어제 기록 채우는 중…' : '')} · ${CR.wk ? '지난주에' : '이번 주에'} ${ex ? '경험치를 가장 많이 번' : 'HEXA 강화에 솔 에르다 조각을 가장 많이 쓴'} 캐릭터`;
   const empty = (t) => { $('#crTop').innerHTML = ''; $('#crTable').innerHTML = `<tbody><tr><td class="muted">${t}</td></tr></tbody>`; $('#crCards').innerHTML = `<div class="muted">${t}</div>`; };
-  if (!CR.wk && R.to < R.thu) return empty('이번 주는 오늘 시작했어요 — 내일 아침부터 기록이 보여요');
   if (o.err) return empty('못 불러왔어요: ' + esc(o.err));
   if (!o.rows) return empty('불러오는 중…');
+  if (!CR.wk && R.to < R.thu && !o.rows.length) return empty('이번 주는 오늘 시작했어요 — 한 시간 안에 기록이 보여요');
   const val = ex ? (r) => Math.max(0, Number(r.exp_gain) || 0) : (r) => Math.max(0, (r.frag1 || 0) - (r.frag0 || 0));
   crSvChips(o.rows);
   const all = o.rows.filter(crSvOk).map((r) => ({ ...r, level: r.level1, v: val(r) })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
@@ -3642,12 +3645,12 @@ function renderWeek(who) {
   const bar = (r) => `<span class="barw" style="width:80px"><i style="width:${Math.max(3, r.v / max * 100).toFixed(0)}%;background:var(--accent)"></i></span>`;
   const body = rows.map((r) => { const rk = rankOf.get(r.name);
     return `<tr class="row" data-cr="${esc(r.name)}" title="눌러서 경험치 그래프 보기"><td class="rkc"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span></td><td class="l">${who(r)}</td>
-      <td class="l num"><b>${main(r)}</b>${bar(r)}</td><td class="l muted small">${sub(r)}</td><td class="num muted">${md(r.day1)}</td></tr>`; }).join('');
-  $('#crTable').innerHTML = `<thead><tr><th></th><th class="l">캐릭터</th><th class="l">${CR.wk ? '지난주' : '이번 주'} ${k1}</th><th class="l">변화</th><th>기록</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">${q ? '찾는 캐릭터가 없어요' : '아직 기록이 없어요 — 매일 아침 넥슨 날짜별 기록으로 채워요'}</td></tr>`}</tbody>`;
+      <td class="l num"><b>${main(r)}</b>${bar(r)}</td><td class="l muted small">${sub(r)}</td><td class="num muted">${r.live_at ? liveT(r.live_at) : md(r.day1)}</td></tr>`; }).join('');
+  $('#crTable').innerHTML = `<thead><tr><th></th><th class="l">캐릭터</th><th class="l">${CR.wk ? '지난주' : '이번 주'} ${k1}</th><th class="l">변화</th><th>${CR.wk ? '기록' : '기준'}</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">${q ? '찾는 캐릭터가 없어요' : '아직 기록이 없어요 — 1시간마다 채워요'}</td></tr>`}</tbody>`;
   $('#crCards').innerHTML = rows.map((r) => { const rk = rankOf.get(r.name);
     return `<article class="ic" data-cr="${esc(r.name)}"><div class="ic-h"><span class="rk ${rk <= 3 ? 'r' + rk : ''}">${rk}</span><span class="ic-n">${who(r)}</span><span class="ic-v"><b>${main(r)}</b><span>${k1}</span></span></div>
-      <div class="ic-b">${bar(r)}</div><div class="ic-m">${sub(r)} · ${md(r.day1)} 기록</div></article>`; }).join('') || '<div class="muted">아직 기록이 없어요</div>';
-  $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일' : '어제'} 기록을 비교해요(이번 주에 만든 캐릭터는 만든 뒤 쌓은 전부) — 넥슨 날짜별 조회라 오늘 것은 내일 아침에 들어가요. 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
+      <div class="ic-b">${bar(r)}</div><div class="ic-m">${sub(r)} · ${r.live_at ? liveT(r.live_at) + ' 기준' : md(r.day1) + ' 기록'}</div></article>`; }).join('') || '<div class="muted">아직 기록이 없어요</div>';
+  $('#crNote').innerHTML = `주간 = 목요일 0시 ~ 수요일 (메이플 주간 초기화 기준). 그 주 시작 전날(수요일) 넥슨 기록과 ${CR.wk ? '수요일 기록을' : '지금 정보(1시간마다 갱신)를'} 비교해요(이번 주에 만든 캐릭터는 만든 뒤 쌓은 전부). 캐릭터 랭킹에 올라간 캐릭터만 매겨요. ` +
     '캐릭터를 누르면 볼 수 있는 전체 기간의 경험치 그래프와 레벨업한 날이 나와요. ' + (ex ? '경험치는 200레벨부터 쌓인 양으로 비교해요 (레벨업한 만큼 그 레벨들의 필요 경험치를 더함).' : `HEXA 조각은 코어 강화와 HEXA 스탯 강화에 쓴 솔 에르다 조각이에요 (HEXA 스탯을 초기화하고 다시 올린 조각은 못 세요)${fp ? ` · 메소는 조각 시세 ${mesoC(fp.p)}로 셈` : ''}.`);
 }
 // ---- 경험치 그래프: 주간 랭킹에서 캐릭터를 누르면. 넥슨 날짜별 기록(2023-12-21~어제)으로 볼 수 있는 최대 기간 + 레벨업한 날
