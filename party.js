@@ -248,14 +248,21 @@ function boardFrom(text) {   // 링크나 아이디에서 파티표 아이디
   return /^[A-Za-z0-9]{6,20}$/.test(t) ? t : '';
 }
 
+// 12-26 사용자 "파티표 불러오는 게 좀 걸리는데": 서버(뭄바이)까지 한 번에 0.2~0.7초 + 사이트 첫 데이터를 기다렸다가 불러서 늦었음.
+// 이번 주 파티표를 이 기기에 남겨 두고(LS partyCache) 다음에 열 때 먼저 보여 준 뒤 바로 새로 불러옴(P.stale)
 async function load() {
   if (!P.board) return render();
   P.loading = true;
+  const b = P.board, w = P.week;
   try {
-    const d = await api.rpc('party_get', { p_board: P.board, p_week: P.week });
-    if (!d) { P.err = P.board === MAIN ? '공용 파티표를 찾을 수 없어요' : '파티표를 찾을 수 없어요 (링크가 맞는지 확인해 주세요)'; P.data = null; }
-    else { P.err = null; P.data = d; remember(d); }
-  } catch (e) { P.err = e.message || '못 불러왔어요'; }
+    const d = await api.rpc('party_get', { p_board: b, p_week: w });
+    if (b !== P.board || w !== P.week) return;   // 기다리는 동안 다른 주·파티표로 옮김 → 그쪽 결과를 씀
+    if (!d) { P.err = P.board === MAIN ? '공용 파티표를 찾을 수 없어요' : '파티표를 찾을 수 없어요 (링크가 맞는지 확인해 주세요)'; P.data = null; P.stale = false; }
+    else {
+      P.err = null; P.data = d; P.stale = false; P.at = Date.now(); remember(d);
+      if (w === curWeek()) LS.set('partyCache', { board: b, week: w, d });
+    }
+  } catch (e) { if (b !== P.board || w !== P.week) return; P.err = e.message || '못 불러왔어요'; }
   P.loading = false;
   render();
 }
@@ -263,12 +270,18 @@ async function call(fn, args, okMsg) {
   try { const r = await api.rpc(fn, { p_board: P.board, ...args }); if (okMsg) toast(okMsg); await load(); return r; }
   catch (e) { toast(e.message || '실패했어요'); await load(); throw e; }
 }
+async function revCheck() {   // 다른 사람이 고쳤으면 다시 불러옴, 그대로면 남겨 둔 것도 최신
+  if (!P.board || !P.data || P.edit || P.loading) return;
+  try {
+    const rev = await api.rpc('party_rev', { p_board: P.board });
+    if (rev == null || P.loading) return;
+    if (Number(rev) !== Number(P.data.rev)) return load();
+    P.at = Date.now(); if (P.stale) { P.stale = false; P.err = null; render(); }
+  } catch { /* 다음에 */ }
+}
 function poll() {   // 다른 사람이 고친 걸 20초마다 확인 (탭을 보고 있을 때만)
   clearInterval(P.timer);
-  P.timer = setInterval(async () => {
-    if (!P.board || !P.data || P.edit || document.hidden || M.ui.tab !== 'party') return;
-    try { const rev = await api.rpc('party_rev', { p_board: P.board }); if (rev != null && Number(rev) !== Number(P.data.rev)) load(); } catch { /* 다음에 */ }
-  }, 20000);
+  P.timer = setInterval(() => { if (!document.hidden && M.ui.tab === 'party') revCheck(); }, 20000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P.board && M.ui.tab === 'party' && !P.edit) load(); });
 
@@ -296,7 +309,7 @@ function render() {
         ${isCur ? '' : '<button data-pa="wk" data-d="0">이번 주</button>'}
       </div>
     </div>
-    <div class="pt-sub">${isCur ? `초기화까지 ${resetLeft()} · ` : ''}${P.board === MAIN ? '사이트에 들어오는 친구 모두가 같이 보고 고치는 파티표예요' : '링크를 아는 사람은 누구나 보고 고칠 수 있어요'} · 다른 사람이 고친 건 20초 안에 보여요</div>
+    <div class="pt-sub">${isCur ? `초기화까지 ${resetLeft()} · ` : ''}${P.board === MAIN ? '사이트에 들어오는 친구 모두가 같이 보고 고치는 파티표예요' : '링크를 아는 사람은 누구나 보고 고칠 수 있어요'} · 다른 사람이 고친 건 20초 안에 보여요${P.stale ? ` · <b>${P.err ? '최신 내용을 못 불러왔어요' : '최신 내용 불러오는 중…'}</b>` : ''}</div>
     <div class="pt-stats">
       <div class="pt-stat"><span>파티</span><b>${runs.length}</b></div>
       <div class="pt-stat good"><span>끝남</span><b>${nDone}</b></div>
@@ -550,8 +563,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.edit &
 (() => {
   const q = boardFrom(new URLSearchParams(location.search).get('party') || '');
   P.board = q || MAIN;
-  setUrl(); load(); poll();
+  const c = LS.get('partyCache', null);   // 지난번에 본 이번 주 파티표를 먼저
+  if (c && c.board === P.board && c.week === P.week && c.d && c.d.id === P.board) { P.data = c.d; P.stale = true; }
+  setUrl(); render(); load(); poll();
 })();
 
-window.MVPParty = { render, open: openBoard };
+// 미리 불러 둔 뒤 다른 탭에 있다가 오면: 30초 넘게 지났으면 바뀐 게 있는지 바로 확인
+window.MVPParty = { render: () => { render(); if (P.data && !P.loading && Date.now() - (P.at || 0) > 30000) revCheck(); }, open: openBoard };
 })();

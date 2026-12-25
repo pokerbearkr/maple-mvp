@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="tools-v" content="13">
 <meta name="info-v" content="3">
-<meta name="party-v" content="10">
+<meta name="party-v" content="11">
 <title>메이플 스펙로그</title>
 <meta name="description" content="메이플스토리 캐릭터 가치·주간 경험치/HEXA 랭킹·경험치 그래프·MVP작 효율과 스펙업 계산 도구">
 <meta property="og:site_name" content="메이플 스펙로그">
@@ -1609,9 +1609,12 @@ async function act(fn, okMsg) {
   try { await fn(); toast(okMsg); await refresh(); }
   catch (err) { toast('실패: ' + err.message); }
 }
-function render() {
+function tabShow() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
   for (const t of ['rank', 'credit', 'info', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+}
+function render() {
+  tabShow();
   $('#group').value = ui.group; $('#basis').value = ui.basis; $('#useMileage').checked = ui.useMileage;
   renderRunStatus();
   if (ui.tab === 'rank') renderRank();
@@ -4648,6 +4651,8 @@ function infoOpen() {   // 캐릭터 정보 탭 (info.js, 처음 열 때 불러�
 // ---------------- 시작 ----------------
 if (DEMO) $('#demo').hidden = false;
 calcUpdate();
+// 12-26 사용자 "파티표 불러오는 게 좀 걸리는데": 보스 파티는 시세 데이터(loadAll, 서버 8번)를 기다리지 않고 바로 열기
+if (ui.tab === 'party' && !DEMO) { tabShow(); partyOpen(); }
 refresh();
 recordVisit();
 loadSnippets();
@@ -4666,6 +4671,7 @@ loadSnippets();
 { let C2 = null; try { C2 = JSON.parse(localStorage.getItem('mvp.toolsChar') || 'null'); } catch { /* 없음 */ }
   Promise.all([CH.data, CV.data, VS.a, VS.b, C2].filter(Boolean).map((c) => jobIedLoad(c.cls))).then((a) => { if (a.some(Boolean)) render(); }); }
 setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);
+setTimeout(() => { if (!DEMO && !window.MVPParty) partyOpen(); }, 2500);   // 다른 탭에 있어도 보스 파티를 미리 불러 둠 → 탭을 누르면 바로
 })();
 </script>
 </body>
