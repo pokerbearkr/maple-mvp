@@ -51,6 +51,14 @@ jobs:
         run: npm i --no-save --no-package-lock playwright@1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      # 12-28 Supabase 무료 전송량(5.5GB) 초과 메일: 캐릭터마다 경매장 거래 4만 줄을 다시 받던 것 → 앞 회차가 받아 둔 걸 6시간 이어 씀
+      - name: 앞 회차 요청 캐시 불러오기
+        if: ${{ inputs.mode != 'week' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .rank-cache
+          key: rank-cache-${{ github.run_id }}
+          restore-keys: rank-cache-
       - name: 랭킹 캐릭터 가치 다시 계산
         if: ${{ inputs.mode != 'week' }}
         run: node .github/scripts/rank-refresh.mjs
@@ -58,6 +66,12 @@ jobs:
           NAMES: ${{ inputs.names }}
           MAX: '100'
           SKIP_HOURS: '0.7'   # 1시간마다 도니까 매번 전원 다시 계산 (한 번 약 20분)
+      - name: 요청 캐시 남기기 (다음 회차용)
+        if: ${{ !cancelled() && inputs.mode != 'week' && hashFiles('.rank-cache/rest.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rank-cache
+          key: rank-cache-${{ github.run_id }}
       - name: 주간 랭킹 기록 (넥슨 날짜 조회로 수요일·어제 레벨·경험치·HEXA 조각)
         if: ${{ always() }}
         run: |

@@ -3320,9 +3320,9 @@ async function calBuild() {
   const key = `${ui.group}|${COST_MODE}`;
   if (CAL.key === key && CAL.data) return false;
   const c = LS.get('mkCal', null);
-  if (c && c.key === key && c.v === 14 && Date.now() - c.at < 12 * 3600e3) {   // 저장해 둔 보정이라도 그 뒤에 새 거래가 모였으면 다시 계산
-    let fresh = true;
-    try { const r = await api.select('equip_trades', `select=collected_at&world_group=eq.${encodeURIComponent(ui.group)}&order=collected_at.desc&limit=1`); if (r && r[0] && Date.parse(r[0].collected_at) > c.at) fresh = false; } catch (e) { /* 확인 못 하면 저장해 둔 것 */ }
+  if (c && c.key === key && c.v === 14 && Date.now() - c.at < 12 * 3600e3) {   // 저장해 둔 보정이라도 6시간 넘었고 그 뒤에 새 거래가 모였으면 다시 계산
+    let fresh = true;   // 12-28 Supabase 전송량 초과: 수집기가 거의 늘 새 거래를 넣어서 매번 4만 줄(약 15MB)을 다시 받았음 → 6시간 안이면 그대로 씀
+    if (Date.now() - c.at > 6 * 3600e3) try { const r = await api.select('equip_trades', `select=collected_at&world_group=eq.${encodeURIComponent(ui.group)}&order=collected_at.desc&limit=1`); if (r && r[0] && Date.parse(r[0].collected_at) > c.at) fresh = false; } catch (e) { /* 확인 못 하면 저장해 둔 것 */ }
     if (fresh) { CAL.key = key; CAL.data = c; return true; }
     CAL.rows = null;
   }
@@ -4671,7 +4671,7 @@ loadSnippets();
 { let C2 = null; try { C2 = JSON.parse(localStorage.getItem('mvp.toolsChar') || 'null'); } catch { /* 없음 */ }
   Promise.all([CH.data, CV.data, VS.a, VS.b, C2].filter(Boolean).map((c) => jobIedLoad(c.cls))).then((a) => { if (a.some(Boolean)) render(); }); }
 setInterval(() => { refresh(); recordVisit(); }, 5 * 60 * 1000);
-setTimeout(() => { if (!DEMO && !window.MVPParty) partyOpen(); }, 2500);   // 다른 탭에 있어도 보스 파티를 미리 불러 둠 → 탭을 누르면 바로
+setTimeout(() => { if (!DEMO && !navigator.webdriver && !window.MVPParty) partyOpen(); }, 2500);   // 랭킹 자동 갱신 봇은 빼고   // 다른 탭에 있어도 보스 파티를 미리 불러 둠 → 탭을 누르면 바로
 })();
 </script>
 </body>
