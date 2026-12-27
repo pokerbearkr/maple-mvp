@@ -12,10 +12,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm i --no-save playwright@1.48.2 && npx playwright install --with-deps chromium
-      - run: node tools/eval/eval.mjs > eval-result.json
-      - run: echo "EVAL_JSON $(cat eval-result.json)"
-      - uses: actions/upload-artifact@v4
+      - name: ping (tools/eval/ping이 있으면 edge 함수만 확인하고 끝)
+        if: ${{ hashFiles('tools/eval/ping') != '' }}
+        run: bash tools/eval/ping
+      - if: ${{ hashFiles('tools/eval/ping') == '' }}
+        run: npm i --no-save playwright@1.48.2 && npx playwright install --with-deps chromium
+      - if: ${{ hashFiles('tools/eval/ping') == '' }}
+        run: node tools/eval/eval.mjs > eval-result.json
+      - if: ${{ hashFiles('tools/eval/ping') == '' }}
+        run: echo "EVAL_JSON $(cat eval-result.json)"
+      - if: ${{ hashFiles('tools/eval/ping') == '' }}
+        uses: actions/upload-artifact@v4
         with:
           name: eval-result
           path: eval-result.json

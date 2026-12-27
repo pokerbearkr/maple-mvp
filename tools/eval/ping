@@ -1,0 +1,10 @@
+# 12-28 전송량 줄인 edge 함수(maple-char v15·maple-look v3) 확인
+F=https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1
+N=$(python3 -c "import urllib.parse;print(urllib.parse.quote('이세계레드일'))")
+for i in 1 2; do
+  curl -sS "$F/maple-char?name=$N" -o c$i.json -w "maple-char #$i HTTP %{http_code} %{size_download}B %{time_total}s\n"
+  python3 -c "import json;d=json.load(open('c$i.json'));print('  v',d.get('v'),'cached',d.get('cached'),'name',d.get('name'),'level',d.get('level'),'equip',len(d.get('equip') or []),'err',d.get('error'))"
+done
+curl -sS "$F/maple-look?name=$N" -o l.json -w "maple-look name HTTP %{http_code} %{size_download}B\n"
+python3 -c "import json;d=json.load(open('l.json'));print('  days',d.get('days'),'periods',len(d.get('periods') or []),'left',d.get('left'),'err',d.get('error'))"
+curl -sS "$F/maple-look?auto=1" -w "\nmaple-look auto HTTP %{http_code} %{size_download}B\n" | cut -c1-600
