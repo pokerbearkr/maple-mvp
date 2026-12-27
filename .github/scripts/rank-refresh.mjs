@@ -3,7 +3,7 @@
 // - 방문자 수(record_visit)는 세지 않게 막음
 // 12-28 Supabase 전송량(egress) 초과 메일(무료 5.5GB 중 12.49GB): 전엔 캐릭터마다 새 브라우저라 매번 경매장 거래 4만 줄(약 15MB)을 다시 받음
 //   → 하루 약 460번 = 거의 전부가 이것. 이제 브라우저 하나로 돌리고(보정 mkCal은 localStorage에 남음),
-//     경매장 거래·시세 같은 GET은 .rank-cache에 6시간(시세 30분) 남겨 두고 회차 사이엔 actions/cache로 이어 씀
+//     경매장 거래는 12시간·기준 자료 6시간·시세 30분 동안 .rank-cache에 남겨 두고 회차 사이엔 actions/cache로 이어 씀
 import { chromium } from 'playwright';
 import fs from 'fs';
 
@@ -18,7 +18,7 @@ const DIR = process.env.RANK_CACHE || '.rank-cache', REST_F = DIR + '/rest.json'
 const readJ = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 const RC = readJ(REST_F, {}), KEEP = readJ(LS_F, {});
 const CACHEABLE = /\/rest\/v1\/(equip_trades|toy_data|latest_prices|products|market_items|item_stats|meso_market|product_log|job_ied|equip_targets)\?/;
-const ttl = (u) => (/\/(equip_trades|toy_data|job_ied|equip_targets)\?/.test(u) ? 6 * 3600e3 : 30 * 60e3);
+const ttl = (u) => (/\/equip_trades\?/.test(u) ? 12 * 3600e3 : /\/(toy_data|job_ied|equip_targets)\?/.test(u) ? 6 * 3600e3 : 30 * 60e3);   // 경험치·HEXA는 매시간, 템 시세는 12시간 전 거래까지 씀
 const keyOf = (u) => { const x = new URL(u); x.searchParams.delete('collected_at'); return x.pathname + '?' + x.searchParams.toString(); };   // collected_at = 지금 − 60일이라 매번 바뀜
 const stat = { hit: 0, miss: 0, bytes: 0 };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range' };
