@@ -6,6 +6,7 @@
 <meta name="tools-v" content="13">
 <meta name="info-v" content="3">
 <meta name="party-v" content="11">
+<meta name="hist-v" content="1">
 <title>메이플 스펙로그</title>
 <!-- 12-28: 아이콘이 없어서 브라우저가 pokerbearkr.github.io/favicon.ico(다른 사이트 것)를 보여 줬음 -->
 <link rel="icon" href="favicon.ico" sizes="32x32">
@@ -593,6 +594,7 @@
       <button data-tab="rank" class="on">효율 랭킹</button>
       <button data-tab="credit">크레딧</button>
       <button data-tab="info">캐릭터 정보</button>
+      <button data-tab="hist">강화 기록</button>
       <button data-tab="crank">캐릭터 랭킹</button>
       <button data-tab="party">보스 파티</button>
       <button data-tab="manage">상품 관리</button>
@@ -878,6 +880,7 @@
   <!-- 도구: tools.js를 처음 열 때 불러옴 -->
   <section id="tab-tools" hidden><div id="toolsRoot"><div class="card muted">도구를 불러오는 중…</div></div></section>
   <section id="tab-info" hidden><div id="infoRoot"><div class="card muted">캐릭터 정보를 불러오는 중…</div></div></section>
+  <section id="tab-hist" hidden><div id="histRoot"><div class="card muted">강화 기록을 불러오는 중…</div></div></section>
   <section id="tab-party" hidden><div id="partyRoot"><div class="card muted">보스 파티를 불러오는 중…</div></div></section>
 
   <!-- 설정 -->
@@ -992,7 +995,7 @@ let ui = Object.assign({ tab: 'rank', group: '1', basis: 'list', useMileage: fal
 const saveUi = () => LS.set('ui', ui);
 // 기준 시세 기본값을 '판매중 최저가'로 바꿈 — 예전에 저장된 값도 한 번만 바꾸고, 이후엔 각자 고른 값 유지
 if (ui.basisV !== 2) { ui.basis = 'list'; ui.basisV = 2; saveUi(); }
-if (!['rank', 'credit', 'info', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
+if (!['rank', 'credit', 'info', 'hist', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings'].includes(ui.tab)) ui.tab = 'rank';
 if (new URLSearchParams(location.search).get('char')) ui.tab = 'info';   // ?char=이름 → 캐릭터 정보 탭
 if (new URLSearchParams(location.search).get('party')) ui.tab = 'party';   // ?party=아이디 → 보스 파티 탭 (party.js)
 
@@ -1795,7 +1798,7 @@ async function act(fn, okMsg) {
 }
 function tabShow() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.tab === ui.tab);
-  for (const t of ['rank', 'credit', 'info', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
+  for (const t of ['rank', 'credit', 'info', 'hist', 'crank', 'party', 'manage', 'plan', 'toy', 'tools', 'settings']) $('#tab-' + t).hidden = ui.tab !== t;
 }
 function render() {
   tabShow();
@@ -1809,6 +1812,7 @@ function render() {
   if (ui.tab === 'settings') renderSettings();
   if (ui.tab === 'tools') toolsOpen();
   if (ui.tab === 'info') infoOpen();
+  if (ui.tab === 'hist') histOpen();
   if (ui.tab === 'party') partyOpen();
   else if (new URLSearchParams(location.search).has('party')) { const u = new URL(location.href); u.searchParams.delete('party'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
   if (ui.tab === 'toy') { toySubApply(); renderToy(); if (ui.toySub === 'worth') cvRender(); }
@@ -4820,6 +4824,16 @@ function partyOpen() {   // 보스 파티 탭 (party.js, 처음 열 때 불러�
 function infoGo(name) {   // 다른 곳에서 캐릭터 정보 탭으로 바로 가기
   LS.set('infoName', name); ui.tab = 'info'; saveUi(); render(); scrollTo(0, 0);
   if (window.MVPInfo) window.MVPInfo.open(name);
+}
+function histOpen() {   // 강화 기록 탭 (hist.js, 처음 열 때 불러옴) — 각자 넥슨 키로 잠재 재설정·스타포스 기록과 운 등급
+  if (window.MVPHist) return window.MVPHist.render();
+  if (histOpen.loading) return;
+  histOpen.loading = true;
+  const sc = document.createElement('script');
+  sc.src = 'hist.js?v=' + (document.querySelector('meta[name="hist-v"]')?.content || '1');
+  sc.onload = () => window.MVPHist && window.MVPHist.render();
+  sc.onerror = () => { histOpen.loading = false; $('#histRoot').innerHTML = '<div class="card"><b class="err">강화 기록을 못 불러왔어요. 새로고침해 보세요.</b></div>'; };
+  document.head.appendChild(sc);
 }
 function infoOpen() {   // 캐릭터 정보 탭 (info.js, 처음 열 때 불러옴)
   if (window.MVPInfo) return window.MVPInfo.render();

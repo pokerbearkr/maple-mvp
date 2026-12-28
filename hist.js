@@ -1,0 +1,674 @@
+// 강화 기록 탭 — 각자 넥슨 Open API 키로 잠재능력 재설정·스타포스 기록을 받아 횟수·메소·운 등급을 보여줌 (12-28, 츄츄지지 같은 화면)
+// 키는 이 브라우저(localStorage)에만 두고 넥슨(open.api.nexon.com)으로만 보냄. 받은 기록도 이 브라우저(IndexedDB)에만 둠
+// '랭킹에 올리기'를 누를 때만 그 캐릭터의 요약(횟수·메소·운)을 우리 서버(luck_board)로 보냄 — 키·원본 기록은 안 보냄
+(() => {
+'use strict';
+const M = window.MVP;
+const { esc, n0, toast, LS, api, mesoC, meso } = M;
+const $ = (s, el = document) => el.querySelector(s);
+const root = () => $('#histRoot');
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// ---------- 날짜 (넥슨 기록 날짜는 한국 시간) ----------
+const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const dayMs = (d) => Date.parse(d + 'T00:00:00+09:00');
+const MIN_DAY = { starforce: '2023-12-27', potential: '2024-01-25' };   // 넥슨이 주는 가장 오래된 날 (잠재 재설정은 최대 2년)
+const POT_KEEP = 729;
+const SF_NEW_FROM = '2025-03-20';   // 스타포스 개편(30성) 업데이트 날 — 이전 기록은 예전 확률표
+const KINDS = ['potential', 'starforce'];
+
+// ---------- 확률표 ----------
+// 예전 스타포스(2025-03-20 전) [성공%, 파괴%], 스타캐치 없이
+const SF_OLD = [[95, 0], [90, 0], [85, 0], [85, 0], [80, 0], [75, 0], [70, 0], [65, 0], [60, 0], [55, 0], [50, 0], [45, 0], [40, 0], [35, 0], [30, 0],
+  [30, 2.1], [30, 2.1], [30, 2.1], [30, 2.8], [30, 2.8], [30, 7], [30, 7], [3, 19.4], [2, 29.4], [1, 39.6]];
+const GRADE = { 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 };
+const GN = ['-', '레어', '에픽', '유니크', '레전드리'];
+// 잠재능력 재설정 등급 상승 확률(%)·천장 (레어→에픽, 에픽→유니크, 유니크→레전드리) — DB toy_data에서 다시 받음
+const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [4.7619, 1.9608, 0.7], ceil: [31, 76, 214] } };
+
+// ---------- 상태 ----------
+const S = {
+  key: LS.get('nxKey', ''), acct: '', period: LS.get('histPeriod', 90), ch: LS.get('histChar', ''),
+  opt: Object.assign({ cat: true, mvp: 0, pc: false }, LS.get('histOpt', {})),
+  chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
+  recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
+  busy: false, stop: false, prog: '', err: '', calls: 0, editKey: false, more: {},
+  board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])),
+};
+const callsToday = () => { const c = LS.get('nxCalls', {}); return c.d === kstDay() ? c.n : 0; };
+const callAdd = () => { const d = kstDay(), c = LS.get('nxCalls', {}); LS.set('nxCalls', { d, n: (c.d === d ? c.n : 0) + 1 }); };
+
+// ---------- 넥슨 Open API (사용자 키, 브라우저에서 바로) ----------
+const NX = 'https://open.api.nexon.com/maplestory/v1/';
+class NxErr extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+const NX_MSG = {
+  OPENAPI00002: '이 키로는 메이플스토리 API를 쓸 수 없어요 (애플리케이션 만들 때 게임을 메이플스토리로 골랐는지 확인해 주세요)',
+  OPENAPI00005: 'API 키가 맞지 않아요 — 키를 다시 확인해 주세요',
+  OPENAPI00007: '넥슨 호출 한도를 넘었어요 (개발 단계 키는 하루 1,000번). 받은 날짜는 저장돼 있으니 내일 다시 누르면 이어서 받아요',
+  OPENAPI00009: '넥슨이 아직 데이터를 준비 중이에요. 잠시 뒤에 다시 해 주세요',
+  OPENAPI00010: '게임 점검 중이라 넥슨 API가 쉬고 있어요',
+  OPENAPI00011: '넥슨 API 점검 중이에요',
+};
+let lastCall = 0;
+async function nx(path, params) {
+  for (let t = 0; ; t++) {
+    const w = lastCall + 230 - Date.now(); if (w > 0) await sleep(w);   // 개발 단계 키는 1초에 5번까지
+    lastCall = Date.now(); S.calls++; callAdd();
+    let res, j = null;
+    try {
+      res = await fetch(NX + path + '?' + new URLSearchParams(params), { headers: { 'x-nxopen-api-key': S.key } });
+      j = await res.json().catch(() => null);
+    } catch {
+      if (t < 2) { await sleep(1500); continue; }
+      throw new NxErr('net', '넥슨 서버에 연결이 안 돼요 (인터넷, 또는 광고 차단 확장이 막고 있는지 확인해 주세요)');
+    }
+    if (res.ok) return j || {};
+    const code = (j && j.error && j.error.name) || 'HTTP' + res.status;
+    if (code === 'OPENAPI00007' && t < 3) { await sleep(1200 * (t + 1)); continue; }   // 1초 한도면 잠깐 쉬고 다시
+    if ((code === 'OPENAPI00001' || res.status >= 500) && t < 2) { await sleep(1500); continue; }
+    throw new NxErr(code, NX_MSG[code] || `넥슨 API 오류 (${code})`);
+  }
+}
+
+// ---------- 받은 기록 저장 (IndexedDB, 안 되면 이 창에서만) ----------
+const DB = (() => {
+  let p = null; const mem = new Map();
+  const open = () => p || (p = new Promise((ok, no) => {
+    if (!window.indexedDB) return no(new Error('no idb'));
+    const r = indexedDB.open('mvp-hist', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('days');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }).catch(() => null));
+  async function run(mode, fn) {
+    const db = await open(); if (!db) return null;
+    return new Promise((ok, no) => { const t = db.transaction('days', mode); const q = fn(t.objectStore('days')); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); });
+  }
+  return {
+    async put(k, v) { mem.set(k, v); try { await run('readwrite', (s) => s.put(v, k)); } catch { /* 이 창에서만 */ } },
+    async range(lo, hi) {   // → Map(key → value)
+      const out = new Map([...mem].filter(([k]) => k >= lo && k <= hi));
+      try {
+        const db = await open(); if (!db) return out;
+        await new Promise((ok, no) => {
+          const t = db.transaction('days', 'readonly'), q = t.objectStore('days').openCursor(IDBKeyRange.bound(lo, hi));
+          q.onsuccess = () => { const c = q.result; if (c) { out.set(c.key, c.value); c.continue(); } };
+          t.oncomplete = ok; t.onerror = () => no(t.error);
+        });
+      } catch { /* mem만 */ }
+      return out;
+    },
+    async clear(prefix) {
+      for (const k of [...mem.keys()]) if (k.startsWith(prefix)) mem.delete(k);
+      try { await run('readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff'))); } catch { /* */ }
+    },
+  };
+})();
+async function sha(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// 넥슨 기록 → 짧은 모양 (필요한 것만)
+const flag = (v) => (v && !/미적용|미해당|않음/.test(v)) ? 1 : 0;
+function packPot(x) {
+  const addi = /에디셔널/.test(x.potential_type || '');
+  const g1 = GRADE[addi ? x.additional_potential_option_grade : x.potential_option_grade] || 0;
+  const bf = (addi ? x.before_additional_potential_option : x.before_potential_option) || [];
+  const up = x.item_upgrade_result === '성공' ? 1 : 0;
+  const g0 = GRADE[bf[0] && bf[0].grade] || (g1 ? g1 - up : 0);
+  return { t: x.date_create, c: x.character_name, i: x.target_item, p: x.item_equipment_part, l: x.item_level || 0, a: addi ? 1 : 0, g0, g1, up,
+    m: /적용중|적용 중/.test(x.miracle_time_flag || '') && !/않음/.test(x.miracle_time_flag || '') ? 1 : 0, q: x.upgrade_guarantee ? 1 : 0, s: x.upgrade_guarantee_count || 0 };
+}
+function packSf(x) {
+  const r = x.item_upgrade_result || '';
+  const sc = x.starcatch_result == null ? null : /성공/.test(String(x.starcatch_result)) ? 1 : 0;
+  const ev = (x.starforce_event_list || []).map((e) => ({ sr: e.success_rate, dr: e.destroy_decrease_rate, cr: e.cost_discount_rate, pv: e.plus_value, rg: e.starforce_event_range || '' }));
+  return { t: x.date_create, c: x.character_name, w: x.world_name, i: x.target_item, b: x.before_starforce_count, a: x.after_starforce_count,
+    r: r === '성공' ? 's' : r === '파괴' ? 'd' : /하락/.test(r) ? 'k' : 'f', sc, dd: flag(x.destroy_defence), ct: flag(x.chance_time), sup: flag(x.superior_item_flag),
+    ef: flag(x.event_field_flag), ps: /미적용/.test(x.protect_shield || '미적용') ? 0 : 1, ui: x.upgrade_item || '', ev: ev.length ? ev : undefined };
+}
+const PACK = { potential: packPot, starforce: packSf };
+
+async function fetchDay(kind, day) {
+  const out = [];
+  let j = await nx('history/' + kind, { count: 1000, date: day });
+  for (let pg = 0; pg < 50; pg++) {
+    for (const x of j[kind + '_history'] || []) out.push(PACK[kind](x));
+    if (!j.next_cursor) break;
+    j = await nx('history/' + kind, { count: 1000, cursor: j.next_cursor });
+  }
+  return out;
+}
+
+// ---------- 기간 ----------
+function daysFor(kind) {
+  const to = kstDay();
+  let from = S.period === 'all' ? MIN_DAY[kind] : addDay(to, -(Number(S.period) - 1));
+  if (from < MIN_DAY[kind]) from = MIN_DAY[kind];
+  if (kind === 'potential' && from < addDay(to, -POT_KEEP)) from = addDay(to, -POT_KEEP);
+  const out = []; for (let d = to; d >= from; d = addDay(d, -1)) out.push(d);
+  return out;   // 최근 날부터
+}
+const isFinal = (day, at) => at >= dayMs(day) + 30 * 3600e3;   // 다음 날 오전 6시 뒤에 받은 날은 다시 안 받음
+const pkey = (kind, day) => `${S.acct}|${kind}|${day}`;
+
+async function loadCached() {   // 저장해 둔 것만 읽음 (넥슨 호출 없음)
+  if (!S.key) return;
+  S.acct = S.acct || (await sha(S.key)).slice(0, 12);
+  let got = 0, want = 0; const recs = { potential: [], starforce: [] };
+  for (const kind of KINDS) {
+    const days = daysFor(kind); want += days.length;
+    const m = await DB.range(pkey(kind, days[days.length - 1]), pkey(kind, days[0]));
+    for (const [, v] of m) { got++; for (const r of v.recs) recs[kind].push(r); }
+  }
+  for (const k of KINDS) recs[k].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+  S.recs = recs; S.got = got; S.want = want;
+}
+
+async function fetchAll() {
+  if (S.busy) return;
+  if (!S.key) { toast('넥슨 API 키를 먼저 넣어 주세요'); return; }
+  S.busy = true; S.stop = false; S.err = ''; S.calls = 0; S.prog = '받을 날짜 확인하는 중…'; paint();
+  try {
+    S.acct = (await sha(S.key)).slice(0, 12);
+    const todo = [];
+    const lists = KINDS.map((k) => daysFor(k));
+    const have = await Promise.all(KINDS.map((k, i) => DB.range(pkey(k, lists[i][lists[i].length - 1]), pkey(k, lists[i][0]))));
+    const n = Math.max(...lists.map((l) => l.length));
+    for (let i = 0; i < n; i++) for (let k = 0; k < KINDS.length; k++) {   // 최근 날부터, 두 기록을 번갈아
+      const day = lists[k][i]; if (!day) continue;
+      const v = have[k].get(pkey(KINDS[k], day));
+      if (!v || !isFinal(day, v.at)) todo.push([KINDS[k], day]);
+    }
+    let done = 0, recsN = 0;
+    for (const [kind, day] of todo) {
+      if (S.stop) { S.err = '멈췄어요. 받은 날짜까지는 저장돼 있어요'; break; }
+      S.prog = `${day} ${kind === 'potential' ? '잠재 재설정' : '스타포스'} 받는 중… ${done}/${todo.length} · 기록 ${n0(recsN)}건`;
+      progPaint(done / todo.length);
+      try {
+        const recs = await fetchDay(kind, day);
+        recsN += recs.length;
+        await DB.put(pkey(kind, day), { recs, at: Date.now() });
+      } catch (e) {
+        if (e.code === 'OPENAPI00004') { await DB.put(pkey(kind, day), { recs: [], at: Date.now() }); }   // 그 날은 못 받는 날(너무 오래됨 등)
+        else if (e.code === 'OPENAPI00009' && day === kstDay()) { /* 오늘 것은 아직 준비 중 — 넘어감 */ }
+        else { S.err = e.message; break; }
+      }
+      done++;
+      if (done % 8 === 0) { await loadCached(); paint(); }
+    }
+    await loadCached();
+    if (!S.err) await charsFetch();
+    if (!S.err && todo.length) toast(`넥슨에서 ${n0(done)}일치를 새로 받았어요 (호출 ${S.calls}번)`);
+    else if (!S.err) toast('이미 다 받아 둔 기간이에요');
+  } catch (e) { S.err = e.message || String(e); }
+  S.busy = false; S.prog = '';
+  paint();
+}
+
+// 캐릭터 그림·레벨·직업 + 장비 레벨(스타포스 메소 계산용) — 캐릭터당 넥슨 호출 3번, 3일마다
+async function charsFetch() {
+  const names = new Set([...S.recs.starforce, ...S.recs.potential].map((r) => r.c).filter(Boolean));
+  const need = [...names].filter((n) => !S.chars[n] || Date.now() - S.chars[n].at > 3 * 864e5).slice(0, 25);
+  let i = 0;
+  for (const name of need) {
+    if (S.stop) break;
+    S.prog = `캐릭터 정보 받는 중… ${++i}/${need.length} (${name})`; progPaint(i / need.length);
+    try {
+      const { ocid } = await nx('id', { character_name: name });
+      const b = await nx('character/basic', { ocid });
+      const e = await nx('character/item-equipment', { ocid });
+      for (const key of ['item_equipment', 'item_equipment_preset_1', 'item_equipment_preset_2', 'item_equipment_preset_3', 'dragon_equipment', 'mechanic_equipment']) {
+        for (const it of e[key] || []) { const lv = Number(it.item_base_option && it.item_base_option.base_equipment_level) || 0; if (it.item_name && lv) S.lvs[it.item_name] = lv; }
+      }
+      S.chars[name] = { at: Date.now(), world: b.world_name || '', cls: b.character_class || '', lv: b.character_level || 0, img: b.character_image || '' };
+    } catch (e) {
+      if (['OPENAPI00007', 'OPENAPI00005', 'OPENAPI00002', 'net'].includes(e.code)) { S.err = e.message; break; }
+      S.chars[name] = { at: Date.now(), missing: true };   // 지운 캐릭터 등
+    }
+  }
+  const lk = Object.keys(S.lvs); if (lk.length > 3000) for (const k of lk.slice(0, lk.length - 3000)) delete S.lvs[k];
+  LS.set('histChars', S.chars); LS.set('histLv', S.lvs);
+}
+
+// ---------- 통계 ----------
+function erfc(x) {   // Numerical Recipes erfcc (오차 1.2e-7)
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+const Phi = (z) => 0.5 * erfc(-z / Math.SQRT2);
+function PhiInv(p) {   // Acklam
+  p = Math.min(1 - 1e-12, Math.max(1e-12, p));
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const q0 = p < 0.02425 ? Math.sqrt(-2 * Math.log(p)) : p > 1 - 0.02425 ? Math.sqrt(-2 * Math.log(1 - p)) : null;
+  if (q0 != null) { const x = (((((c[0] * q0 + c[1]) * q0 + c[2]) * q0 + c[3]) * q0 + c[4]) * q0 + c[5]) / ((((d[0] * q0 + d[1]) * q0 + d[2]) * q0 + d[3]) * q0 + 1); return p < 0.5 ? x : -x; }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+// 확률이 제각각인 시도들(포아송-이항)에서 실제 k번 → '상위 몇 %' (작을수록 운 좋음, 같은 값은 반씩)
+function luck(ps, k, more = true) {
+  const n = ps.length; if (!n) return null;
+  let mu = 0, v = 0; for (const p of ps) { mu += p; v += p * (1 - p); }
+  if (v < 1e-9) return null;
+  const sd = Math.sqrt(v);
+  const cap = Math.min(n, Math.ceil(Math.max(k, mu) + 12 * sd + 12));
+  let top;
+  if (n * cap <= 3e7) {
+    const f = new Float64Array(cap + 2); f[0] = 1; let hi = 0;   // f[cap+1] = cap+1번 이상
+    for (const p of ps) {
+      if (p <= 0) continue;
+      const tp = Math.min(hi + 1, cap + 1);
+      for (let j = tp; j >= 1; j--) f[j] = j === cap + 1 ? f[j] + f[j - 1] * p : f[j] * (1 - p) + f[j - 1] * p;
+      f[0] *= 1 - p; hi = tp;
+    }
+    let lt = 0; for (let j = 0; j < k; j++) lt += f[j];
+    const eq = f[k] || 0;
+    top = more ? Math.max(0, 1 - lt - eq) + eq / 2 : lt + eq / 2;
+  } else { const z = (k - mu) / sd; top = more ? 1 - Phi(z) : Phi(z); }
+  top = Math.min(1 - 1e-9, Math.max(1e-9, top));
+  return { mu, sd, k, n, top, z: PhiInv(1 - top) };
+}
+function combine(list) {   // 여러 운을 하나로 (정보량 = 표준편차로 가중한 Stouffer)
+  const L = list.filter((x) => x && x.sd > 0);
+  if (!L.length) return null;
+  const w2 = L.reduce((a, x) => a + x.sd * x.sd, 0);
+  const z = L.reduce((a, x) => a + x.sd * x.z, 0) / Math.sqrt(w2);
+  return { z, top: 1 - Phi(z), info: Math.sqrt(w2) };
+}
+const GRADES = [[0.01, 'SS', '신의 손'], [0.05, 'S', '금손'], [0.2, 'A', '운 좋음'], [0.4, 'B+', '조금 좋음'], [0.6, 'B', '평범'], [0.8, 'C', '조금 아쉬움'], [0.95, 'D', '운 나쁨'], [1.01, 'F', '똥손']];
+const gradeOf = (top) => { const g = GRADES.find(([t]) => top <= t); return { g: g[1], label: g[2], cls: 'hg-' + g[1].replace('+', 'p').toLowerCase() }; };
+function topTxt(top) {
+  if (top == null) return '-';
+  const x = top <= 0.5 ? top : 1 - top, pre = top <= 0.5 ? '상위' : '하위';
+  const v = x * 100;
+  return `${pre} ${v < 0.1 ? '0.1% 미만' : (v < 10 ? v.toFixed(1) : v.toFixed(0)) + '%'}`;
+}
+
+// ---------- 계산 ----------
+function inRange(rg, s) {
+  if (!rg) return true;
+  return String(rg).split(',').some((p) => { const m = p.trim().match(/^(\d+)\s*~\s*(\d+)$/); return m ? s >= +m[1] && s <= +m[2] : Number(p) === s; });
+}
+function sfOdds(r) {   // → { ps, pd, okS, okD } 또는 null(운 계산에서 뺌)
+  if (r.ui || r.sup || r.ct) return null;   // 강화권·슈페리얼·찬스타임
+  const tbl = r.t.slice(0, 10) >= SF_NEW_FROM ? M.sf.SF_P : SF_OLD, row = tbl[r.b];
+  if (!row) return null;
+  let ps = row[0] / 100, pd = row[1] / 100, okS = true, okD = true;
+  for (const e of r.ev || []) {
+    if (!inRange(e.rg, r.b)) continue;
+    if (e.sr != null && e.sr !== '') { if (Number(e.sr) >= 100) return null; okS = false; }
+    if (e.dr) pd *= 1 - Number(e.dr) / 100;
+  }
+  if (r.dd) pd = 0;
+  if (r.ef || r.ps) okD = false;
+  if (r.sc === 1 || (r.sc == null && S.opt.cat)) { const ns = Math.min(1, ps * 1.05); pd = ps < 1 ? pd * (1 - ns) / (1 - ps) : 0; ps = ns; }
+  return { ps, pd, okS, okD };
+}
+const SF_DIV_OLD = { 10: 571, 11: 314, 12: 214, 13: 157, 14: 107 };
+function sfMeso(r, L) {   // 지금 기준 대략 (MVP·PC방은 옵션, 이벤트 할인·파괴 방지는 기록대로). 복구 비용은 빠짐
+  if (r.ui || r.sup) return 0;
+  const old = r.t.slice(0, 10) < SF_NEW_FROM, s = r.b, l = Math.floor(L / 10) * 10;
+  const base = old ? Math.round((s < 10 ? 1000 + l ** 3 * (s + 1) / 36 : 1000 + l ** 3 * Math.pow(s + 1, 2.7) / (SF_DIV_OLD[s] || 200)) / 100) * 100 : M.sf.sfBaseCost(L, s);
+  let disc = 0; for (const e of r.ev || []) if (e.cr && inRange(e.rg, s)) disc = Math.max(disc, Number(e.cr) / 100);
+  const mvp = s < 17 ? (Number(S.opt.mvp) || 0) + (S.opt.pc ? 0.05 : 0) : 0;
+  return Math.round((base * (1 - mvp) * (1 - disc) + (r.dd ? base * (old ? 1 : 2) : 0)) / 100) * 100;
+}
+const potMeso = (r) => { const g = r.g0 || r.g1; return g >= 1 && g <= 4 && r.l ? M.cube.cubeMeso(!r.a, r.l, g) : 0; };
+
+function analyze(ch) {
+  const P = S.recs.potential.filter((r) => !ch || r.c === ch), F = S.recs.starforce.filter((r) => !ch || r.c === ch);
+  const lvOf = new Map(Object.entries(S.lvs)); for (const r of S.recs.potential) if (r.l) lvOf.set(r.i, r.l);
+  // 잠재능력 재설정
+  const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, items: new Map() };
+  for (const r of P) {
+    const t = r.a ? 'addi' : 'pot';
+    if (r.a) pot.a++;
+    if (r.m) pot.mir++;
+    const ms = potMeso(r); pot.meso += ms;
+    const it = pot.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, p: r.p, l: r.l, pot: { n: 0, up: 0, ps: [], meso: 0 }, addi: { n: 0, up: 0, ps: [], meso: 0 } };
+    const x = it[t]; x.n++; x.meso += ms; x.g = r.g1; x.s = r.s; x.last = r.t; it.last = r.t;
+    pot.items.set(r.c + '|' + r.i, it);
+    if (r.q) { pot.guar++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
+    if (r.g0 >= 1 && r.g0 < 4) {
+      const p = Math.min(1, UP[t].up[r.g0 - 1] / 100 * (r.m ? 2 : 1));
+      pot.ps.push(p); x.ps.push(p); if (r.up) { pot.up++; x.up++; }
+      const bg = pot.byG[t + r.g0] || (pot.byG[t + r.g0] = { t, g: r.g0, n: 0, up: 0, exp: 0 });
+      bg.n++; bg.exp += p; if (r.up) bg.up++;
+    }
+  }
+  pot.luck = luck(pot.ps, pot.up, true);
+  for (const it of pot.items.values()) for (const t of ['pot', 'addi']) it[t].luck = luck(it[t].ps, it[t].up, true);
+  // 스타포스
+  const sf = { n: F.length, s: 0, f: 0, d: 0, k: 0, meso: 0, noLv: 0, tickets: 0, ps: [], pd: [], sk: 0, dk: 0, byS: {}, items: new Map(), best: 0 };
+  for (const r of F) {
+    sf[r.r]++;
+    if (r.ui) sf.tickets++;
+    const L = lvOf.get(r.i);
+    let ms = 0; if (L) ms = sfMeso(r, L); else if (!r.ui && !r.sup) sf.noLv++;
+    sf.meso += ms;
+    const it = sf.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, n: 0, s: 0, f: 0, d: 0, meso: 0, ps: [], pd: [], sk: 0, dk: 0, first: r.b, best: 0, noLv: !L };
+    it.n++; it[r.r] = (it[r.r] || 0) + 1; it.meso += ms; it.now = r.a; it.best = Math.max(it.best, r.a); it.last = r.t;
+    sf.best = Math.max(sf.best, r.a);
+    sf.items.set(r.c + '|' + r.i, it);
+    const o = sfOdds(r); if (!o) continue;
+    const bs = sf.byS[r.b] || (sf.byS[r.b] = { s: r.b, n: 0, ok: 0, sexp: 0, d: 0, dexp: 0 });
+    bs.n++;
+    if (o.okS) { sf.ps.push(o.ps); it.ps.push(o.ps); bs.sexp += o.ps; if (r.r === 's') { sf.sk++; it.sk++; bs.ok++; } }
+    if (o.okD && o.pd > 0) { sf.pd.push(o.pd); it.pd.push(o.pd); bs.dexp += o.pd; if (r.r === 'd') { sf.dk++; it.dk++; bs.d++; } }
+  }
+  sf.luckS = luck(sf.ps, sf.sk, true); sf.luckD = luck(sf.pd, sf.dk, false);
+  for (const it of sf.items.values()) { it.luckS = luck(it.ps, it.sk, true); it.luckD = luck(it.pd, it.dk, false); it.luck = combine([it.luckS, it.luckD]); }
+  const all = combine([pot.luck, sf.luckS, sf.luckD]);
+  return { pot, sf, all, meso: pot.meso + sf.meso, P, F };
+}
+
+// ---------- 그리기 ----------
+const css = document.createElement('style');
+css.textContent = `
+  .hs-key { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .hs-key input { flex: 1; min-width: 220px; font-family: var(--mono); }
+  .hs-steps { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
+  .hs-steps li { margin: 2px 0; }
+  .hs-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .hs-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hs-chips button { font-size: 12px; padding: 4px 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .hs-chips button.on { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); font-weight: 700; }
+  .hs-prog { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
+  .hs-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .hs-hero { display: grid; grid-template-columns: 132px 1fr; gap: 18px; align-items: center; background: var(--hero); color: #fff; border-radius: 14px; padding: 16px 18px; border: 1px solid var(--hero-line); }
+  .hs-grade { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; text-align: center; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 4px var(--gc, #888); }
+  .hs-grade b { display: block; font-size: 46px; font-weight: 900; line-height: 1; color: var(--gc, #fff); letter-spacing: -1px; }
+  .hs-grade span { display: block; font-size: 12px; color: #e8e2d8; margin-top: 4px; }
+  .hs-who { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .hs-who .im { width: 56px; height: 56px; border-radius: 12px; background: rgba(255,255,255,.08); overflow: hidden; position: relative; flex: none; }
+  .hs-who .im img { position: absolute; left: 50%; top: 50%; width: 168px; height: 168px; transform: translate(-50%, -58%); image-rendering: pixelated; max-width: none; }
+  .hs-who b { font-size: 20px; } .hs-who .s { color: #cfc8be; font-size: 12px; }
+  .hs-kp { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .hs-kp > div { background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px 10px; }
+  .hs-kp .k { font-size: 11px; color: #f6c29a; font-weight: 700; } .hs-kp .v { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hs-kp .s { font-size: 11px; color: #cfc8be; }
+  .hs-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .hs-act .btn { font-size: 13px; }
+  .hs-hero .btn { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.25); }
+  .hs-hero .btn.primary { background: var(--accent); border-color: var(--accent); }
+  .hg-ss { --gc: #ff5fd2; } .hg-s { --gc: #ffc83d; } .hg-a { --gc: #5fd07a; } .hg-bp { --gc: #6fc3ff; } .hg-b { --gc: #d0d0d0; } .hg-c { --gc: #f0a35a; } .hg-d { --gc: #f0745a; } .hg-f { --gc: #b07a5a; }
+  .hs-gt { display: inline-block; min-width: 30px; text-align: center; padding: 1px 6px; border-radius: 6px; font-weight: 800; font-size: 12px; color: #1f1d1a; background: var(--gc, #ccc); }
+  .pg1 { color: #3d8be0; } .pg2 { color: #8e54d6; } .pg3 { color: #c99700; } .pg4 { color: #2f9e44; }
+  [data-theme="dark"] .pg1 { color: #6aa9f0; } [data-theme="dark"] .pg2 { color: #b48af0; } [data-theme="dark"] .pg3 { color: #f0c43a; } [data-theme="dark"] .pg4 { color: #62d07a; }
+  .hs-tbl table { min-width: 640px; }
+  .hs-tbl td .s { color: var(--sub); font-size: 11px; }
+  .hs-more { margin-top: 8px; }
+  .hs-opt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; margin-bottom: 10px; }
+  .hs-opt label { display: inline-flex; align-items: center; gap: 5px; }
+  .hs-note { font-size: 12px; color: var(--sub); line-height: 1.7; margin: 8px 0 0; padding-left: 18px; }
+  @media (max-width: 720px) {
+    .hs-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    .hs-who { justify-content: center; }
+    .hs-kp { width: 100%; text-align: left; }
+    .hs-act { justify-content: center; }
+  }
+  [data-theme="maple"] .hs-hero { box-shadow: inset 0 3px 0 #8c5a2b, 0 3px 0 #4a2a0c; }
+  [data-theme="maple"] .hs-grade b { font-family: var(--mfont); font-weight: 400; }
+  [data-theme="maple"] .hs-chips button { background: #fff3d6; border-color: #c9a266; color: #5a3a16; }
+  [data-theme="maple"] .hs-chips button.on { background: #ffe2b0; border: 2px solid #b86a12; color: #3a2106; }
+`;
+document.head.appendChild(css);
+
+const PERIODS = [[7, '7일'], [30, '30일'], [90, '90일'], [365, '1년'], ['all', '전체']];
+const ex = (k, m) => k == null ? '' : `<span class="s">기대 ${m(k)}</span>`;
+const f1 = (v) => v >= 100 ? n0(v) : v.toFixed(1);
+const gtag = (l) => { if (!l) return '<span class="muted">-</span>'; const g = gradeOf(l.top); return `<span class="hs-gt ${g.cls}" title="${topTxt(l.top)}">${g.g}</span>`; };
+const pgName = (g) => g ? `<b class="pg${g}">${GN[g]}</b>` : '-';
+
+function keyCard() {
+  const has = !!S.key && !S.editKey;
+  const tail = S.key ? '…' + esc(S.key.slice(-4)) : '';
+  const help = `<details ${S.key ? '' : 'open'}><summary class="small">API 키 받는 법 (1분)</summary>
+    <ol class="hs-steps small">
+      <li><a href="https://openapi.nexon.com/" target="_blank" rel="noopener">openapi.nexon.com</a>에 넥슨 아이디로 로그인</li>
+      <li>위쪽 <b>애플리케이션</b> → <b>애플리케이션 등록</b> → 게임 <b>메이플스토리</b>, 단계 <b>개발 단계</b>, 이름은 아무거나 (예: 내 강화 기록)</li>
+      <li>만들어진 애플리케이션의 <b>API Key</b>를 복사해서 여기에 붙여 넣기</li>
+    </ol>
+    <ul class="hs-note">
+      <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요. 친구 것은 친구 키로 봐야 해요.</li>
+      <li>키는 이 브라우저에만 저장하고 <b>넥슨으로만</b> 보내요. 우리 서버에는 안 가요. 받은 기록도 이 브라우저에만 둬요.</li>
+      <li>개발 단계 키는 하루 1,000번까지 불러올 수 있어요. 하루치 기록마다 2번(잠재·스타포스)이라 90일이면 약 180번이고, '전체'(약 2년)는 하루에 다 못 받으면 다음 날 이어서 받아요. 한 번 받은 날은 다시 안 불러요.</li>
+    </ul></details>`;
+  if (!has) return `<div class="card"><h2>강화 기록 · 내 운 등급</h2>
+    <p class="small muted" style="margin:0 0 10px">잠재능력 재설정(큐브)·스타포스를 몇 번 했는지, 메소를 얼마나 썼는지, 확률보다 운이 좋았는지를 보여줘요. 넥슨 Open API 키가 필요해요.</p>
+    <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (test_… 또는 live_…)" value="">
+      <button class="btn primary" id="hsKeySave">저장하고 불러오기</button>${S.key ? '<button class="btn" id="hsKeyCancel">취소</button>' : ''}</div>${help}</div>`;
+  const calls = callsToday();
+  return `<div class="card"><div class="hs-key" style="justify-content:space-between">
+      <div><b>강화 기록</b> <span class="muted small">넥슨 키 ${tail} · 오늘 이 브라우저에서 넥슨 호출 ${n0(calls)}번</span></div>
+      <div><button class="btn" id="hsKeyEdit">키 바꾸기</button> <button class="btn" id="hsKeyDel">키 지우기</button></div></div>
+    <div class="hs-bar"><span class="small muted">기간</span><div class="hs-chips" id="hsPer">${PERIODS.map(([v, l]) => `<button data-v="${v}" class="${String(S.period) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <span class="spacer"></span>
+      ${S.busy ? '<button class="btn" id="hsStop">멈추기</button>' : `<button class="btn primary" id="hsGo">${S.got && S.got >= S.want ? '오늘 것 다시 받기' : '넥슨에서 불러오기'}</button>`}</div>
+    ${S.busy ? `<div class="hs-prog"><i id="hsProgBar"></i></div><div class="small muted" id="hsProg" style="margin-top:6px">${esc(S.prog)}</div>` : ''}
+    ${!S.busy && S.want && S.got ? `<div class="small muted" style="margin-top:8px">${S.got >= S.want ? '이 기간은 다 받아 뒀어요' : `이 기간의 ${Math.floor(Math.min(S.got, S.want) / S.want * 100)}%를 받아 뒀어요 — '넥슨에서 불러오기'를 누르면 나머지를 받아요`}</div>` : ''}
+    ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
+}
+
+function heroCard(A, chars, sel) {
+  const info = sel ? S.chars[sel] : null;
+  const g = A.all && A.all.info > 0.8 ? gradeOf(A.all.top) : null;
+  const who = sel ? `<div class="hs-who">${info && info.img ? `<span class="im"><img src="${esc(info.img)}" alt=""></span>` : ''}<div><b>${esc(sel)}</b><div class="s">${info && !info.missing ? `${esc(info.world)} · Lv.${n0(info.lv)} ${esc(info.cls)}` : ''}</div></div></div>`
+    : `<div class="hs-who"><div><b>계정 전체</b><div class="s">캐릭터 ${chars.length}명</div></div></div>`;
+  const p = A.pot, f = A.sf;
+  const mine = sel && info && info.world && S.mine.has(info.world + '|' + sel);
+  return `<div class="hs-hero" style="margin-bottom:14px">
+    <div class="hs-grade ${g ? g.cls : ''}"><div><b>${g ? g.g : '-'}</b><span>${g ? `${g.label}<br>${topTxt(A.all.top)}` : '기록이 적어요'}</span></div></div>
+    <div>${who}
+      <div class="hs-kp">
+        <div><div class="k">잠재능력 재설정</div><div class="v">${n0(p.n)}회</div><div class="s">윗잠 ${n0(p.n - p.a)} · 에디 ${n0(p.a)}${p.mir ? ` · 미라클 ${n0(p.mir)}` : ''}</div></div>
+        <div><div class="k">등급 상승</div><div class="v">${n0(p.up)}번 ${gtag(p.luck)}</div><div class="s">${p.luck ? `기대 ${f1(p.luck.mu)}번 · ${topTxt(p.luck.top)}` : '레전드리 아래에서 돌린 기록 없음'}${p.guar ? ` · 천장 ${p.guar}번` : ''}</div></div>
+        <div><div class="k">스타포스</div><div class="v">${n0(f.n)}회</div><div class="s">성공 ${n0(f.s)} · 실패 ${n0(f.f + f.k)} · 파괴 ${n0(f.d)}${f.tickets ? ` · 강화권 ${n0(f.tickets)}` : ''}</div></div>
+        <div><div class="k">스타포스 성공 운</div><div class="v">${gtag(f.luckS)} ${f.luckS ? topTxt(f.luckS.top) : ''}</div><div class="s">${f.luckS ? `성공 ${n0(f.sk)} / 기대 ${f1(f.luckS.mu)}` : '-'}</div></div>
+        <div><div class="k">파괴 운</div><div class="v">${gtag(f.luckD)} ${f.luckD ? topTxt(f.luckD.top) : ''}</div><div class="s">${f.luckD ? `파괴 ${n0(f.dk)} / 기대 ${f1(f.luckD.mu)}` : '파괴될 수 있는 강화 없음'}</div></div>
+        <div><div class="k">쓴 메소 (대략)</div><div class="v" title="${meso(A.meso)}">${mesoC(A.meso)}</div><div class="s">잠재 ${mesoC(p.meso)} · 스타포스 ${mesoC(f.meso)}</div></div>
+      </div>
+      <div class="hs-act">${sel ? `<button class="btn primary" id="hsUp">${mine ? '랭킹 기록 고치기' : '랭킹에 올리기'}</button>${mine ? '<button class="btn" id="hsDown">랭킹에서 내리기</button>' : ''}` : '<span class="s small" style="color:#cfc8be">캐릭터를 고르면 랭킹에 올릴 수 있어요</span>'}
+        <span class="s small" style="color:#cfc8be">${S.range ? esc(S.range) : ''}</span></div>
+    </div></div>`;
+}
+
+function potCard(A, ch) {
+  const p = A.pot;
+  if (!p.n) return `<div class="card"><h2>잠재능력 재설정</h2><div class="muted small">이 기간에 잠재능력 재설정 기록이 없어요.</div></div>`;
+  const items = [...p.items.values()].sort((a, b) => (b.pot.n + b.addi.n) - (a.pot.n + a.addi.n));
+  const lim = S.more.pot ? items.length : 20;
+  const cell = (it, t) => {
+    const x = it[t]; if (!x.n) return '<td class="muted">-</td><td></td><td></td>';
+    const ceil = x.g >= 1 && x.g < 4 ? UP[t].ceil[x.g - 1] : 0;
+    return `<td class="num">${n0(x.n)}</td><td class="num">${x.up}${x.luck ? ` <span class="s">/ ${f1(x.luck.mu)}</span> ${gtag(x.luck)}` : ''}</td><td class="l">${pgName(x.g)}${ceil ? ` <span class="s">천장 ${x.s}/${ceil}</span>` : ''}</td>`;
+  };
+  const grows = Object.values(p.byG).sort((a, b) => (a.t === b.t ? a.g - b.g : a.t === 'pot' ? -1 : 1));
+  return `<div class="card"><h2>잠재능력 재설정 <span class="muted small">아이템별</span></h2>
+    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
+    ${items.slice(0, lim).map((it) => `<tr><td class="l">${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${items.length > lim ? `<button class="btn hs-more" data-more="pot">${n0(items.length - lim)}개 더 보기</button>` : ''}
+    ${grows.length ? `<h2 style="margin-top:14px">등급별 등업 <span class="muted small">천장으로 확정 오른 건 빼고, 미라클 타임은 2배로 쳐요</span></h2>
+    <div class="tablewrap hs-tbl"><table style="min-width:480px"><thead><tr><th class="l">구간</th><th>돌린 횟수</th><th>등업</th><th>기대</th><th>확률</th></tr></thead><tbody>
+    ${grows.map((g) => `<tr><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${UP[g.t].up[g.g - 1]}%</td></tr>`).join('')}
+    </tbody></table></div>` : ''}</div>`;
+}
+
+function sfCard(A, ch) {
+  const f = A.sf;
+  const opt = `<div class="hs-opt"><label><input type="checkbox" id="hsCat" ${S.opt.cat ? 'checked' : ''}> 스타캐치 했다고 치기 <span class="muted small">(넥슨 기록에 스타캐치 결과가 안 나와요)</span></label>
+    <label>MVP <select id="hsMvp">${[['0', '없음'], ['0.03', '실버 3%'], ['0.05', '골드 5%'], ['0.1', '다이아·레드 10%']].map(([v, l]) => `<option value="${v}" ${String(S.opt.mvp) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label><input type="checkbox" id="hsPc" ${S.opt.pc ? 'checked' : ''}> PC방 5%</label></div>`;
+  if (!f.n) return `<div class="card"><h2>스타포스</h2><div class="muted small">이 기간에 스타포스 기록이 없어요.</div></div>`;
+  const items = [...f.items.values()].sort((a, b) => b.n - a.n);
+  const lim = S.more.sf ? items.length : 20;
+  const stars = Object.values(f.byS).sort((a, b) => a.s - b.s);
+  return `<div class="card"><h2>스타포스 <span class="muted small">아이템별</span></h2>${opt}
+    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th>시도</th><th>성공</th><th>실패</th><th>파괴</th><th>성급</th><th>메소</th><th>성공 운</th><th>파괴 운</th></tr></thead><tbody>
+    ${items.slice(0, lim).map((it) => `<tr><td class="l">${esc(it.i)}</td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}<td class="num">${n0(it.n)}</td>
+      <td class="num">${n0(it.s || 0)}${it.luckS ? ` <span class="s">/ ${f1(it.luckS.mu)}</span>` : ''}</td><td class="num">${n0((it.f || 0) + (it.k || 0))}</td>
+      <td class="num">${it.d ? `<b class="bad">${it.d}</b>` : 0}${it.luckD ? ` <span class="s">/ ${f1(it.luckD.mu)}</span>` : ''}</td>
+      <td class="num">${it.first}→${it.now}${it.best > it.now ? ` <span class="s">최고 ${it.best}</span>` : ''}</td>
+      <td class="num">${it.noLv ? '<span class="s" title="장비 레벨을 못 찾아서 메소를 못 셌어요">?</span>' : mesoC(it.meso)}</td><td>${gtag(it.luckS)}</td><td>${gtag(it.luckD)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${items.length > lim ? `<button class="btn hs-more" data-more="sf">${n0(items.length - lim)}개 더 보기</button>` : ''}
+    ${f.noLv ? `<div class="small muted" style="margin-top:6px">장비 레벨을 못 찾은 ${n0(f.noLv)}회는 메소에서 빠졌어요 (지금 낀 장비·프리셋에서 레벨을 찾아요).</div>` : ''}
+    ${stars.length ? `<h2 style="margin-top:14px">성급별 <span class="muted small">강화권·슈페리얼·100% 이벤트는 빼고</span></h2>
+    <div class="tablewrap hs-tbl"><table style="min-width:520px"><thead><tr><th class="l">성급</th><th>시도</th><th>성공 (실제 / 기대)</th><th>성공률</th><th>파괴 (실제 / 기대)</th></tr></thead><tbody>
+    ${stars.map((s) => `<tr><td class="l">${s.s} → ${s.s + 1}성</td><td class="num">${n0(s.n)}</td><td class="num">${n0(s.ok)} <span class="s">/ ${f1(s.sexp)}</span></td>
+      <td class="num">${s.n ? (s.ok / s.n * 100).toFixed(1) + '%' : '-'} <span class="s">(${s.n ? (s.sexp / s.n * 100).toFixed(1) : '-'}%)</span></td>
+      <td class="num">${s.dexp > 0 || s.d ? `${s.d ? `<b class="bad">${s.d}</b>` : 0} <span class="s">/ ${f1(s.dexp)}</span>` : '-'}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}</div>`;
+}
+
+function boardCard() {
+  let body;
+  if (S.boardErr) body = `<div class="small muted">${esc(S.boardErr)}</div>`;
+  else if (!S.board) body = '<div class="small muted">불러오는 중…</div>';
+  else if (!S.board.length) body = '<div class="small muted">아직 아무도 안 올렸어요. 캐릭터를 고르고 위의 \'랭킹에 올리기\'를 눌러 보세요.</div>';
+  else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">캐릭터</th><th class="l">등급</th><th>종합</th><th>잠재 재설정</th><th>등업 운</th><th>스타포스</th><th>파괴</th><th>스타포스 운</th><th>메소</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
+    ${S.board.map((r, i) => { const d = r.data || {}, p = d.pot || {}, f = d.sf || {}, g = gradeOf(Number(r.top) / 100); return `<tr class="${S.mine.has(r.world + '|' + r.name) ? 'base' : ''}">
+      <td class="l num">${i + 1}</td><td class="l">${esc(r.name)} <span class="s">${esc(r.world)}${r.level ? ' · Lv.' + r.level : ''} ${esc(r.cls || '')}</span></td>
+      <td class="l"><span class="hs-gt ${g.cls}">${g.g}</span> <span class="s">${g.label}</span></td><td class="num">${topTxt(Number(r.top) / 100)}</td>
+      <td class="num">${n0(p.n)}</td><td class="num">${p.top != null ? topTxt(p.top) : '-'}</td><td class="num">${n0(f.n)}</td><td class="num">${n0(f.d)}</td>
+      <td class="num">${f.top != null ? topTxt(f.top) : '-'}</td><td class="num">${mesoC(Number(r.meso))}</td><td class="l small">${esc(d.from || '')}${d.to ? ' ~ ' + esc(d.to) : ''}</td><td class="l small">${M.ago(r.updated_at)}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+  return `<div class="card"><h2>운 랭킹 <span class="muted small">친구들이 직접 올린 기록 · 종합 운 순</span></h2>${body}
+    <div class="small muted" style="margin-top:6px">각자 브라우저에서 계산한 요약만 올라와요(키·원본 기록은 안 올라감). 직접 올린 거라 검증은 안 돼요. 기간이 다르면 비교가 정확하지 않아요.</div></div>`;
+}
+
+function notes() {
+  return `<div class="card"><h2>이렇게 계산해요</h2><ul class="hs-note" style="margin:0">
+    <li><b>등업 운</b>: 레전드리 아래 등급에서 돌릴 때마다 공식 등급 상승 확률(윗잠 ${UP.pot.up.join(' / ')}%, 에디 ${UP.addi.up.join(' / ')}%)로 기대 횟수를 세고, 실제로 오른 횟수와 비교해요. 미라클 타임은 2배, 천장으로 확정 오른 건 빼요.</li>
+    <li><b>스타포스 운</b>: 성급마다 성공·파괴 확률(2025-03-20 개편 전 기록은 예전 확률표)로 기대값을 세요. 파괴 방지·파괴 확률 감소 이벤트는 기록대로 넣고, 강화권·슈페리얼·찬스타임·100% 이벤트는 빼요.</li>
+    <li><b>상위 몇 %</b>: 같은 횟수를 똑같이 돌린 사람 중에 나보다 운이 좋은 사람의 비율이에요. 종합은 세 가지(등업·스타포스 성공·파괴)를 시도 수만큼 무게를 줘서 합쳐요.</li>
+    <li><b>메소</b>: 지금 가격 기준 대략이에요. 잠재는 레벨·등급별 재설정 비용, 스타포스는 장비 레벨이 필요해서 캐릭터가 지금 낀 장비(프리셋 포함)에서 레벨을 찾아요. 파괴 뒤 복구 비용은 빠져요.</li>
+    <li>넥슨은 잠재능력 재설정 기록을 2024-01-25부터(최대 2년), 스타포스 기록을 2023-12-27부터 줘요. 받은 기록은 이 브라우저에만 저장돼요. <button class="btn" id="hsWipe" style="font-size:12px;padding:2px 8px">이 브라우저의 받은 기록 지우기</button></li>
+  </ul></div>`;
+}
+
+let lastA = null;
+function paint() {
+  const el = root(); if (!el) return;
+  if (!S.key || S.editKey) { el.innerHTML = keyCard() + boardCard(); return; }
+  const names = [...new Set([...S.recs.potential, ...S.recs.starforce].map((r) => r.c).filter(Boolean))];
+  const cnt = (n) => S.recs.potential.filter((r) => r.c === n).length + S.recs.starforce.filter((r) => r.c === n).length;
+  const chars = names.map((n) => [n, cnt(n)]).sort((a, b) => b[1] - a[1]);
+  const ch = names.includes(S.ch) ? S.ch : '';   // 고른 캐릭터가 이 기간에 없으면 전체로 보여줌 (고른 건 기억)
+  const A = analyze(ch); lastA = A;
+  const days = (k) => { const L = daysFor(k); return `${L[L.length - 1]} ~ ${L[0]}`; };
+  S.range = `잠재 ${days('potential')} · 스타포스 ${days('starforce')}`;
+  const chipsHtml = chars.length ? `<div class="hs-chips" id="hsCh" style="margin-bottom:12px"><button data-c="" class="${ch ? '' : 'on'}">계정 전체</button>${chars.map(([n, c]) => `<button data-c="${esc(n)}" class="${ch === n ? 'on' : ''}">${esc(n)} <span class="muted">${n0(c)}</span></button>`).join('')}</div>` : '';
+  const empty = !A.P.length && !A.F.length;
+  el.innerHTML = keyCard() + chipsHtml +
+    (empty ? `<div class="card muted small">${S.got ? '이 기간에는 잠재능력 재설정·스타포스 기록이 없어요. 기간을 늘려 보세요.' : "아직 받은 기록이 없어요. 위의 '넥슨에서 불러오기'를 눌러 주세요."}</div>`
+      : heroCard(A, chars, ch) + potCard(A, ch) + sfCard(A, ch)) + boardCard() + notes();
+}
+function progPaint(r) { const b = $('#hsProgBar'), t = $('#hsProg'); if (!b) { paint(); return; } b.style.width = Math.round(r * 100) + '%'; if (t) t.textContent = S.prog; }
+
+// ---------- 랭킹 ----------
+async function boardLoad() {
+  try {
+    S.board = await api.select('luck_board', 'select=world,name,cls,level,data,top,pot_n,sf_n,meso,updated_at&order=top.asc&limit=200');
+    S.boardErr = '';
+  } catch (e) { S.board = null; S.boardErr = /luck_board|relation|schema cache|404/.test(e.message || '') ? '운 랭킹은 준비 중이에요.' : '운 랭킹을 못 불러왔어요: ' + (e.message || e); }
+  paint();
+}
+function token() {
+  let t = LS.get('luckTok', '');
+  if (!t) { const a = new Uint8Array(24); crypto.getRandomValues(a); t = [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); LS.set('luckTok', t); }
+  return t;
+}
+async function upload() {
+  const name = S.ch, info = S.chars[name] || {};
+  const world = info.world || (S.recs.starforce.find((r) => r.c === name) || {}).w || '';
+  if (!world) { toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return; }
+  const A = analyze(name), p = A.pot, f = A.sf;
+  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
+  const r4 = (x) => x == null ? null : Math.round(x * 1e4) / 1e4;
+  const pd = daysFor('potential'), fd = daysFor('starforce');
+  const data = {
+    v: 1, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
+    from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period: S.period,
+    pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
+    sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
+  };
+  try {
+    await api.rpc('luck_put', { p_token: token(), p_world: world, p_name: name, p_cls: info.cls || null, p_level: info.lv || null, p_data: data });
+    S.mine.add(world + '|' + name); LS.set('luckMine', [...S.mine]);
+    toast(`${name} 운 기록을 랭킹에 올렸어요`);
+    boardLoad();
+  } catch (e) { toast(/luck_put|function|404/.test(e.message || '') ? '운 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
+}
+async function unload() {
+  const name = S.ch, info = S.chars[name] || {};
+  if (!confirmBox(`${name} 기록을 운 랭킹에서 내릴까요?`)) return;
+  try {
+    await api.rpc('luck_del', { p_token: token(), p_world: info.world, p_name: name });
+    S.mine.delete(info.world + '|' + name); LS.set('luckMine', [...S.mine]);
+    toast('랭킹에서 내렸어요'); boardLoad();
+  } catch (e) { toast(e.message || '못 내렸어요'); }
+}
+const confirmBox = (msg) => window.confirm(msg);
+
+// ---------- 이벤트 ----------
+document.addEventListener('click', async (e) => {
+  const el = root(); if (!el || !el.contains(e.target)) return;
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'hsKeySave') {
+    const v = ($('#hsKey').value || '').trim();
+    if (v.length < 20) { toast('API 키가 너무 짧아요 — 다시 확인해 주세요'); return; }
+    const changed = v !== S.key;
+    S.key = v; LS.set('nxKey', v); S.editKey = false; S.err = '';
+    if (changed) { S.acct = ''; S.recs = { potential: [], starforce: [] }; S.got = 0; }
+    await loadCached(); paint(); fetchAll();
+  } else if (t.id === 'hsKeyCancel') { S.editKey = false; paint(); }
+  else if (t.id === 'hsKeyEdit') { S.editKey = true; paint(); }
+  else if (t.id === 'hsKeyDel') {
+    if (!window.confirm('이 브라우저에서 넥슨 API 키를 지울까요? (받아 둔 기록은 남아요)')) return;
+    S.key = ''; S.acct = ''; LS.set('nxKey', ''); S.recs = { potential: [], starforce: [] }; S.got = S.want = 0; paint();
+  } else if (t.id === 'hsGo') fetchAll();
+  else if (t.id === 'hsStop') { S.stop = true; t.disabled = true; t.textContent = '멈추는 중…'; }
+  else if (t.id === 'hsUp') upload();
+  else if (t.id === 'hsDown') unload();
+  else if (t.id === 'hsWipe') {
+    if (!S.acct || !window.confirm('이 브라우저에 받아 둔 강화 기록을 지울까요? 다시 보려면 넥슨에서 새로 받아야 해요.')) return;
+    await DB.clear(S.acct + '|'); await loadCached(); toast('받은 기록을 지웠어요'); paint();
+  } else if (t.dataset.more) { S.more[t.dataset.more] = true; paint(); }
+  else if (t.closest('#hsPer')) {
+    S.period = t.dataset.v === 'all' ? 'all' : Number(t.dataset.v); LS.set('histPeriod', S.period);
+    await loadCached(); paint();
+    if (S.got < S.want && !S.busy) toast("이 기간에 아직 안 받은 날이 있어요 — '넥슨에서 불러오기'를 눌러 주세요");
+  } else if (t.closest('#hsCh')) { S.ch = t.dataset.c || ''; LS.set('histChar', S.ch); paint(); }
+});
+document.addEventListener('change', (e) => {
+  const el = root(); if (!el || !el.contains(e.target)) return;
+  if (e.target.id === 'hsCat') S.opt.cat = e.target.checked;
+  else if (e.target.id === 'hsMvp') S.opt.mvp = Number(e.target.value) || 0;
+  else if (e.target.id === 'hsPc') S.opt.pc = e.target.checked;
+  else return;
+  LS.set('histOpt', S.opt); paint();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'hsKey') $('#hsKeySave').click(); });
+
+// 등급 상승 확률·천장은 DB(toy_data, 공식 확률 페이지에서 모은 값)를 따라감
+api.select('toy_data', 'select=key,up:data->up,ceil:data->ceil&key=in.(black,addi)').then((rows) => {
+  for (const r of rows || []) { const t = r.key === 'black' ? 'pot' : 'addi'; if (Array.isArray(r.up) && r.up.length === 3) UP[t].up = r.up.map((x) => Math.round(Number(x) * 1e4) / 1e4); if (Array.isArray(r.ceil) && r.ceil.length === 3) UP[t].ceil = r.ceil.map(Number); }
+  if (lastA) paint();
+}).catch(() => { /* 기본값 */ });
+
+let started = false;
+window.MVPHist = {
+  async render() {
+    paint();
+    if (!started) { started = true; boardLoad(); if (S.key) { await loadCached(); paint(); } }
+  },
+  _S: S, _analyze: analyze, _luck: luck,
+};
+})();
