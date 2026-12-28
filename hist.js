@@ -449,6 +449,8 @@ const css = document.createElement('style');
 css.textContent = `
   .hs-key { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .hs-key input { flex: 1; min-width: 220px; font-family: var(--mono); }
+  .hs-keep { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .hs-keep.on { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 50%, transparent); }
   .hs-steps { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
   .hs-steps li { margin: 2px 0; }
   .hs-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
@@ -505,6 +507,35 @@ const f1 = (v) => v >= 100 ? n0(v) : v.toFixed(1);
 const gtag = (l) => { if (!l) return '<span class="muted">-</span>'; const g = gradeOf(l.top); return `<span class="hs-gt ${g.cls}" title="${topTxt(l.top)}">${g.g}</span>`; };
 const pgName = (g) => g ? `<b class="pg${g}">${GN[g]}</b>` : '-';
 
+// ---------- 서버에 키 맡기기 (켠 사람만, 12-29 사용자 "모아두자" — 화면엔 자동 갱신 약속 문구 빼기) ----------
+function keepHtml() {
+  const k = S.keep;
+  if (!k) return '';
+  const tail = S.key.slice(-4);
+  if (!k.saved) return `<div class="hs-keep"><b>서버에 키 맡기기</b> <span class="small muted">— 키는 암호화해서 보관하고, 언제든 지울 수 있어요.</span>
+    <button class="btn" id="hsKeepOn" style="font-size:12px;padding:2px 10px">맡기기</button></div>`;
+  const when = k.last_ok ? ' · ' + M.ago(k.last_ok) + ' 갱신' : '';
+  return `<div class="hs-keep on"><b>✓ 서버에 키 맡김</b> <span class="small muted">키 …${esc(k.tail || '')}${esc(when)}${k.last_ok && k.msg ? ' · ' + esc(k.msg) : ''}</span>
+    ${k.tail && k.tail !== tail ? '<span class="small bad">지금 키와 달라요</span> <button class="btn" id="hsKeepOn" style="font-size:12px;padding:2px 10px">지금 키로 다시 맡기기</button>' : ''}
+    <button class="btn" id="hsKeepOff" style="font-size:12px;padding:2px 10px">맡긴 키 지우기</button></div>`;
+}
+async function keepLoad() {
+  if (!S.key) { S.keep = null; return; }
+  try { S.keep = await api.rpc('nx_key_status', { p_token: token() }); } catch { S.keep = null; }
+}
+async function keepOn() {
+  if (!S.key) return;
+  if (!window.confirm('넥슨 API 키를 서버에 맡길까요?\n\n키는 암호화해서 보관하고 \'맡긴 키 지우기\'로 언제든 지울 수 있어요.')) return;
+  try { await api.rpc('nx_key_put', { p_token: token(), p_key: S.key }); toast('서버에 키를 맡겼어요'); }
+  catch (e) { toast(e.message || '못 맡겼어요'); }
+  await keepLoad(); paint();
+}
+async function keepOff() {
+  if (!window.confirm('서버에 맡긴 키를 지울까요? (이 브라우저의 키는 그대로)')) return;
+  try { await api.rpc('nx_key_del', { p_token: token() }); toast('서버에서 키를 지웠어요'); } catch (e) { toast(e.message || '못 지웠어요'); }
+  await keepLoad(); paint();
+}
+
 function keyCard() {
   const has = !!S.key && !S.editKey;
   const tail = S.key ? '…' + esc(S.key.slice(-4)) : '';
@@ -540,6 +571,7 @@ function keyCard() {
       ${S.busy ? '<button class="btn" id="hsStop">멈추기</button>' : `<button class="btn primary" id="hsGo" title="늘 전체 기간을 받아요 (이미 받은 날은 건너뜀)">${S.got && S.got >= S.want && S.period === 'all' ? '오늘 것 다시 받기' : '넥슨에서 불러오기 (전체)'}</button>`}</div>
     ${S.busy ? `<div class="hs-prog"><i id="hsProgBar"></i></div><div class="small muted" id="hsProg" style="margin-top:6px">${esc(S.prog)}</div>` : ''}
     ${!S.busy && S.want && S.got ? `<div class="small muted" style="margin-top:8px">${S.got >= S.want ? '이 기간은 다 받아 뒀어요' : `이 기간의 ${Math.floor(Math.min(S.got, S.want) / S.want * 100)}%를 받아 뒀어요 — '넥슨에서 불러오기'를 누르면 나머지를 받아요`}</div>` : ''}
+    ${keepHtml()}
     ${live ? '' : '<div class="small" style="margin-top:8px">⚡ 지금은 <b>개발 단계 키</b>라 느려요(1초 5번·하루 1,000번). 아래 방법으로 <b>서비스 단계 키</b>를 만들어 \'키 바꾸기\'에 넣으면 전체를 한 번에 받아요.</div>'}
     ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
 }
@@ -776,17 +808,22 @@ async function boardLoad() {
 let autoDone = false;
 async function autoRefreshMine() {
   if (autoDone || S.busy || !S.key || !S.board || !S.boardA) return;
-  const old = (r) => ((r.data && r.data.v) || 1) < CALC_V;
-  const todo = [...S.board.filter((r) => S.mine.has(r.world + '|' + r.name) && old(r)).map((r) => ['c', r]),
-    ...S.boardA.filter((r) => S.acctMine[r.world] === r.name && old(r)).map((r) => ['a', r])];
   autoDone = true;
-  if (!todo.length) return;
-  let ok = 0;
+  const r = await refreshOwned(false);
+  if (r.wait) autoDone = false;   // 아직 다 안 받은 기간이면 다 받은 뒤에
+  if (r.ok) { toast(`운 계산이 고쳐져서 내가 올린 랭킹 기록 ${r.ok}개를 새로 계산해 올렸어요`); boardLoad(); }
+}
+// 이 브라우저가 올린 내 랭킹 줄을 다시 계산해 올림. force면 계산 방식이 같아도 (서버 자동 갱신용)
+async function refreshOwned(force) {
+  const old = (r) => force || ((r.data && r.data.v) || 1) < CALC_V;
+  const todo = [...(S.board || []).filter((r) => S.mine.has(r.world + '|' + r.name) && old(r)).map((r) => ['c', r]),
+    ...(S.boardA || []).filter((r) => S.acctMine[r.world] === r.name && old(r)).map((r) => ['a', r])];
+  let ok = 0, wait = 0, fail = 0;
   for (const [k, r] of todo) {
     const per = r.data && r.data.period != null ? (r.data.period === 'all' ? 'all' : Number(r.data.period) || S.period) : S.period;
     try {
       const { recs, got, want } = await recsFor(per);
-      if (got < want) { autoDone = false; continue; }   // 아직 다 안 받은 기간이면 다 받은 뒤에
+      if (got < want) { wait++; continue; }
       if (k === 'c') {
         const A = analyze(r.name, null, recs); if (!A.all) continue;
         const info = S.chars[r.name] || {};
@@ -800,9 +837,10 @@ async function autoRefreshMine() {
         S.acctMine[r.world] = rp; LS.set('luckAcctMine', S.acctMine);
       }
       ok++;
-    } catch { /* 다음에 직접 고치기 */ }
+      if (force) await sleep(300);
+    } catch { fail++; }
   }
-  if (ok) { toast(`운 계산이 고쳐져서 내가 올린 랭킹 기록 ${ok}개를 새로 계산해 올렸어요`); boardLoad(); }
+  return { ok, wait, fail, total: todo.length };
 }
 function token() {
   let t = LS.get('luckTok', '');
@@ -886,13 +924,18 @@ document.addEventListener('click', async (e) => {
     const changed = v !== S.key;
     S.key = v; LS.set('nxKey', v); S.editKey = false; S.err = '';
     if (changed) { S.acct = ''; S.recs = { potential: [], starforce: [] }; S.got = 0; }
+    if (changed && S.keep && S.keep.saved) { try { await api.rpc('nx_key_put', { p_token: token(), p_key: v }); } catch { /* 화면에 '지금 키와 달라요'로 보임 */ } }
+    await keepLoad();
     await loadCached(); paint(); fetchAll();
   } else if (t.id === 'hsKeyCancel') { S.editKey = false; paint(); }
   else if (t.id === 'hsKeyEdit') { S.editKey = true; paint(); }
   else if (t.id === 'hsKeyDel') {
     if (!window.confirm('이 브라우저에서 넥슨 API 키를 지울까요? (받아 둔 기록은 남아요)')) return;
-    S.key = ''; S.acct = ''; LS.set('nxKey', ''); S.recs = { potential: [], starforce: [] }; S.got = S.want = 0; paint();
-  } else if (t.id === 'hsGo') fetchAll();
+    if (S.keep && S.keep.saved && window.confirm('서버에 맡긴 키도 지울까요?')) { try { await api.rpc('nx_key_del', { p_token: token() }); } catch { /* */ } }
+    S.key = ''; S.acct = ''; LS.set('nxKey', ''); S.recs = { potential: [], starforce: [] }; S.got = S.want = 0; S.keep = null; paint();
+  } else if (t.id === 'hsKeepOn') keepOn();
+  else if (t.id === 'hsKeepOff') keepOff();
+  else if (t.id === 'hsGo') fetchAll();
   else if (t.id === 'hsStop') { S.stop = true; t.disabled = true; t.textContent = '멈추는 중…'; }
   else if (t.id === 'hsUp') upload();
   else if (t.id === 'hsDown') unload();
@@ -937,8 +980,19 @@ let started = false;
 window.MVPHist = {
   async render() {
     paint();
-    if (!started) { started = true; boardLoad(); if (S.key) { await loadCached(); S.recsReady = true; paint(); autoRefreshMine(); } }
+    if (!started) { started = true; boardLoad(); if (S.key) { keepLoad().then(paint); await loadCached(); S.recsReady = true; paint(); autoRefreshMine(); } }
   },
   _S: S, _analyze: analyze, _luck: luck,
+  // 서버 자동 갱신(GitHub Actions가 맡긴 키로 사이트를 열어 부름): 새 날 받기 → 내 랭킹 줄 다시 올리기
+  async serverRefresh() {
+    autoDone = true;   // 아래에서 직접 다시 올림 (겹치지 않게)
+    if (!started) await this.render();
+    await loadCached(); S.recsReady = true;
+    const c0 = callsToday();
+    await fetchAll();
+    await boardLoad();
+    const r = await refreshOwned(true);
+    return { err: S.err || '', got: S.got, want: S.want, calls: callsToday() - c0, ...r };
+  },
 };
 })();
