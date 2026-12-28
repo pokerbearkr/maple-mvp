@@ -29,7 +29,7 @@ const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [4.76
 
 // ---------- 상태 ----------
 const S = {
-  key: LS.get('nxKey', ''), acct: '', period: LS.get('histPeriod', 90), ch: LS.get('histChar', ''),
+  key: LS.get('nxKey', ''), acct: '', period: LS.get('histPeriod', 30), ch: LS.get('histChar', ''),
   opt: Object.assign({ cat: true, mvp: 0, pc: false }, LS.get('histOpt', {})),
   chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
   recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
@@ -50,22 +50,36 @@ const NX_MSG = {
   OPENAPI00010: '게임 점검 중이라 넥슨 API가 쉬고 있어요',
   OPENAPI00011: '넥슨 API 점검 중이에요',
 };
-let lastCall = 0;
+// 동시에 여러 개 + 1초 한도 맞추기. 개발 단계 키(test_…)는 1초 5번, 서비스 단계 키(live_…)는 한도가 훨씬 커서 한꺼번에
+const LIM = { conc: 3, gap: 205 };
+const limFor = (key) => /^live_/i.test(key) ? { conc: 12, gap: 0 } : { conc: 3, gap: 205 };
+let active = 0, nextAt = 0; const waiters = [];
+async function slot() {
+  while (active >= LIM.conc) await new Promise((ok) => waiters.push(ok));
+  active++;
+  const now = Date.now(), at = Math.max(now, nextAt); nextAt = at + LIM.gap;
+  if (at > now) await sleep(at - now);
+}
+function release() { active--; const w = waiters.shift(); if (w) w(); }
 async function nx(path, params) {
   for (let t = 0; ; t++) {
-    const w = lastCall + 230 - Date.now(); if (w > 0) await sleep(w);   // 개발 단계 키는 1초에 5번까지
-    lastCall = Date.now(); S.calls++; callAdd();
-    let res, j = null;
+    await slot();
+    S.calls++; callAdd();
+    let res, j = null, netErr = false;
     try {
       res = await fetch(NX + path + '?' + new URLSearchParams(params), { headers: { 'x-nxopen-api-key': S.key } });
       j = await res.json().catch(() => null);
-    } catch {
+    } catch { netErr = true; } finally { release(); }
+    if (netErr) {
       if (t < 2) { await sleep(1500); continue; }
       throw new NxErr('net', '넥슨 서버에 연결이 안 돼요 (인터넷, 또는 광고 차단 확장이 막고 있는지 확인해 주세요)');
     }
     if (res.ok) return j || {};
     const code = (j && j.error && j.error.name) || 'HTTP' + res.status;
-    if (code === 'OPENAPI00007' && t < 3) { await sleep(1200 * (t + 1)); continue; }   // 1초 한도면 잠깐 쉬고 다시
+    if (code === 'OPENAPI00007' && t < 3) {   // 1초 한도면 천천히 하고 다시 (하루 한도면 계속 이러다 멈춤)
+      LIM.conc = Math.max(1, Math.floor(LIM.conc / 2)); LIM.gap = Math.min(1000, Math.max(250, LIM.gap * 1.5));
+      await sleep(1000 * (t + 1)); continue;
+    }
     if ((code === 'OPENAPI00001' || res.status >= 500) && t < 2) { await sleep(1500); continue; }
     throw new NxErr(code, NX_MSG[code] || `넥슨 API 오류 (${code})`);
   }
@@ -181,23 +195,33 @@ async function fetchAll() {
       const v = have[k].get(pkey(KINDS[k], day));
       if (!v || !isFinal(day, v.at)) todo.push([KINDS[k], day]);
     }
-    let done = 0, recsN = 0;
-    for (const [kind, day] of todo) {
-      if (S.stop) { S.err = '멈췄어요. 받은 날짜까지는 저장돼 있어요'; break; }
-      S.prog = `${day} ${kind === 'potential' ? '잠재 재설정' : '스타포스'} 받는 중… ${done}/${todo.length} · 기록 ${n0(recsN)}건`;
-      progPaint(done / todo.length);
-      try {
-        const recs = await fetchDay(kind, day);
-        recsN += recs.length;
-        await DB.put(pkey(kind, day), { recs, at: Date.now() });
-      } catch (e) {
-        if (e.code === 'OPENAPI00004') { await DB.put(pkey(kind, day), { recs: [], at: Date.now() }); }   // 그 날은 못 받는 날(너무 오래됨 등)
-        else if (e.code === 'OPENAPI00009' && day === kstDay()) { /* 오늘 것은 아직 준비 중 — 넘어감 */ }
-        else { S.err = e.message; break; }
+    let done = 0, recsN = 0, next = 0, lastPaint = Date.now();
+    Object.assign(LIM, limFor(S.key));
+    const t0 = Date.now();
+    const status = () => {
+      const left = todo.length - done, rate = done / Math.max(1, (Date.now() - t0) / 1000);
+      S.prog = `${n0(done)} / ${n0(todo.length)} 받는 중 · 기록 ${n0(recsN)}건${done > 6 && left ? ` · 약 ${Math.ceil(left / rate)}초 남음` : ''}`;
+      progPaint(done / Math.max(1, todo.length));
+    };
+    status();
+    const worker = async () => {
+      while (!S.err && !S.stop && next < todo.length) {
+        const [kind, day] = todo[next++];
+        try {
+          const recs = await fetchDay(kind, day);
+          recsN += recs.length;
+          await DB.put(pkey(kind, day), { recs, at: Date.now() });
+        } catch (e) {
+          if (e.code === 'OPENAPI00004') await DB.put(pkey(kind, day), { recs: [], at: Date.now() });   // 그 날은 못 받는 날(너무 오래됨 등)
+          else if (e.code === 'OPENAPI00009' && day === kstDay()) { /* 오늘 것은 아직 준비 중 — 넘어감 */ }
+          else { S.err = S.err || e.message; break; }
+        }
+        done++; status();
+        if (Date.now() - lastPaint > 2000) { lastPaint = Date.now(); await loadCached(); paint(); }   // 받는 동안에도 결과가 보이게
       }
-      done++;
-      if (done % 8 === 0) { await loadCached(); paint(); }
-    }
+    };
+    await Promise.all(Array.from({ length: LIM.conc + 1 }, worker));
+    if (S.stop && !S.err) S.err = '멈췄어요. 받은 날짜까지는 저장돼 있어요';
     await loadCached();
     if (!S.err) await charsFetch();
     if (!S.err && todo.length) toast(`넥슨에서 ${n0(done)}일치를 새로 받았어요 (호출 ${S.calls}번)`);
@@ -212,22 +236,21 @@ async function charsFetch() {
   const names = new Set([...S.recs.starforce, ...S.recs.potential].map((r) => r.c).filter(Boolean));
   const need = [...names].filter((n) => !S.chars[n] || Date.now() - S.chars[n].at > 3 * 864e5).slice(0, 25);
   let i = 0;
-  for (const name of need) {
-    if (S.stop) break;
-    S.prog = `캐릭터 정보 받는 중… ${++i}/${need.length} (${name})`; progPaint(i / need.length);
+  await Promise.all(need.map(async (name) => {
+    if (S.stop || S.err) return;
     try {
       const { ocid } = await nx('id', { character_name: name });
-      const b = await nx('character/basic', { ocid });
-      const e = await nx('character/item-equipment', { ocid });
+      const [b, e] = await Promise.all([nx('character/basic', { ocid }), nx('character/item-equipment', { ocid })]);
       for (const key of ['item_equipment', 'item_equipment_preset_1', 'item_equipment_preset_2', 'item_equipment_preset_3', 'dragon_equipment', 'mechanic_equipment']) {
         for (const it of e[key] || []) { const lv = Number(it.item_base_option && it.item_base_option.base_equipment_level) || 0; if (it.item_name && lv) S.lvs[it.item_name] = lv; }
       }
       S.chars[name] = { at: Date.now(), world: b.world_name || '', cls: b.character_class || '', lv: b.character_level || 0, img: b.character_image || '' };
     } catch (e) {
-      if (['OPENAPI00007', 'OPENAPI00005', 'OPENAPI00002', 'net'].includes(e.code)) { S.err = e.message; break; }
+      if (['OPENAPI00007', 'OPENAPI00005', 'OPENAPI00002', 'net'].includes(e.code)) { S.err = S.err || e.message; return; }
       S.chars[name] = { at: Date.now(), missing: true };   // 지운 캐릭터 등
     }
-  }
+    S.prog = `캐릭터 정보 받는 중… ${++i}/${need.length}`; progPaint(i / need.length);
+  }));
   const lk = Object.keys(S.lvs); if (lk.length > 3000) for (const k of lk.slice(0, lk.length - 3000)) delete S.lvs[k];
   LS.set('histChars', S.chars); LS.set('histLv', S.lvs);
 }
@@ -437,15 +460,16 @@ function keyCard() {
     <ul class="hs-note">
       <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요. 친구 것은 친구 키로 봐야 해요.</li>
       <li>키는 이 브라우저에만 저장하고 <b>넥슨으로만</b> 보내요. 우리 서버에는 안 가요. 받은 기록도 이 브라우저에만 둬요.</li>
-      <li>개발 단계 키는 하루 1,000번까지 불러올 수 있어요. 하루치 기록마다 2번(잠재·스타포스)이라 90일이면 약 180번이고, '전체'(약 2년)는 하루에 다 못 받으면 다음 날 이어서 받아요. 한 번 받은 날은 다시 안 불러요.</li>
+      <li>넥슨은 하루치씩만 줘서 하루에 2번(잠재·스타포스) 불러요. 개발 단계 키는 1초 5번·하루 1,000번까지라 90일이 40초쯤 걸리고, '전체'(약 2년)는 하루에 다 못 받으면 다음 날 이어서 받아요. 한 번 받은 날은 다시 안 불러요.</li>
+      <li><b>빨리 받으려면 서비스 단계 키</b>: 애플리케이션을 등록할 때 단계를 <b>서비스</b>로 고르고 서비스 URL에 이 사이트 주소(<code>https://pokerbearkr.github.io/maple-mvp/</code>), 설명·사용 목적(예: 내 강화 기록 보기)을 적으면 돼요. 한도가 훨씬 커서 여러 날을 한꺼번에 받아요.</li>
     </ul></details>`;
   if (!has) return `<div class="card"><h2>강화 기록 · 내 운 등급</h2>
     <p class="small muted" style="margin:0 0 10px">잠재능력 재설정(큐브)·스타포스를 몇 번 했는지, 메소를 얼마나 썼는지, 확률보다 운이 좋았는지를 보여줘요. 넥슨 Open API 키가 필요해요.</p>
     <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (test_… 또는 live_…)" value="">
       <button class="btn primary" id="hsKeySave">저장하고 불러오기</button>${S.key ? '<button class="btn" id="hsKeyCancel">취소</button>' : ''}</div>${help}</div>`;
-  const calls = callsToday();
+  const calls = callsToday(), live = /^live_/i.test(S.key);
   return `<div class="card"><div class="hs-key" style="justify-content:space-between">
-      <div><b>강화 기록</b> <span class="muted small">넥슨 키 ${tail} · 오늘 이 브라우저에서 넥슨 호출 ${n0(calls)}번</span></div>
+      <div><b>강화 기록</b> <span class="muted small">${live ? '서비스 단계' : '개발 단계'} 키 ${tail} · 오늘 이 브라우저에서 넥슨 호출 ${n0(calls)}번${live ? '' : ' / 1,000'}</span></div>
       <div><button class="btn" id="hsKeyEdit">키 바꾸기</button> <button class="btn" id="hsKeyDel">키 지우기</button></div></div>
     <div class="hs-bar"><span class="small muted">기간</span><div class="hs-chips" id="hsPer">${PERIODS.map(([v, l]) => `<button data-v="${v}" class="${String(S.period) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="spacer"></span>
