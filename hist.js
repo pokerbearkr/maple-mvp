@@ -25,7 +25,14 @@ const SF_OLD = [[95, 0], [90, 0], [85, 0], [85, 0], [80, 0], [75, 0], [70, 0], [
 const GRADE = { 레어: 1, 에픽: 2, 유니크: 3, 레전드리: 4 };
 const GN = ['-', '레어', '에픽', '유니크', '레전드리'];
 // 잠재능력 재설정 등급 상승 확률(%)·천장 (레어→에픽, 에픽→유니크, 유니크→레전드리) — DB toy_data에서 다시 받음
-const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [4.7619, 1.9608, 0.7], ceil: [31, 76, 214] } };
+// 12-28 고침: 메소 '에디셔널 잠재능력 재설정'은 화이트 에디셔널 큐브의 절반(레어→에픽 2.3810%, 에픽→유니크 0.9804%, 천장 62/152/214) — 공식 확률 페이지 cube/addi.
+// 전엔 큐브 값(4.7619/1.9608, 31/76)을 써서 에디 기대 등업이 2배로 잡혀 운이 너무 나쁘게 나왔음
+const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [2.381, 0.9804, 0.7], ceil: [62, 152, 214] } };
+const CALC_V = 2;   // 운 계산 방식 (랭킹에 올린 요약에 같이 저장 — 예전 계산 표시용)
+// 기록 종류 이름이 메소 재설정이 아니면(큐브 아이템이 섞일 때) 그 큐브의 공식 확률로 — 모르는 이름은 운 계산에서 뺌. 최고 등급 밖은 0
+const KIND_UP = [[/수상한 에디셔널|브론즈 에디셔널/, [0.4, 0, 0]], [/수상한/, [0.9901, 0, 0]], [/장인|실버/, [4.7619, 1.1858, 0]], [/명장|골드/, [7.9994, 1.6959, 0.1996]],
+  [/에디셔널 큐브/, [4.7619, 1.9608, 0.7]], [/블랙/, [15, 3.5, 1.4]]];
+const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = KIND_UP.find(([re]) => re.test(k)); return m ? m[1][g - 1] : null; };
 
 // ---------- 상태 ----------
 const S = {
@@ -344,7 +351,7 @@ function sfMeso(r, L) {   // 지금 기준 대략 (MVP·PC방은 옵션, 이벤�
   const mvp = s < 17 ? (Number(S.opt.mvp) || 0) + (S.opt.pc ? 0.05 : 0) : 0;
   return Math.round((base * (1 - mvp) * (1 - disc) + (r.dd ? base * (old ? 1 : 2) : 0)) / 100) * 100;
 }
-const potMeso = (r) => { const g = r.g0 || r.g1; return g >= 1 && g <= 4 && r.l ? M.cube.cubeMeso(!r.a, r.l, g) : 0; };
+const potMeso = (r) => { const g = r.g0 || r.g1; return !r.k && g >= 1 && g <= 4 && r.l ? M.cube.cubeMeso(!r.a, r.l, g) : 0; };   // 큐브 아이템은 메소 0
 
 function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드 캐릭터들)
   const ok = (r) => ch ? r.c === ch : !names || names.has(r.c);
@@ -363,7 +370,9 @@ function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드
     pot.items.set(r.c + '|' + r.i, it);
     if (r.q) { pot.guar++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
     if (r.g0 >= 1 && r.g0 < 4) {
-      const p = Math.min(1, UP[t].up[r.g0 - 1] / 100 * (r.m ? 2 : 1));
+      const rate = upRate(t, r.k, r.g0);
+      if (!rate) continue;   // 모르는 큐브·최고 등급이라 못 오르는 것
+      const p = Math.min(1, rate / 100 * (r.m ? 2 : 1));
       pot.ps.push(p); x.ps.push(p); if (r.up) { pot.up++; x.up++; }
       const bg = pot.byG[t + r.g0 + 'm' + r.m] || (pot.byG[t + r.g0 + 'm' + r.m] = { t, g: r.g0, m: r.m, n: 0, up: 0, exp: 0 });
       bg.n++; bg.exp += p; if (r.up) bg.up++;
@@ -491,6 +500,8 @@ function heroCard(A, chars, sel, world) {
     : `<div class="hs-who">${rp && S.chars[rp] && S.chars[rp].img ? `<span class="im"><img src="${esc(S.chars[rp].img)}" alt=""></span>` : ''}<div><b>${esc(world || '월드 모름')} 전체</b><div class="s">캐릭터 ${chars.length}명${rp ? ` · 대표 ${esc(rp)}` : ''}</div></div></div>`;
   const p = A.pot, f = A.sf;
   const mine = sel && info && info.world && S.mine.has(info.world + '|' + sel), amine = !sel && world && S.acctMine[world];
+  const oldRow = (rows, w, n) => (rows || []).some((r) => r.world === w && r.name === n && ((r.data && r.data.v) || 1) < CALC_V);
+  const stale = (mine && oldRow(S.board, info.world, sel)) || (amine && oldRow(S.boardA, world, S.acctMine[world]));
   return `<div class="hs-hero" style="margin-bottom:14px">
     <div class="hs-grade ${g ? g.cls : ''}"><div><b>${g ? g.g : '-'}</b><span>${g ? `${g.label}<br>${topTxt(A.all.top)}` : '기록이 적어요'}</span></div></div>
     <div>${who}
@@ -504,6 +515,7 @@ function heroCard(A, chars, sel, world) {
       </div>
       <div class="hs-act">${sel ? `<button class="btn primary" id="hsUp">${mine ? '랭킹 기록 고치기' : '랭킹에 올리기'}</button>${mine ? '<button class="btn" id="hsDown">랭킹에서 내리기</button>' : ''}`
         : world ? `<button class="btn primary" id="hsUpA">${amine ? '계정 랭킹 기록 고치기' : '계정 랭킹에 올리기'}</button>${amine ? '<button class="btn" id="hsDownA">계정 랭킹에서 내리기</button>' : ''}` : '<span class="s small" style="color:#cfc8be">월드를 모르는 캐릭터라 랭킹에 못 올려요</span>'}
+        ${stale ? '<span class="s small" style="color:#ffd08a">계산 방식이 고쳐졌어요 — 다시 올리면 랭킹도 바뀌어요</span>' : ''}
         <span class="s small" style="color:#cfc8be">${S.range ? esc(S.range) : ''}</span></div>
     </div></div>`;
 }
@@ -573,7 +585,7 @@ function boardCard() {
       const who = acct ? `${esc(r.name)}${r.n_chars > 1 ? ` <span class="s">외 ${r.n_chars - 1}명</span>` : ''} <span class="s">${esc(r.world)}</span>` : `${esc(r.name)} <span class="s">${esc(r.world)}${r.level ? ' · Lv.' + r.level : ''} ${esc(r.cls || '')}</span>`;
       return `<tr class="${isMine(r) ? 'base' : ''}"${cs.length ? ` title="${esc(cs.map((c) => c.n + (c.lv ? ' Lv.' + c.lv : '')).join(', '))}"` : ''}>
       <td class="l num">${i + 1}</td><td class="l">${who}</td>
-      <td class="l"><span class="hs-gt ${g.cls}">${g.g}</span> <span class="s">${g.label}</span></td><td class="num">${topTxt(Number(r.top) / 100)}</td>
+      <td class="l"><span class="hs-gt ${g.cls}">${g.g}</span> <span class="s">${g.label}</span>${(d.v || 1) < CALC_V ? ' <span class="s" title="12-28 전 계산(에디 확률이 틀렸던 때) — 올린 사람이 다시 올리면 바뀌어요">예전 계산</span>' : ''}</td><td class="num">${topTxt(Number(r.top) / 100)}</td>
       <td class="num">${n0(p.n)}</td><td class="num">${p.top != null ? topTxt(p.top) : '-'}</td><td class="num">${n0(f.n)}</td><td class="num">${n0(f.d)}</td>
       <td class="num">${f.top != null ? topTxt(f.top) : '-'}</td><td class="num">${mesoC(Number(r.meso))}</td><td class="l small">${esc(d.from || '')}${d.to ? ' ~ ' + esc(d.to) : ''}</td><td class="l small">${M.ago(r.updated_at)}</td></tr>`; }).join('')}
     </tbody></table></div>`;
@@ -585,7 +597,7 @@ function boardCard() {
 
 function notes() {
   return `<div class="card"><h2>이렇게 계산해요</h2><ul class="hs-note" style="margin:0">
-    <li><b>등업 운</b>: 레전드리 아래 등급에서 돌릴 때마다 공식 등급 상승 확률(윗잠 ${UP.pot.up.join(' / ')}%, 에디 ${UP.addi.up.join(' / ')}%)로 기대 횟수를 세고, 실제로 오른 횟수와 비교해요. 미라클 타임은 2배, 천장으로 확정 오른 건 빼요.</li>
+    <li><b>등업 운</b>: 레전드리 아래 등급에서 돌릴 때마다 공식 등급 상승 확률(메소 재설정 기준 윗잠 ${UP.pot.up.join(' / ')}%, 에디 ${UP.addi.up.join(' / ')}% — 레어→에픽 / 에픽→유니크 / 유니크→레전드리)로 기대 횟수를 세고, 실제로 오른 횟수와 비교해요. 미라클 타임은 2배, 천장으로 확정 오른 건 빼요.</li>
     <li><b>스타포스 운</b>: 성급마다 성공·파괴 확률(2025-03-20 개편 전 기록은 예전 확률표)로 기대값을 세요. 파괴 방지·파괴 확률 감소 이벤트는 기록대로 넣고, 강화권·슈페리얼·찬스타임·100% 이벤트는 빼요.</li>
     <li><b>상위 몇 %</b>: 같은 횟수를 똑같이 돌린 사람 중에 나보다 운이 좋은 사람의 비율이에요. 종합은 세 가지(등업·스타포스 성공·파괴)를 시도 수만큼 무게를 줘서 합쳐요.</li>
     <li><b>메소</b>: 지금 가격 기준 대략이에요. 잠재는 레벨·등급별 재설정 비용, 스타포스는 장비 레벨이 필요해서 캐릭터가 지금 낀 장비(프리셋 포함)에서 레벨을 찾아요. 파괴 뒤 복구 비용은 빠져요.</li>
@@ -653,7 +665,7 @@ function summary(A) {
   const p = A.pot, f = A.sf, r4 = (x) => x == null ? null : Math.round(x * 1e4) / 1e4;
   const pd = daysFor('potential'), fd = daysFor('starforce');
   return {
-    v: 1, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
+    v: CALC_V, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
     from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period: S.period,
     pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
@@ -758,8 +770,8 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'hsKey') $('#hsKeySave').click(); });
 
 // 등급 상승 확률·천장은 DB(toy_data, 공식 확률 페이지에서 모은 값)를 따라감
-api.select('toy_data', 'select=key,up:data->up,ceil:data->ceil&key=in.(black,addi)').then((rows) => {
-  for (const r of rows || []) { const t = r.key === 'black' ? 'pot' : 'addi'; if (Array.isArray(r.up) && r.up.length === 3) UP[t].up = r.up.map((x) => Math.round(Number(x) * 1e4) / 1e4); if (Array.isArray(r.ceil) && r.ceil.length === 3) UP[t].ceil = r.ceil.map(Number); }
+api.select('toy_data', 'select=key,up:data->up,ceil:data->ceil&key=eq.black').then((rows) => {   // 윗잠만 (toy_data 'addi'는 큐브 값이라 메소 재설정과 다름)
+  for (const r of rows || []) { if (r.key !== 'black') continue; const t = 'pot'; if (Array.isArray(r.up) && r.up.length === 3) UP[t].up = r.up.map((x) => Math.round(Number(x) * 1e4) / 1e4); if (Array.isArray(r.ceil) && r.ceil.length === 3) UP[t].ceil = r.ceil.map(Number); }
   if (lastA) paint();
 }).catch(() => { /* 기본값 */ });
 
