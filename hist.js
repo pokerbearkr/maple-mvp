@@ -50,9 +50,10 @@ const NX_MSG = {
   OPENAPI00010: '게임 점검 중이라 넥슨 API가 쉬고 있어요',
   OPENAPI00011: '넥슨 API 점검 중이에요',
 };
-// 동시에 여러 개 + 1초 한도 맞추기. 개발 단계 키(test_…)는 1초 5번, 서비스 단계 키(live_…)는 한도가 훨씬 커서 한꺼번에
+// 동시에 여러 개 + 1초 한도 맞추기. 개발 단계 키(test_…)는 1초 5번, 그 밖(서비스 단계 live_… 등)은 한도가 훨씬 커서 한꺼번에 (429가 오면 알아서 줄임)
 const LIM = { conc: 3, gap: 205 };
-const limFor = (key) => /^live_/i.test(key) ? { conc: 12, gap: 0 } : { conc: 3, gap: 205 };
+const isDev = (key) => /^test_/i.test(key);
+const limFor = (key) => isDev(key) ? { conc: 3, gap: 205 } : { conc: 16, gap: 0 };
 let active = 0, nextAt = 0; const waiters = [];
 async function slot() {
   while (active >= LIM.conc) await new Promise((ok) => waiters.push(ok));
@@ -467,7 +468,7 @@ function keyCard() {
     <p class="small muted" style="margin:0 0 10px">잠재능력 재설정(큐브)·스타포스를 몇 번 했는지, 메소를 얼마나 썼는지, 확률보다 운이 좋았는지를 보여줘요. 넥슨 Open API 키가 필요해요.</p>
     <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (test_… 또는 live_…)" value="">
       <button class="btn primary" id="hsKeySave">저장하고 불러오기</button>${S.key ? '<button class="btn" id="hsKeyCancel">취소</button>' : ''}</div>${help}</div>`;
-  const calls = callsToday(), live = /^live_/i.test(S.key);
+  const calls = callsToday(), live = !isDev(S.key);
   return `<div class="card"><div class="hs-key" style="justify-content:space-between">
       <div><b>강화 기록</b> <span class="muted small">${live ? '서비스 단계' : '개발 단계'} 키 ${tail} · 오늘 이 브라우저에서 넥슨 호출 ${n0(calls)}번${live ? '' : ' / 1,000'}</span></div>
       <div><button class="btn" id="hsKeyEdit">키 바꾸기</button> <button class="btn" id="hsKeyDel">키 지우기</button></div></div>
