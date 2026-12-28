@@ -711,7 +711,7 @@
         <label class="f" style="grid-column:1/-1">메모 (선택)<input name="memo" maxlength="200" placeholder="예: 11+1 이벤트 중"></label>
         <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center">
           <button class="btn primary" type="submit">추가</button>
-          <span class="note">추가한 사람: <b id="addBy"></b> (설정에서 바꿀 수 있어요). 새 아이템은 다음 자동 수집(00:10 / 12:10)에 시세가 붙어요.</span>
+          <span class="note">추가한 사람: <b id="addBy"></b> (설정에서 바꿀 수 있어요). 새 아이템은 다음 자동 수집(수집기 PC가 켜져 있으면 12시간마다)에 시세가 붙어요.</span>
         </div>
       </form>
       <datalist id="marketNames"></datalist>
@@ -1025,7 +1025,7 @@ async function loadAll() {
     api.select('market_items', 'select=*&order=id.asc'),
     api.select('latest_prices', 'select=*&world_group=eq.' + g),
     api.select('meso_market', 'select=*'),
-    api.select('collector_runs', 'select=*&order=finished_at.desc&limit=5'),
+    api.select('collector_runs', 'select=*&order=finished_at.desc&limit=10'),
     api.select('product_log', 'select=*&order=at.desc&limit=30'),
     api.select('refresh_requests', 'select=*&world_group=eq.' + g + '&order=requested_at.desc&limit=1'),
     api.select('item_stats', 'select=*&world_group=eq.' + g).catch(() => []),
@@ -1458,14 +1458,16 @@ function renderRunStatus() {
   if (!r) { $('#runStatus').innerHTML = reqLine || '아직 수집 기록이 없어요'; return; }
   if (reqLine) { $('#runStatus').innerHTML = reqLine; return; }
   const failed = r.items_ok === 0 && r.message && r.message !== 'ok';
-  $('#runStatus').innerHTML = `마지막 수집 ${ago(r.finished_at)} · ` +
-    (failed ? `<b class="err">${esc(r.message)}</b>` : `<b class="ok">${r.items_ok}개 갱신</b>${r.items_failed ? ` · 실패 ${r.items_failed}` : ''}`) +
-    ` · 다음 ${nextRun()}`;
+  const good = D.runs.find((x) => x.items_ok > 0);
+  $('#runStatus').innerHTML = (failed && good ? `마지막 성공 ${ago(good.finished_at)} · ` : `마지막 수집 ${ago(r.finished_at)} · `) +
+    (failed ? `<b class="err">${esc(/로그인/.test(r.message) ? '수집기 PC 옥션 로그인 필요' : r.message)}</b>${good ? '' : ` (${ago(r.finished_at)})`}` : `<b class="ok">${r.items_ok}개 갱신</b>${r.items_failed ? ` · 실패 ${r.items_failed}` : ''}`) +
+    (failed && /로그인/.test(r.message) ? ' · 로그인하면 바로 이어서 모아요' : ` · 다음 ${nextRun(good)}`);
 }
-function nextRun() {
-  const now = new Date(); const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
-  const h = kst.getHours(), mi = kst.getMinutes(), cur = h * 60 + mi;
-  return (cur < 10 || cur >= 730) ? '00:10' : '12:10';
+// 12-28 수집기 0.5: 고정 시각(00:10·12:10) 대신 수집기 PC 크롬이 켜져 있으면 마지막 성공 12시간 뒤 (예전 수집기는 고정 시각 그대로)
+function nextRun(good) {
+  const at = good ? new Date(good.finished_at).getTime() + 12 * 3600000 : 0;
+  if (!at || at <= Date.now()) return '수집기 PC가 켜지면 바로';
+  return new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) + '쯤';
 }
 
 // ---------------- 렌더: 관리 ----------------
