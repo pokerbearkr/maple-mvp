@@ -1,4 +1,4 @@
-# 12-28 확률 이력 cursor·date 확인 (hist-probe v4, 15분 뒤 자동 종료)
+# 12-28 잠재 재설정 기록 모양 점검 (hist-probe v6, 15분 뒤 자동 종료)
 F=https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1
-curl -sS -m 140 "$F/hist-probe" -o p.json -w "hist-probe HTTP %{http_code} %{size_download}B %{time_total}s\n"
+curl -sS -m 170 "$F/hist-probe" -o p.json -w "hist-probe HTTP %{http_code} %{size_download}B %{time_total}s\n"
 python3 -c "import json;d=json.load(open('p.json'));print('PROBE_JSON', json.dumps(d, ensure_ascii=False))" || head -c 2000 p.json
