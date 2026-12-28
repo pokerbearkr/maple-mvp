@@ -26,6 +26,7 @@ on:
 permissions:
   contents: read
   actions: write   # 다음 회차를 직접 부르려고
+  id-token: write  # 12-29 강화 기록 자동 갱신(사용자 "해줘"): luck-keys 엣지 함수가 이 워크플로의 GitHub OIDC 토큰을 확인하고만 맡긴 키를 줌
 jobs:
   wait:   # 이어 달리기 회차만: rank-wait 환경의 Wait timer만큼 러너 없이 기다림 (설정이 없으면 바로 지나감)
     if: ${{ inputs.chain == '1' }}
@@ -72,6 +73,26 @@ jobs:
         with:
           path: .rank-cache
           key: rank-cache-${{ github.run_id }}
+      # 12-29 사용자 "친구들 키 모아 두자" → "해줘": 강화 기록 탭에서 '서버에 키 맡기기'를 켠 사람마다 하루 한 번 새 기록 받기 + 올린 운 랭킹 다시 계산
+      # 캐시엔 받은 기록(IndexedDB)만 — 키·토큰은 매 회차 임시 프로필에만 넣고 버림, 로그는 ::add-mask::
+      - name: 강화 기록 — 앞 회차 받은 기록 불러오기
+        if: ${{ !cancelled() && inputs.mode != 'week' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .luck-cache
+          key: luck-cache-${{ github.run_id }}
+          restore-keys: luck-cache-
+      - name: 강화 기록 자동 갱신 (키 맡긴 사람마다 하루 한 번)
+        if: ${{ !cancelled() && inputs.mode != 'week' }}
+        continue-on-error: true
+        timeout-minutes: 50
+        run: node .github/scripts/luck-refresh.mjs
+      - name: 강화 기록 — 받은 기록 남기기 (돌았을 때만)
+        if: ${{ !cancelled() && inputs.mode != 'week' && hashFiles('.luck-cache/ran.txt') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .luck-cache
+          key: luck-cache-${{ github.run_id }}
       - name: 주간 랭킹 기록 (넥슨 날짜 조회로 수요일·어제 레벨·경험치·HEXA 조각)
         if: ${{ always() }}
         run: |
