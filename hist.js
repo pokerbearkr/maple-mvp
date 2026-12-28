@@ -166,9 +166,9 @@ async function fetchDay(kind, day) {
 }
 
 // ---------- 기간 ----------
-function daysFor(kind) {
+function daysFor(kind, period = S.period) {
   const to = kstDay();
-  let from = S.period === 'all' ? MIN_DAY[kind] : addDay(to, -(Number(S.period) - 1));
+  let from = period === 'all' ? MIN_DAY[kind] : addDay(to, -(Number(period) - 1));
   if (from < MIN_DAY[kind]) from = MIN_DAY[kind];
   if (kind === 'potential' && from < addDay(to, -POT_KEEP)) from = addDay(to, -POT_KEEP);
   const out = []; for (let d = to; d >= from; d = addDay(d, -1)) out.push(d);
@@ -177,17 +177,21 @@ function daysFor(kind) {
 const isFinal = (day, at) => at >= dayMs(day) + 30 * 3600e3;   // 다음 날 오전 6시 뒤에 받은 날은 다시 안 받음
 const pkey = (kind, day) => `${S.acct}|${kind}|${day}`;
 
-async function loadCached() {   // 저장해 둔 것만 읽음 (넥슨 호출 없음)
-  if (!S.key) return;
+async function recsFor(period) {   // 저장해 둔 것만 읽음 (넥슨 호출 없음)
   S.acct = S.acct || (await sha(S.key)).slice(0, 12);
   let got = 0, want = 0; const recs = { potential: [], starforce: [] };
   for (const kind of KINDS) {
-    const days = daysFor(kind); want += days.length;
+    const days = daysFor(kind, period); want += days.length;
     const m = await DB.range(pkey(kind, days[days.length - 1]), pkey(kind, days[0]));
     for (const [, v] of m) { got++; for (const r of v.recs) recs[kind].push(r); }
   }
   for (const k of KINDS) recs[k].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
-  S.recs = recs; S.got = got; S.want = want;
+  return { recs, got, want };
+}
+async function loadCached() {
+  if (!S.key) return;
+  const x = await recsFor(S.period);
+  S.recs = x.recs; S.got = x.got; S.want = x.want;
 }
 
 async function fetchAll() {
@@ -353,10 +357,10 @@ function sfMeso(r, L) {   // 지금 기준 대략 (MVP·PC방은 옵션, 이벤�
 }
 const potMeso = (r) => { const g = r.g0 || r.g1; return !r.k && g >= 1 && g <= 4 && r.l ? M.cube.cubeMeso(!r.a, r.l, g) : 0; };   // 큐브 아이템은 메소 0
 
-function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드 캐릭터들)
+function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 names(그 월드 캐릭터들). R: 기록 (기본은 지금 기간)
   const ok = (r) => ch ? r.c === ch : !names || names.has(r.c);
-  const P = S.recs.potential.filter(ok), F = S.recs.starforce.filter(ok);
-  const lvOf = new Map(Object.entries(S.lvs)); for (const r of S.recs.potential) if (r.l) lvOf.set(r.i, r.l);
+  const P = R.potential.filter(ok), F = R.starforce.filter(ok);
+  const lvOf = new Map(Object.entries(S.lvs)); for (const r of R.potential) if (r.l) lvOf.set(r.i, r.l);
   // 잠재능력 재설정
   const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, kinds: {}, items: new Map() };
   for (const r of P) {
@@ -612,11 +616,11 @@ function repOf(chars) {
   return best;
 }
 let lastA = null;
-function groups() {   // 월드별 캐릭터 묶음 (월드는 캐릭터 정보, 없으면 스타포스 기록의 월드)
+function groups(R = S.recs) {   // 월드별 캐릭터 묶음 (월드는 캐릭터 정보, 없으면 스타포스 기록의 월드)
   const cnt = new Map();
-  for (const r of S.recs.potential) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
-  for (const r of S.recs.starforce) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
-  const sfW = new Map(); for (const r of S.recs.starforce) if (r.w && !sfW.has(r.c)) sfW.set(r.c, r.w);
+  for (const r of R.potential) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
+  for (const r of R.starforce) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
+  const sfW = new Map(); for (const r of R.starforce) if (r.w && !sfW.has(r.c)) sfW.set(r.c, r.w);
   const byW = new Map();
   for (const [n, c] of cnt) {
     const w = (S.chars[n] && S.chars[n].world) || sfW.get(n) || '';
@@ -655,18 +659,50 @@ async function boardLoad() {
   if (c.status === 'fulfilled') { S.board = c.value; S.boardErr = ''; } else { S.board = null; S.boardErr = miss(c.reason) ? '운 랭킹은 준비 중이에요.' : '운 랭킹을 못 불러왔어요: ' + (c.reason && c.reason.message || c.reason); }
   if (a.status === 'fulfilled') { S.boardA = a.value; S.boardAErr = ''; } else { S.boardA = null; S.boardAErr = miss(a.reason) ? '계정 전체 랭킹은 준비 중이에요.' : '계정 랭킹을 못 불러왔어요: ' + (a.reason && a.reason.message || a.reason); }
   paint();
+  if (S.key && S.recsReady) autoRefreshMine();
+}
+// 계산 방식이 바뀌면(CALC_V) 이 브라우저가 올린 내 기록을 그때 기간 그대로 다시 계산해서 고침 (한 번)
+let autoDone = false;
+async function autoRefreshMine() {
+  if (autoDone || S.busy || !S.key || !S.board || !S.boardA) return;
+  const old = (r) => ((r.data && r.data.v) || 1) < CALC_V;
+  const todo = [...S.board.filter((r) => S.mine.has(r.world + '|' + r.name) && old(r)).map((r) => ['c', r]),
+    ...S.boardA.filter((r) => S.acctMine[r.world] === r.name && old(r)).map((r) => ['a', r])];
+  autoDone = true;
+  if (!todo.length) return;
+  let ok = 0;
+  for (const [k, r] of todo) {
+    const per = r.data && r.data.period != null ? (r.data.period === 'all' ? 'all' : Number(r.data.period) || S.period) : S.period;
+    try {
+      const { recs } = await recsFor(per);
+      if (k === 'c') {
+        const A = analyze(r.name, null, recs); if (!A.all) continue;
+        const info = S.chars[r.name] || {};
+        await api.rpc('luck_put', { p_token: token(), p_world: r.world, p_name: r.name, p_cls: info.cls || r.cls || null, p_level: info.lv || r.level || null, p_data: summary(A, per) });
+      } else {
+        const W = groups(recs).byW.get(r.world); if (!W) continue;
+        const rp = repOf(W.chars), A = analyze('', new Set(W.chars.map(([n]) => n)), recs); if (!A.all) continue;
+        const data = { ...summary(A, per), chars: W.chars.slice(0, 40).map(([n]) => ({ n, lv: (S.chars[n] && S.chars[n].lv) || 0, cls: (S.chars[n] && S.chars[n].cls) || '' })) };
+        if (rp !== r.name) await api.rpc('luck_acct_del', { p_token: token(), p_world: r.world, p_name: r.name }).catch(() => {});
+        await api.rpc('luck_acct_put', { p_token: token(), p_world: r.world, p_name: rp, p_data: data });
+        S.acctMine[r.world] = rp; LS.set('luckAcctMine', S.acctMine);
+      }
+      ok++;
+    } catch { /* 다음에 직접 고치기 */ }
+  }
+  if (ok) { toast(`운 계산이 고쳐져서 내가 올린 랭킹 기록 ${ok}개를 새로 계산해 올렸어요`); boardLoad(); }
 }
 function token() {
   let t = LS.get('luckTok', '');
   if (!t) { const a = new Uint8Array(24); crypto.getRandomValues(a); t = [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); LS.set('luckTok', t); }
   return t;
 }
-function summary(A) {
+function summary(A, period = S.period) {
   const p = A.pot, f = A.sf, r4 = (x) => x == null ? null : Math.round(x * 1e4) / 1e4;
-  const pd = daysFor('potential'), fd = daysFor('starforce');
+  const pd = daysFor('potential', period), fd = daysFor('starforce', period);
   return {
     v: CALC_V, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
-    from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period: S.period,
+    from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period,
     pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
     // 계산 점검용: 등급·미라클별 돌린 횟수/등업/기대, 다른 종류 이름, 천장 횟수
@@ -779,7 +815,7 @@ let started = false;
 window.MVPHist = {
   async render() {
     paint();
-    if (!started) { started = true; boardLoad(); if (S.key) { await loadCached(); paint(); } }
+    if (!started) { started = true; boardLoad(); if (S.key) { await loadCached(); S.recsReady = true; paint(); autoRefreshMine(); } }
   },
   _S: S, _analyze: analyze, _luck: luck,
 };

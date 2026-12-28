@@ -6,7 +6,7 @@
 <meta name="tools-v" content="13">
 <meta name="info-v" content="3">
 <meta name="party-v" content="11">
-<meta name="hist-v" content="6">
+<meta name="hist-v" content="7">
 <title>메이플 스펙로그</title>
 <!-- 12-28: 아이콘이 없어서 브라우저가 pokerbearkr.github.io/favicon.ico(다른 사이트 것)를 보여 줬음 -->
 <link rel="icon" href="favicon.ico" sizes="32x32">
@@ -865,8 +865,8 @@
     <div class="card" data-pane="forge"><h3 style="margin:0 0 6px">기록</h3><div class="toy-log" id="fgLog" style="max-height:220px"></div>
       <details class="fg-note"><summary>계산 기준 보기</summary>
         <ul>
-          <li><b>잠재·에디</b> — 공식 확률형 아이템 페이지의 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 옵션표, 등급 상승 확률·보장 횟수(블랙 10/42/107, 에디 31/76/214), 2·3번째 줄 확률(블랙 20%/5%, 에디 1.9608~0.4975%). 제네시스·데스티니·아스트라는 유니크·에픽부터 시작.</li>
-          <li><b>큐브 메소</b> — 지금 게임의 잠재능력 재설정(= 블랙 큐브)·에디셔널 잠재능력 재설정(= 화이트 에디셔널 큐브) 비용. 레벨 구간(~159 / 160~199 / 200~249 / 250~)과 돌리기 전 등급에 따라 달라요(예: 200제 레전드리 잠재 4,500만 · 에디 8,800만). 프라임 큐브·환생의 불꽃은 합계에서 빠져요.</li>
+          <li><b>잠재·에디</b> — 공식 확률형 아이템 페이지의 부위·등급·레벨 구간(100 / 110 / 120~200 / 201~250)별 옵션표, 등급 상승 확률·보장 횟수(잠재능력 재설정 = 블랙 큐브 15/3.5/1.4% · 10/42/107회, 에디셔널 잠재능력 재설정 2.381/0.9804/0.7% · 62/152/214회 — 에디셔널·화이트 에디셔널 큐브의 레어·에픽 확률의 절반), 2·3번째 줄 확률(블랙 20%/5%, 에디 1.9608~0.4975%). 제네시스·데스티니·아스트라는 유니크·에픽부터 시작.</li>
+          <li><b>큐브 메소</b> — 지금 게임의 잠재능력 재설정(= 블랙 큐브)·에디셔널 잠재능력 재설정 비용. 레벨 구간(~159 / 160~199 / 200~249 / 250~)과 돌리기 전 등급에 따라 달라요(예: 200제 레전드리 잠재 4,500만 · 에디 8,800만). 프라임 큐브·환생의 불꽃은 합계에서 빠져요.</li>
           <li><b>추가옵션</b> — 단계 확률(보스 장비 +2단계)과 레벨별 수치. 무기 공격력 = 기본 공격력 × (⌊레벨/40⌋+1) × 단계 × 1.1^(단계−3) %. 추옵 기댓값은 그 추옵급(무기는 공격력 단계) 이상이 나올 확률을 정확히 계산한 값.</li>
           <li><b>스타포스</b> — 2025년 3월 개편(하락 없음, 최대 30성) + 2026년 3월 개편(스타캐치 삭제, 성공 ×1.05 상시, 흔적은 파괴 직전 성급 — 23성 이상은 22성). 그 성급 복구 = 같은 장비 18성까지 1개 · 19~20성 2개 · 21성 3개 · 22성 4개 + 레벨별 메소, 12성 복구 = 장비 1개.</li>
           <li><b>스타포스 능력치</b> — KMS 30성 표(직업 스탯만, 16~22성 스탯, 23성부터 공격력·마력만). 무기 1~15성 = (기본 + 주문서 + 앞 별까지 공격력)/50 내림 + 1. 250제 무기 23성 이상은 자료가 없어 빠짐. 방어력·이동속도는 생략.</li>
@@ -2468,7 +2468,7 @@ function cubeRoll(D, c, part, lv, prime) {   // c: { grade, lines, fails[3], use
   c.grade = g; c.lines = lines; c.used++; if (prime) c.prime++;
   return up;
 }
-// 잠재능력 재설정(블랙 큐브와 같음)·에디셔널 잠재능력 재설정(화이트 에디셔널 큐브와 같음) 1회 메소 — 레벨 구간 × 지금 등급 (나무위키 잠재능력 문서)
+// 잠재능력 재설정(확률은 블랙 큐브와 같음)·에디셔널 잠재능력 재설정(등업 확률은 화이트 에디셔널 큐브의 절반, 12-28 toy_data 'addi' 고침) 1회 메소 — 레벨 구간 × 지금 등급 (나무위키 잠재능력 문서)
 const CUBE_MESO = {
   pot: { 250: [500e4, 2000e4, 4250e4, 5000e4], 200: [450e4, 1800e4, 3825e4, 4500e4], 160: [425e4, 1700e4, 3612.5e4, 4250e4], 1: [400e4, 1600e4, 3400e4, 4000e4] },
   addi: { 250: [1225e4, 3430e4, 8330e4, 9800e4], 200: [1100e4, 3080e4, 7480e4, 8800e4], 160: [1037.5e4, 2905e4, 7055e4, 8300e4], 1: [975e4, 2730e4, 6630e4, 7800e4] },
@@ -4603,7 +4603,7 @@ function fgRender(fx) {
   $('#fgTotals').innerHTML = `<b>${esc(item.name)}</b>에 쓴 것<br>` +
     (item.flame ? `추가옵션 <b>${s.flTotal.toLocaleString()}번</b>${fl ? ` <span class="muted">(${fl})</span>` : ''}${s.flMeso ? ` · 재설정 ${meso(s.flMeso)} 메소` : ''}<br>` : '') +
     (hasB ? `블랙 큐브 <b>${(s.pot.used - s.pot.prime).toLocaleString()}개</b> · ${meso(s.pot.meso || 0)} 메소${s.pot.prime ? ` · 프라임 큐브 ${s.pot.prime.toLocaleString()}개` : ''}${s.pot.grade < 4 && s.pot.lines ? ` <span class="muted">(다음 등급 보장까지 ${B.ceil[s.pot.grade - 1] - s.pot.fails[s.pot.grade - 1]}번)</span>` : ''}<br>` : '') +
-    (hasA ? `에디셔널 큐브 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b> · ${meso(s.addi.meso || 0)} 메소${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
+    (hasA ? `에디셔널 재설정 <b>${(s.addi.used - s.addi.prime).toLocaleString()}개</b> · ${meso(s.addi.meso || 0)} 메소${s.addi.prime ? ` · 프라임 에디 ${s.addi.prime.toLocaleString()}개` : ''}${s.addi.grade < 4 && s.addi.lines ? ` <span class="muted">(다음 등급 보장까지 ${A.ceil[s.addi.grade - 1] - s.addi.fails[s.addi.grade - 1]}번)</span>` : ''}<br>` : '') +
     (item.sf ? `스타포스 강화비 <b>${meso(s.meso)}</b> · 강화 ${s.tries.toLocaleString()}번 · 파괴 <b>${s.destroys}번</b><br>` +
       (s.rMeso ? `흔적 복구 메소 ${meso(s.rMeso)}<br>` : '') +
       (sfSpares(s) ? `노작 ${sfSpares(s)}개 × ${s.spare ? meso(s.spare * 1e8) : '<span class="muted">노작값 미입력</span>'}${s.spare ? ` = ${meso(sfSpares(s) * s.spare * 1e8)}` : ''}<br>` : '') +
