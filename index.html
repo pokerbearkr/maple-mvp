@@ -187,6 +187,26 @@
   dialog::backdrop { background: rgba(0,0,0,.35); }
   .dlg-h { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .dlg-b { padding: 14px 16px; max-height: 75vh; overflow: auto; }
+  /* 얼마 지르면 얼마? (12-28) */
+  .bud-in { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bud-in input#budAmt { width: 110px; font-weight: 700; }
+  .bud-q { display: flex; gap: 4px; flex-wrap: wrap; }
+  .bud-q button { padding: 3px 9px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); font-size: 12px; cursor: pointer; }
+  .bud-q button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+  .bud-res { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 18px; align-items: start; }
+  .bud-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .bud-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
+  .bud-row .nm { min-width: 0; } .bud-row .nm b { font-weight: 700; }
+  .bud-row .c { font-size: 12px; color: var(--sub); text-align: right; white-space: nowrap; }
+  .bud-row .m { font-family: var(--mono); font-weight: 700; text-align: right; white-space: nowrap; }
+  .bud-row.cr { border-style: dashed; }
+  .bud-sum { min-width: 210px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+  .bud-sum .k { font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+  .bud-sum .v { font-size: 26px; font-weight: 800; line-height: 1.2; }
+  .bud-sum .l { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.7; }
+  .bud-sum .btn { margin-top: 8px; }
+  @media (max-width: 640px) { .bud-res { grid-template-columns: 1fr; } .bud-sum { min-width: 0; } .bud-row { grid-template-columns: minmax(0, 1fr) auto; } .bud-row .c { grid-column: 1; text-align: left; } .bud-row .m { grid-row: 1 / span 2; grid-column: 2; } }
+  [data-theme="maple"] .bud-sum { background: #fff1c4; border: 2px solid #c9a266; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
   .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .kpi .k { font-size: 11px; color: var(--sub); } .kpi .v { font-family: var(--mono); font-size: 15px; }
@@ -597,6 +617,23 @@
 <main>
   <!-- 효율 랭킹 -->
   <section id="tab-rank">
+    <div class="card" id="budCard">
+      <h2>얼마 지르면 얼마? <span class="muted small">— 예산으로 뭘 몇 개 사서 팔면 메소가 가장 많은지 (적립 크레딧으로 사는 것까지)</span></h2>
+      <div class="bud-in">
+        <label class="c small">예산 <input id="budAmt" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 20만"> 캐시</label>
+        <span class="bud-q" id="budQuick"></span>
+        <span class="spacer"></span>
+        <label class="c small">상품당 최대
+          <select id="budCap">
+            <option value="0.43">7일 판매량의 3/7 (약 3일치)</option>
+            <option value="1">7일 판매량 전부</option>
+            <option value="999">제한 없음 (몰빵)</option>
+          </select></label>
+        <label class="c small">크레딧 적립 <input id="budCr" type="number" min="0" max="50" step="0.5" style="width:56px"> %</label>
+      </div>
+      <div id="budOut"></div>
+      <p class="note" id="budNote"></p>
+    </div>
     <div class="card">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <label class="c small">기준 시세
@@ -1185,6 +1222,7 @@ function rankTags(c) {
   return tags.join('');
 }
 function renderRank() {
+  renderBudget();
   if (['mpw', 'vsRmt', 'loss', 'at'].includes(ui.sort)) { ui.sort = 'per10k'; ui.dir = -1; }   // 표에서 빠진 칸으로 정렬돼 있었으면
   const rows = D.products.filter((p) => p.enabled && !hidden.has(p.id) && p.shop !== 'credit' && onSale(p)).map(compute);
   const k = ui.sort, dir = ui.dir;
@@ -1258,6 +1296,145 @@ function renderRank() {
     `개당 시세와 7일 거래는 상품 수량과 같은 묶음 매물 기준(11개 상품이면 11개 묶음). * 표시는 기준 시세가 없어 다른 시세로 대신 계산한 값. ▲▼는 최근 7일 안 가장 오래된 수집보다 오르고 내린 비율. 7일 거래의 "약"은 판매 속도로 추정한 값(수집이 최근 100건까지라서). "○시간 전 시세" 태그는 ${STALE_H}시간 넘게 지난 시세.` +
     (hiddenCount ? ` 숨긴 상품 ${hiddenCount}개는 설정에서 되돌릴 수 있어요.` : '');
 }
+
+// ---------------- 얼마 지르면 얼마? (12-28) ----------------
+// 사용자 "20만원 지르면 블루아카 굿즈 2를 60개 사고, 적립 크레딧으로 솔 에르다를 사서 팔아 총 몇 억 — 편하게 보고 싶어"
+// 예산(캐시) 안에서 캐시 상품 조합 + 적립 크레딧(넥슨캐시 구매액의 5%, 공식 가이드) + 보유 크레딧으로 크레딧 상품 조합 → 회수 메소 최대.
+// 100캐시 단위 배낭(상품당 개수 한도 = 7일 판매량 기준, 2진 쪼개기). 마일리지는 안 씀(크레딧은 넥슨캐시로 산 금액만 적립)
+let bud = Object.assign({ amt: 200000, cap: '0.43', cr: 5 }, LS.get('budget', {}));
+const BUD_MAX = 5000000, BUD_STEP = 100;
+function budParse(t) {   // "20만", "200,000", "1.5만원", "100만 캐시"
+  const x = String(t ?? '').replace(/[,\s원캐시]/g, '');
+  const m = x.match(/^(\d+(?:\.\d+)?)(만)?$/);
+  if (!m) return null;
+  return Math.round(Number(m[1]) * (m[2] ? 1e4 : 1));
+}
+const budWon = (v) => v >= 1e4 && v % 1e4 === 0 ? (v / 1e4).toLocaleString('ko-KR') + '만' : n0(v);
+function budCands(shop) {   // 같은 경매장 아이템·같은 묶음 기준이면 거래량 한도를 나눠 쓰니 효율 좋은 것 하나만
+  const best = new Map();
+  for (const p of D.products) {
+    if (!p.enabled || hidden.has(p.id) || p.shop !== shop || !onSale(p) || !(p.cash_price > 0) || p.cash_price % BUD_STEP) continue;
+    const c = compute(p);
+    if (!(c.meso > 0)) continue;
+    c.key = p.market_item_id + ':' + (c.bucket ? p.qty : 'all'); c.per = c.bucket ? 1 : p.qty; c.eff = c.meso / p.cash_price;
+    const o = best.get(c.key); if (!o || c.eff > o.eff) best.set(c.key, c);
+  }
+  return [...best.values()];
+}
+function budKnap(cands, N, capOf) {   // dp[s] = 정확히 s×100 쓰고 받는 최대 메소, pick(s) = 상품별 개수
+  const dp = new Float64Array(N + 1).fill(-Infinity); dp[0] = 0;
+  const parts = [];
+  cands.forEach((c, i) => {
+    const w = c.p.cash_price / BUD_STEP; if (w > N) return;
+    let n = Math.min(capOf(c), Math.floor(N / w));
+    for (let k = 1; n > 0; k *= 2) { const t = Math.min(k, n); parts.push({ i, t, w: w * t, v: c.meso * t }); n -= t; }
+  });
+  const keep = parts.map(() => new Uint8Array(N + 1));
+  parts.forEach((pt, j) => {
+    const kj = keep[j];
+    for (let s = N; s >= pt.w; s--) { const v = dp[s - pt.w] + pt.v; if (v > dp[s] + 1e-6) { dp[s] = v; kj[s] = 1; } }
+  });
+  const pick = (s) => {
+    const n = new Map();
+    for (let j = parts.length - 1; j >= 0 && s > 0; j--) if (keep[j][s]) { n.set(parts[j].i, (n.get(parts[j].i) || 0) + parts[j].t); s -= parts[j].w; }
+    return n;
+  };
+  return { dp, pick };
+}
+function budCapOf(capRatio, used) {
+  return (c) => {
+    if (capRatio >= 999 || c.vol == null) return Infinity;
+    return Math.max(0, Math.floor((Math.floor(c.vol * capRatio) - (used.get(c.key) || 0)) / c.per));
+  };
+}
+function budPlan(amt, capRatio, crRate) {
+  const N = Math.floor(Math.min(amt, BUD_MAX) / BUD_STEP);
+  const cash = budCands('cash'), cred = budCands('credit');
+  const have = Number(settings.creditHave) || 0, rate = crRate / 100;
+  const earnOf = (s) => Math.floor(s * BUD_STEP * rate + 1e-9);
+  const CN = Math.floor((have + earnOf(N)) / BUD_STEP);
+  const none = new Map();
+  const K = budKnap(cash, N, budCapOf(capRatio, none));
+  // 크레딧은 '이만큼 이하로 쓰기' 최대값 (거래량 한도는 캐시 상품과 나눠 쓰지만 고를 땐 넉넉히 보고, 마지막에 다시 계산)
+  const KC0 = budKnap(cred, CN, budCapOf(capRatio, none));
+  const cbest = new Float64Array(CN + 1); let run = 0;
+  for (let s = 0; s <= CN; s++) { run = Math.max(run, KC0.dp[s]); cbest[s] = run; }
+  let bs = 0, bv = -Infinity;
+  for (let s = 0; s <= N; s++) {
+    if (K.dp[s] === -Infinity) continue;
+    const v = K.dp[s] + cbest[Math.floor((have + earnOf(s)) / BUD_STEP)];
+    if (v > bv + 1e-6) { bv = v; bs = s; }
+  }
+  const cashPick = K.pick(bs), used = new Map();
+  const rows = [...cashPick].map(([i, n]) => { const c = cash[i]; used.set(c.key, (used.get(c.key) || 0) + n * c.per); return { c, n }; });
+  const credits = have + earnOf(bs), cN = Math.floor(credits / BUD_STEP);
+  const KC = budKnap(cred, cN, budCapOf(capRatio, used));
+  let cs = 0; for (let s = 1; s <= cN; s++) if (KC.dp[s] > KC.dp[cs] + 1e-6) cs = s;
+  const crow = [...KC.pick(cs)].map(([i, n]) => ({ c: cred[i], n }));
+  const sum = (L) => L.reduce((a, r) => a + r.n * r.c.meso, 0);
+  rows.sort((a, b) => b.n * b.c.meso - a.n * a.c.meso); crow.sort((a, b) => b.n * b.c.meso - a.n * a.c.meso);
+  return { amt, spent: bs * BUD_STEP, rows, crow, have, earned: earnOf(bs), credits, creditUsed: cs * BUD_STEP,
+    cashMeso: sum(rows), creditMeso: sum(crow), total: sum(rows) + sum(crow), noCand: !cash.length };
+}
+function budText(r) {
+  const lines = [`[메이플 스펙로그] ${budWon(r.amt)} 캐시 지르면`];
+  for (const { c, n } of r.rows) lines.push(`· ${c.p.name} ×${n} (${n0(n * c.p.cash_price)}캐시) → ${mesoC(n * c.meso)}`);
+  for (const { c, n } of r.crow) lines.push(`· ${c.p.name} ×${n} (크레딧 ${n0(n * c.p.cash_price)}) → ${mesoC(n * c.meso)}`);
+  lines.push(`= 총 ${mesoC(r.total)} (1원당 ${n0(r.total / (r.spent * settings.rate / 100))} 메소)`);
+  lines.push(`기준: ${ui.basis === 'sold' ? '판매완료 중앙값' : '판매중 최저가'}, 수수료 ${settings.fee}% · ${location.origin + location.pathname}`);
+  return lines.join('\n');
+}
+let budLast = null;
+function renderBudget() {
+  const inp = $('#budAmt');
+  if (document.activeElement !== inp) inp.value = bud.amt ? budWon(bud.amt) : '';
+  $('#budCap').value = bud.cap; if (document.activeElement !== $('#budCr')) $('#budCr').value = bud.cr;
+  const qk = $('#budQuick');   // 한 번만 그림 — 입력칸에서 나가며 다시 그리면 누른 버튼이 사라져서 클릭이 안 먹음
+  if (!qk.children.length) qk.innerHTML = [50000, 100000, 200000, 500000, 1000000].map((v) => `<button data-amt="${v}">${budWon(v)}</button>`).join('');
+  for (const b of qk.children) b.classList.toggle('on', Number(b.dataset.amt) === bud.amt);
+  const out = $('#budOut');
+  if (!bud.amt) { out.innerHTML = '<div class="muted small">예산을 넣으면 살 것과 받을 메소를 바로 보여줘요</div>'; $('#budNote').textContent = ''; budLast = null; return; }
+  const r = budLast = budPlan(bud.amt, bud.cap === '0.43' ? 3 / 7 : Number(bud.cap), Number(bud.cr) || 0);
+  if (r.noCand || !r.rows.length) { out.innerHTML = `<div class="muted small">${r.noCand ? '시세가 있는 캐시 상품이 없어요' : '이 예산으로 살 수 있는 상품이 없어요'}</div>`; $('#budNote').textContent = ''; return; }
+  const row = (c, n, cr) => {
+    const units = n * c.per, thin = c.vol != null && units > c.vol * 3 / 7 + 1e-9;
+    return `<div class="bud-row ${cr ? 'cr' : ''}" data-id="${c.p.id}">
+      <span class="pn nm">${itemPic(c.item)}<span><b>${esc(c.p.name)}</b> ×${n}${cr ? ' <span class="tag accent">크레딧</span>' : ''}${thin ? `<span class="tag warn" title="최근 7일 판매 ${n0(c.vol)}개 — 한꺼번에 팔면 시세가 밀릴 수 있어요">시세 밀릴 수 있음</span>` : ''}${!cr && !c.p.price_checked ? '<span class="tag warn">캐시가 확인 필요</span>' : ''}</span></span>
+      <span class="c">${cr ? '크레딧 ' : ''}${n0(n * c.p.cash_price)}${cr ? '' : '캐시'} · 개당 ${mesoC(c.unit)}</span>
+      <span class="m" title="${meso(n * c.meso)}">${mesoC(n * c.meso)}</span></div>`;
+  };
+  const realWon = r.spent * settings.rate / 100, perWon = realWon ? r.total / realWon : null;
+  const mm = mesoMarketPer10k(), rp = rmtPer10k();
+  const vsMm = perWon && mm ? perWon * 1e4 / mm : null, vsRmt = perWon && rp ? perWon * 1e4 / rp : null;
+  const left = r.amt - r.spent, crLeft = r.credits - r.creditUsed;
+  out.innerHTML = `<div class="bud-res"><div class="bud-list">${r.rows.map(({ c, n }) => row(c, n)).join('')}${r.crow.map(({ c, n }) => row(c, n, true)).join('')}
+      ${!r.crow.length && r.credits ? `<div class="muted small">크레딧 ${n0(r.credits)}로는 살 수 있는 크레딧 상품이 없어요 (모아 두기)</div>` : ''}</div>
+    <div class="bud-sum"><div class="k">${budWon(r.amt)} 캐시 지르면</div><div class="v" title="${meso(r.total)}">${mesoC(r.total)}</div>
+      <div class="l">캐시 상품 ${mesoC(r.cashMeso)}${r.creditMeso ? ` + 크레딧 ${mesoC(r.creditMeso)}` : ''}<br>
+      쓰는 캐시 ${n0(r.spent)}${left ? ` · 남음 ${n0(left)}` : ''}${settings.rate !== 100 ? ` (실제 ${won(realWon)})` : ''}<br>
+      크레딧 ${r.have ? `보유 ${n0(r.have)} + ` : ''}적립 ${n0(r.earned)}${crLeft ? ` · 남음 ${n0(crLeft)}` : ''}<br>
+      1원당 <b>${perWon ? n0(perWon) : '-'}</b> 메소${vsMm ? ` · 메소마켓 대비 <b class="${vsMm >= 1.005 ? 'good' : vsMm <= 0.995 ? 'bad' : ''}">${vsMm >= 1 ? '+' : ''}${((vsMm - 1) * 100).toFixed(0)}%</b>` : ''}${vsRmt ? ` · 엄거래의 ${ratioPct(vsRmt)}` : ''}</div>
+      <button class="btn small" id="budCopy">카톡용 복사</button></div></div>`;
+  const capTxt = { '0.43': '7일 판매량의 3/7', '1': '7일 판매량', '999': '제한 없이' }[bud.cap] || '';
+  $('#budNote').innerHTML = `회수 메소 = 개당 시세(${ui.basis === 'sold' ? '판매완료 중앙값' : '판매중 최저가'}) × 수량 × (1 − 수수료 ${settings.fee}%). 상품당 ${capTxt}까지만 사요(넘치면 다음으로 좋은 상품으로). ` +
+    `크레딧은 넥슨캐시로 산 금액의 ${n0(bud.cr)}%가 적립된다고 봤어요(10캐시 미만·선물은 적립 안 됨, 마일리지는 안 씀)${r.have ? `, 보유 크레딧 ${n0(r.have)}(크레딧 탭에서 입력)도 넣었어요` : ' — 보유 크레딧은 크레딧 탭에서 넣으면 같이 계산해요'}. 시세는 수집 때 값이라 실제로 팔 땐 달라질 수 있어요.`;
+}
+$('#budAmt').addEventListener('input', (e) => {
+  const v = budParse(e.target.value); if (v == null && e.target.value.trim()) return;
+  bud.amt = Math.min(v || 0, BUD_MAX); LS.set('budget', bud); clearTimeout(renderBudget.t); renderBudget.t = setTimeout(renderBudget, 200);
+});
+$('#budAmt').addEventListener('blur', renderBudget);
+$('#budQuick').onclick = (e) => { const b = e.target.closest('[data-amt]'); if (!b) return; bud.amt = Number(b.dataset.amt); LS.set('budget', bud); renderBudget(); };
+$('#budCap').addEventListener('change', (e) => { bud.cap = e.target.value; LS.set('budget', bud); renderBudget(); });
+$('#budCr').addEventListener('input', (e) => { const v = Number(e.target.value); if (!isFinite(v) || v < 0 || v > 50) return; bud.cr = v; LS.set('budget', bud); renderBudget(); });
+$('#budOut').onclick = async (e) => {
+  if (e.target.closest('#budCopy')) {
+    if (!budLast) return;
+    try { await navigator.clipboard.writeText(budText(budLast)); toast('복사했어요 — 카톡에 붙여 넣으세요'); } catch { toast('복사를 못 했어요'); }
+    return;
+  }
+  const t = e.target.closest('[data-id]'); if (t) openDetail(Number(t.dataset.id));
+};
 
 const COOLDOWN_H = 6;   // 6시간 안에 갱신된 적 있으면 요청 막기 (DB 함수와 같은 값)
 function reqActive() { return D.req && (D.req.status === 'pending' || D.req.status === 'running'); }
