@@ -132,8 +132,9 @@ function packPot(x) {
   const g1 = GRADE[addi ? x.additional_potential_option_grade : x.potential_option_grade] || 0;
   const bf = (addi ? x.before_additional_potential_option : x.before_potential_option) || [];
   const up = x.item_upgrade_result === '성공' ? 1 : 0;
-  const g0 = GRADE[bf[0] && bf[0].grade] || (g1 ? g1 - up : 0);
-  return { t: x.date_create, c: x.character_name, i: x.target_item, p: x.item_equipment_part, l: x.item_level || 0, a: addi ? 1 : 0, g0, g1, up,
+  const g0 = Math.max(0, ...bf.map((o) => GRADE[o && o.grade] || 0)) || (g1 ? g1 - up : 0);   // 첫 줄 = 장비 등급 (가장 높은 줄)
+  const kd = /^(에디셔널 )?잠재능력 재설정$/.test(x.potential_type || '') ? undefined : String(x.potential_type || '').slice(0, 20);   // 다른 종류(큐브 등)가 섞이는지 보려고
+  return { k: kd, t: x.date_create, c: x.character_name, i: x.target_item, p: x.item_equipment_part, l: x.item_level || 0, a: addi ? 1 : 0, g0, g1, up,
     m: /적용중|적용 중/.test(x.miracle_time_flag || '') && !/않음/.test(x.miracle_time_flag || '') ? 1 : 0, q: x.upgrade_guarantee ? 1 : 0, s: x.upgrade_guarantee_count || 0 };
 }
 function packSf(x) {
@@ -350,10 +351,11 @@ function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드
   const P = S.recs.potential.filter(ok), F = S.recs.starforce.filter(ok);
   const lvOf = new Map(Object.entries(S.lvs)); for (const r of S.recs.potential) if (r.l) lvOf.set(r.i, r.l);
   // 잠재능력 재설정
-  const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, items: new Map() };
+  const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, kinds: {}, items: new Map() };
   for (const r of P) {
     const t = r.a ? 'addi' : 'pot';
     if (r.a) pot.a++;
+    if (r.k) pot.kinds[r.k] = (pot.kinds[r.k] || 0) + 1;
     if (r.m) pot.mir++;
     const ms = potMeso(r); pot.meso += ms;
     const it = pot.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, p: r.p, l: r.l, pot: { n: 0, up: 0, ps: [], meso: 0 }, addi: { n: 0, up: 0, ps: [], meso: 0 } };
@@ -363,7 +365,7 @@ function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드
     if (r.g0 >= 1 && r.g0 < 4) {
       const p = Math.min(1, UP[t].up[r.g0 - 1] / 100 * (r.m ? 2 : 1));
       pot.ps.push(p); x.ps.push(p); if (r.up) { pot.up++; x.up++; }
-      const bg = pot.byG[t + r.g0] || (pot.byG[t + r.g0] = { t, g: r.g0, n: 0, up: 0, exp: 0 });
+      const bg = pot.byG[t + r.g0 + 'm' + r.m] || (pot.byG[t + r.g0 + 'm' + r.m] = { t, g: r.g0, m: r.m, n: 0, up: 0, exp: 0 });
       bg.n++; bg.exp += p; if (r.up) bg.up++;
     }
   }
@@ -516,7 +518,7 @@ function potCard(A, ch) {
     const ceil = x.g >= 1 && x.g < 4 ? UP[t].ceil[x.g - 1] : 0;
     return `<td class="num">${n0(x.n)}</td><td class="num">${x.up}${x.luck ? ` <span class="s">/ ${f1(x.luck.mu)}</span> ${gtag(x.luck)}` : ''}</td><td class="l">${pgName(x.g)}${ceil ? ` <span class="s">천장 ${x.s}/${ceil}</span>` : ''}</td>`;
   };
-  const grows = Object.values(p.byG).sort((a, b) => (a.t === b.t ? a.g - b.g : a.t === 'pot' ? -1 : 1));
+  const grows = Object.values(p.byG).sort((a, b) => (a.t !== b.t ? (a.t === 'pot' ? -1 : 1) : a.g !== b.g ? a.g - b.g : a.m - b.m));
   return `<div class="card"><h2>잠재능력 재설정 <span class="muted small">아이템별</span></h2>
     <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
     ${items.slice(0, lim).map((it) => `<tr><td class="l">${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`).join('')}
@@ -524,7 +526,7 @@ function potCard(A, ch) {
     ${items.length > lim ? `<button class="btn hs-more" data-more="pot">${n0(items.length - lim)}개 더 보기</button>` : ''}
     ${grows.length ? `<h2 style="margin-top:14px">등급별 등업 <span class="muted small">천장으로 확정 오른 건 빼고, 미라클 타임은 2배로 쳐요</span></h2>
     <div class="tablewrap hs-tbl"><table style="min-width:480px"><thead><tr><th class="l">구간</th><th>돌린 횟수</th><th>등업</th><th>기대</th><th>확률</th></tr></thead><tbody>
-    ${grows.map((g) => `<tr><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${UP[g.t].up[g.g - 1]}%</td></tr>`).join('')}
+    ${grows.map((g) => `<tr><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}${g.m ? ' <span class="s">미라클</span>' : ''}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${(UP[g.t].up[g.g - 1] * (g.m ? 2 : 1)).toFixed(g.m ? 2 : 4).replace(/\.?0+$/, '')}%</td></tr>`).join('')}
     </tbody></table></div>` : ''}</div>`;
 }
 
@@ -655,6 +657,8 @@ function summary(A) {
     from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period: S.period,
     pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
+    // 계산 점검용: 등급·미라클별 돌린 횟수/등업/기대, 다른 종류 이름, 천장 횟수
+    diag: { seg: Object.values(p.byG).map((g) => [g.t, g.g, g.m, g.n, g.up, r4(g.exp)]), kinds: p.kinds, guar: p.guar, mir: p.mir, cat: S.opt.cat ? 1 : 0 },
   };
 }
 const notReady = (e, fn) => new RegExp(fn + '|function|404|schema cache').test((e && e.message) || '');
