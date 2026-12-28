@@ -34,7 +34,8 @@ const S = {
   chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
   recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
   busy: false, stop: false, prog: '', err: '', calls: 0, editKey: false, more: {},
-  board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])),
+  board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])), world: LS.get('histWorld', ''),
+  boardA: null, boardAErr: '', acctMine: LS.get('luckAcctMine', {}), bView: LS.get('luckView', 'char'), bWorld: LS.get('luckWorld', ''),
 };
 const callsToday = () => { const c = LS.get('nxCalls', {}); return c.d === kstDay() ? c.n : 0; };
 const callAdd = () => { const d = kstDay(), c = LS.get('nxCalls', {}); LS.set('nxCalls', { d, n: (c.d === d ? c.n : 0) + 1 }); };
@@ -344,8 +345,9 @@ function sfMeso(r, L) {   // 지금 기준 대략 (MVP·PC방은 옵션, 이벤�
 }
 const potMeso = (r) => { const g = r.g0 || r.g1; return g >= 1 && g <= 4 && r.l ? M.cube.cubeMeso(!r.a, r.l, g) : 0; };
 
-function analyze(ch) {
-  const P = S.recs.potential.filter((r) => !ch || r.c === ch), F = S.recs.starforce.filter((r) => !ch || r.c === ch);
+function analyze(ch, names) {   // ch: 한 캐릭터, 아니면 names(그 월드 캐릭터들)
+  const ok = (r) => ch ? r.c === ch : !names || names.has(r.c);
+  const P = S.recs.potential.filter(ok), F = S.recs.starforce.filter(ok);
   const lvOf = new Map(Object.entries(S.lvs)); for (const r of S.recs.potential) if (r.l) lvOf.set(r.i, r.l);
   // 잠재능력 재설정
   const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, items: new Map() };
@@ -480,13 +482,13 @@ function keyCard() {
     ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
 }
 
-function heroCard(A, chars, sel) {
-  const info = sel ? S.chars[sel] : null;
+function heroCard(A, chars, sel, world) {
+  const info = sel ? S.chars[sel] : null, rp = repOf(chars);
   const g = A.all && A.all.info > 0.8 ? gradeOf(A.all.top) : null;
   const who = sel ? `<div class="hs-who">${info && info.img ? `<span class="im"><img src="${esc(info.img)}" alt=""></span>` : ''}<div><b>${esc(sel)}</b><div class="s">${info && !info.missing ? `${esc(info.world)} · Lv.${n0(info.lv)} ${esc(info.cls)}` : ''}</div></div></div>`
-    : `<div class="hs-who"><div><b>계정 전체</b><div class="s">캐릭터 ${chars.length}명</div></div></div>`;
+    : `<div class="hs-who">${rp && S.chars[rp] && S.chars[rp].img ? `<span class="im"><img src="${esc(S.chars[rp].img)}" alt=""></span>` : ''}<div><b>${esc(world || '월드 모름')} 전체</b><div class="s">캐릭터 ${chars.length}명${rp ? ` · 대표 ${esc(rp)}` : ''}</div></div></div>`;
   const p = A.pot, f = A.sf;
-  const mine = sel && info && info.world && S.mine.has(info.world + '|' + sel);
+  const mine = sel && info && info.world && S.mine.has(info.world + '|' + sel), amine = !sel && world && S.acctMine[world];
   return `<div class="hs-hero" style="margin-bottom:14px">
     <div class="hs-grade ${g ? g.cls : ''}"><div><b>${g ? g.g : '-'}</b><span>${g ? `${g.label}<br>${topTxt(A.all.top)}` : '기록이 적어요'}</span></div></div>
     <div>${who}
@@ -498,7 +500,8 @@ function heroCard(A, chars, sel) {
         <div><div class="k">파괴 운</div><div class="v">${gtag(f.luckD)} ${f.luckD ? topTxt(f.luckD.top) : ''}</div><div class="s">${f.luckD ? `파괴 ${n0(f.dk)} / 기대 ${f1(f.luckD.mu)}` : '파괴될 수 있는 강화 없음'}</div></div>
         <div><div class="k">쓴 메소 (대략)</div><div class="v" title="${meso(A.meso)}">${mesoC(A.meso)}</div><div class="s">잠재 ${mesoC(p.meso)} · 스타포스 ${mesoC(f.meso)}</div></div>
       </div>
-      <div class="hs-act">${sel ? `<button class="btn primary" id="hsUp">${mine ? '랭킹 기록 고치기' : '랭킹에 올리기'}</button>${mine ? '<button class="btn" id="hsDown">랭킹에서 내리기</button>' : ''}` : '<span class="s small" style="color:#cfc8be">캐릭터를 고르면 랭킹에 올릴 수 있어요</span>'}
+      <div class="hs-act">${sel ? `<button class="btn primary" id="hsUp">${mine ? '랭킹 기록 고치기' : '랭킹에 올리기'}</button>${mine ? '<button class="btn" id="hsDown">랭킹에서 내리기</button>' : ''}`
+        : world ? `<button class="btn primary" id="hsUpA">${amine ? '계정 랭킹 기록 고치기' : '계정 랭킹에 올리기'}</button>${amine ? '<button class="btn" id="hsDownA">계정 랭킹에서 내리기</button>' : ''}` : '<span class="s small" style="color:#cfc8be">월드를 모르는 캐릭터라 랭킹에 못 올려요</span>'}
         <span class="s small" style="color:#cfc8be">${S.range ? esc(S.range) : ''}</span></div>
     </div></div>`;
 }
@@ -553,19 +556,29 @@ function sfCard(A, ch) {
 }
 
 function boardCard() {
+  const acct = S.bView === 'acct', rows = acct ? S.boardA : S.board, err = acct ? S.boardAErr : S.boardErr;
+  const worlds = [...new Set((rows || []).map((r) => r.world))].sort();
+  const bw = worlds.includes(S.bWorld) ? S.bWorld : '';
+  const list = (rows || []).filter((r) => !bw || r.world === bw);
+  const isMine = (r) => acct ? S.acctMine[r.world] === r.name : S.mine.has(r.world + '|' + r.name);
   let body;
-  if (S.boardErr) body = `<div class="small muted">${esc(S.boardErr)}</div>`;
-  else if (!S.board) body = '<div class="small muted">불러오는 중…</div>';
-  else if (!S.board.length) body = '<div class="small muted">아직 아무도 안 올렸어요. 캐릭터를 고르고 위의 \'랭킹에 올리기\'를 눌러 보세요.</div>';
-  else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">캐릭터</th><th class="l">등급</th><th>종합</th><th>잠재 재설정</th><th>등업 운</th><th>스타포스</th><th>파괴</th><th>스타포스 운</th><th>메소</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
-    ${S.board.map((r, i) => { const d = r.data || {}, p = d.pot || {}, f = d.sf || {}, g = gradeOf(Number(r.top) / 100); return `<tr class="${S.mine.has(r.world + '|' + r.name) ? 'base' : ''}">
-      <td class="l num">${i + 1}</td><td class="l">${esc(r.name)} <span class="s">${esc(r.world)}${r.level ? ' · Lv.' + r.level : ''} ${esc(r.cls || '')}</span></td>
+  if (err) body = `<div class="small muted">${esc(err)}</div>`;
+  else if (!rows) body = '<div class="small muted">불러오는 중…</div>';
+  else if (!list.length) body = `<div class="small muted">아직 아무도 안 올렸어요. ${acct ? "위에서 월드 전체를 보고 '계정 랭킹에 올리기'" : "캐릭터를 고르고 '랭킹에 올리기'"}를 눌러 보세요.</div>`;
+  else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">${acct ? '계정 (대표 캐릭터)' : '캐릭터'}</th><th class="l">등급</th><th>종합</th><th>잠재 재설정</th><th>등업 운</th><th>스타포스</th><th>파괴</th><th>스타포스 운</th><th>메소</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
+    ${list.map((r, i) => { const d = r.data || {}, p = d.pot || {}, f = d.sf || {}, g = gradeOf(Number(r.top) / 100);
+      const cs = acct && Array.isArray(d.chars) ? d.chars : [];
+      const who = acct ? `${esc(r.name)}${r.n_chars > 1 ? ` <span class="s">외 ${r.n_chars - 1}명</span>` : ''} <span class="s">${esc(r.world)}</span>` : `${esc(r.name)} <span class="s">${esc(r.world)}${r.level ? ' · Lv.' + r.level : ''} ${esc(r.cls || '')}</span>`;
+      return `<tr class="${isMine(r) ? 'base' : ''}"${cs.length ? ` title="${esc(cs.map((c) => c.n + (c.lv ? ' Lv.' + c.lv : '')).join(', '))}"` : ''}>
+      <td class="l num">${i + 1}</td><td class="l">${who}</td>
       <td class="l"><span class="hs-gt ${g.cls}">${g.g}</span> <span class="s">${g.label}</span></td><td class="num">${topTxt(Number(r.top) / 100)}</td>
       <td class="num">${n0(p.n)}</td><td class="num">${p.top != null ? topTxt(p.top) : '-'}</td><td class="num">${n0(f.n)}</td><td class="num">${n0(f.d)}</td>
       <td class="num">${f.top != null ? topTxt(f.top) : '-'}</td><td class="num">${mesoC(Number(r.meso))}</td><td class="l small">${esc(d.from || '')}${d.to ? ' ~ ' + esc(d.to) : ''}</td><td class="l small">${M.ago(r.updated_at)}</td></tr>`; }).join('')}
     </tbody></table></div>`;
-  return `<div class="card"><h2>운 랭킹 <span class="muted small">친구들이 직접 올린 기록 · 종합 운 순</span></h2>${body}
-    <div class="small muted" style="margin-top:6px">각자 브라우저에서 계산한 요약만 올라와요(키·원본 기록은 안 올라감). 직접 올린 거라 검증은 안 돼요. 기간이 다르면 비교가 정확하지 않아요.</div></div>`;
+  const tabs = `<div class="hs-chips" id="hsBv" style="margin-bottom:8px"><button data-v="char" class="${acct ? '' : 'on'}">캐릭터</button><button data-v="acct" class="${acct ? 'on' : ''}">계정 전체</button></div>`;
+  const wchips = worlds.length > 1 ? `<div class="hs-chips" id="hsBw" style="margin-bottom:10px"><button data-w="" class="${bw ? '' : 'on'}">모든 월드</button>${worlds.map((w) => `<button data-w="${esc(w)}" class="${bw === w ? 'on' : ''}">${esc(w)}</button>`).join('')}</div>` : '';
+  return `<div class="card"><h2>운 랭킹 <span class="muted small">친구들이 직접 올린 기록 · 종합 운 순</span></h2>${tabs}${wchips}${body}
+    <div class="small muted" style="margin-top:6px">각자 브라우저에서 계산한 요약만 올라와요(키·원본 기록은 안 올라감). 직접 올린 거라 검증은 안 돼요. 기간이 다르면 비교가 정확하지 않아요.${acct ? ' 계정 전체 = 한 월드의 내 캐릭터 기록을 모두 합친 것, 이름은 그 월드에서 레벨이 가장 높은 캐릭터.' : ''}</div></div>`;
 }
 
 function notes() {
@@ -578,31 +591,55 @@ function notes() {
   </ul></div>`;
 }
 
+// 대표 캐릭터 = 레벨이 가장 높은 캐릭터(같으면 기록 많은 쪽)
+function repOf(chars) {
+  let best = null, bl = -1, bc = -1;
+  for (const [n, c] of chars) { const lv = (S.chars[n] && S.chars[n].lv) || 0; if (lv > bl || (lv === bl && c > bc)) { best = n; bl = lv; bc = c; } }
+  return best;
+}
 let lastA = null;
+function groups() {   // 월드별 캐릭터 묶음 (월드는 캐릭터 정보, 없으면 스타포스 기록의 월드)
+  const cnt = new Map();
+  for (const r of S.recs.potential) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
+  for (const r of S.recs.starforce) if (r.c) cnt.set(r.c, (cnt.get(r.c) || 0) + 1);
+  const sfW = new Map(); for (const r of S.recs.starforce) if (r.w && !sfW.has(r.c)) sfW.set(r.c, r.w);
+  const byW = new Map();
+  for (const [n, c] of cnt) {
+    const w = (S.chars[n] && S.chars[n].world) || sfW.get(n) || '';
+    const g = byW.get(w) || { w, n: 0, chars: [] }; g.n += c; g.chars.push([n, c]); byW.set(w, g);
+  }
+  for (const g of byW.values()) g.chars.sort((a, b) => b[1] - a[1]);
+  const worlds = [...byW.values()].sort((a, b) => (a.w === '' ? 1 : b.w === '' ? -1 : b.n - a.n));
+  return { byW, worlds };
+}
 function paint() {
   const el = root(); if (!el) return;
   if (!S.key || S.editKey) { el.innerHTML = keyCard() + boardCard(); return; }
-  const names = [...new Set([...S.recs.potential, ...S.recs.starforce].map((r) => r.c).filter(Boolean))];
-  const cnt = (n) => S.recs.potential.filter((r) => r.c === n).length + S.recs.starforce.filter((r) => r.c === n).length;
-  const chars = names.map((n) => [n, cnt(n)]).sort((a, b) => b[1] - a[1]);
-  const ch = names.includes(S.ch) ? S.ch : '';   // 고른 캐릭터가 이 기간에 없으면 전체로 보여줌 (고른 건 기억)
-  const A = analyze(ch); lastA = A;
+  const { byW, worlds } = groups();
+  const wsel = byW.has(S.world) ? S.world : worlds.length ? worlds[0].w : ''; S.wsel = wsel;
+  const W = byW.get(wsel) || { chars: [] };
+  const ch = W.chars.some(([n]) => n === S.ch) ? S.ch : '';   // 고른 캐릭터가 이 월드·기간에 없으면 월드 전체로 (고른 건 기억)
+  const A = analyze(ch, new Set(W.chars.map(([n]) => n))); lastA = A;
   const days = (k) => { const L = daysFor(k); return `${L[L.length - 1]} ~ ${L[0]}`; };
   S.range = `잠재 ${days('potential')} · 스타포스 ${days('starforce')}`;
-  const chipsHtml = chars.length ? `<div class="hs-chips" id="hsCh" style="margin-bottom:12px"><button data-c="" class="${ch ? '' : 'on'}">계정 전체</button>${chars.map(([n, c]) => `<button data-c="${esc(n)}" class="${ch === n ? 'on' : ''}">${esc(n)} <span class="muted">${n0(c)}</span></button>`).join('')}</div>` : '';
+  const wchips = worlds.length ? `<div class="hs-chips" id="hsW" style="margin-bottom:8px"><span class="small muted" style="align-self:center">월드</span>${worlds.map((g) => `<button data-w="${esc(g.w)}" class="${wsel === g.w ? 'on' : ''}">${esc(g.w || '월드 모름')} <span class="muted">${g.chars.length}명</span></button>`).join('')}</div>` : '';
+  const chipsHtml = W.chars.length ? `<div class="hs-chips" id="hsCh" style="margin-bottom:12px"><button data-c="" class="${ch ? '' : 'on'}">${esc(wsel || '월드 모름')} 전체</button>${W.chars.map(([n, c]) => `<button data-c="${esc(n)}" class="${ch === n ? 'on' : ''}">${esc(n)} <span class="muted">${n0(c)}</span></button>`).join('')}</div>` : '';
   const empty = !A.P.length && !A.F.length;
-  el.innerHTML = keyCard() + chipsHtml +
+  el.innerHTML = keyCard() + wchips + chipsHtml +
     (empty ? `<div class="card muted small">${S.got ? '이 기간에는 잠재능력 재설정·스타포스 기록이 없어요. 기간을 늘려 보세요.' : "아직 받은 기록이 없어요. 위의 '넥슨에서 불러오기'를 눌러 주세요."}</div>`
-      : heroCard(A, chars, ch) + potCard(A, ch) + sfCard(A, ch)) + boardCard() + notes();
+      : heroCard(A, W.chars, ch, wsel) + potCard(A, ch) + sfCard(A, ch)) + boardCard() + notes();
 }
 function progPaint(r) { const b = $('#hsProgBar'), t = $('#hsProg'); if (!b) { paint(); return; } b.style.width = Math.round(r * 100) + '%'; if (t) t.textContent = S.prog; }
 
 // ---------- 랭킹 ----------
 async function boardLoad() {
-  try {
-    S.board = await api.select('luck_board', 'select=world,name,cls,level,data,top,pot_n,sf_n,meso,updated_at&order=top.asc&limit=200');
-    S.boardErr = '';
-  } catch (e) { S.board = null; S.boardErr = /luck_board|relation|schema cache|404/.test(e.message || '') ? '운 랭킹은 준비 중이에요.' : '운 랭킹을 못 불러왔어요: ' + (e.message || e); }
+  const miss = (e) => /luck_|relation|schema cache|404/.test((e && e.message) || '');
+  const [c, a] = await Promise.allSettled([
+    api.select('luck_board', 'select=world,name,cls,level,data,top,pot_n,sf_n,meso,updated_at&order=top.asc&limit=300'),
+    api.select('luck_acct', 'select=world,name,data,top,n_chars,pot_n,sf_n,meso,updated_at&order=top.asc&limit=200'),
+  ]);
+  if (c.status === 'fulfilled') { S.board = c.value; S.boardErr = ''; } else { S.board = null; S.boardErr = miss(c.reason) ? '운 랭킹은 준비 중이에요.' : '운 랭킹을 못 불러왔어요: ' + (c.reason && c.reason.message || c.reason); }
+  if (a.status === 'fulfilled') { S.boardA = a.value; S.boardAErr = ''; } else { S.boardA = null; S.boardAErr = miss(a.reason) ? '계정 전체 랭킹은 준비 중이에요.' : '계정 랭킹을 못 불러왔어요: ' + (a.reason && a.reason.message || a.reason); }
   paint();
 }
 function token() {
@@ -610,26 +647,30 @@ function token() {
   if (!t) { const a = new Uint8Array(24); crypto.getRandomValues(a); t = [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); LS.set('luckTok', t); }
   return t;
 }
-async function upload() {
-  const name = S.ch, info = S.chars[name] || {};
-  const world = info.world || (S.recs.starforce.find((r) => r.c === name) || {}).w || '';
-  if (!world) { toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return; }
-  const A = analyze(name), p = A.pot, f = A.sf;
-  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
-  const r4 = (x) => x == null ? null : Math.round(x * 1e4) / 1e4;
+function summary(A) {
+  const p = A.pot, f = A.sf, r4 = (x) => x == null ? null : Math.round(x * 1e4) / 1e4;
   const pd = daysFor('potential'), fd = daysFor('starforce');
-  const data = {
+  return {
     v: 1, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
     from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period: S.period,
     pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
   };
+}
+const notReady = (e, fn) => new RegExp(fn + '|function|404|schema cache').test((e && e.message) || '');
+async function upload() {
+  const name = S.ch, info = S.chars[name] || {};
+  const world = info.world || (S.recs.starforce.find((r) => r.c === name) || {}).w || '';
+  if (!world) { toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return; }
+  const A = analyze(name);
+  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
   try {
-    await api.rpc('luck_put', { p_token: token(), p_world: world, p_name: name, p_cls: info.cls || null, p_level: info.lv || null, p_data: data });
+    await api.rpc('luck_put', { p_token: token(), p_world: world, p_name: name, p_cls: info.cls || null, p_level: info.lv || null, p_data: summary(A) });
     S.mine.add(world + '|' + name); LS.set('luckMine', [...S.mine]);
+    S.bView = 'char'; LS.set('luckView', 'char');
     toast(`${name} 운 기록을 랭킹에 올렸어요`);
     boardLoad();
-  } catch (e) { toast(/luck_put|function|404/.test(e.message || '') ? '운 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
+  } catch (e) { toast(notReady(e, 'luck_put') ? '운 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
 }
 async function unload() {
   const name = S.ch, info = S.chars[name] || {};
@@ -638,6 +679,31 @@ async function unload() {
     await api.rpc('luck_del', { p_token: token(), p_world: info.world, p_name: name });
     S.mine.delete(info.world + '|' + name); LS.set('luckMine', [...S.mine]);
     toast('랭킹에서 내렸어요'); boardLoad();
+  } catch (e) { toast(e.message || '못 내렸어요'); }
+}
+async function uploadAcct() {   // 고른 월드의 내 캐릭터 전부 합쳐서
+  const { byW } = groups(), world = S.wsel, W = byW.get(world);
+  if (!world || !W) { toast('월드를 먼저 골라 주세요'); return; }
+  const rp = repOf(W.chars), A = analyze('', new Set(W.chars.map(([n]) => n)));
+  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
+  const data = { ...summary(A), chars: W.chars.slice(0, 40).map(([n]) => ({ n, lv: (S.chars[n] && S.chars[n].lv) || 0, cls: (S.chars[n] && S.chars[n].cls) || '' })) };
+  try {
+    const prev = S.acctMine[world];
+    if (prev && prev !== rp) await api.rpc('luck_acct_del', { p_token: token(), p_world: world, p_name: prev }).catch(() => {});   // 대표 캐릭터가 바뀌면 예전 줄 내림
+    await api.rpc('luck_acct_put', { p_token: token(), p_world: world, p_name: rp, p_data: data });
+    S.acctMine[world] = rp; LS.set('luckAcctMine', S.acctMine);
+    S.bView = 'acct'; LS.set('luckView', 'acct');
+    toast(`${world} 계정 전체(대표 ${rp})를 랭킹에 올렸어요`);
+    boardLoad();
+  } catch (e) { toast(notReady(e, 'luck_acct') ? '계정 전체 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
+}
+async function unloadAcct() {
+  const world = S.wsel, rp = S.acctMine[world]; if (!rp) return;
+  if (!confirmBox(`${world} 계정 전체 기록을 랭킹에서 내릴까요?`)) return;
+  try {
+    await api.rpc('luck_acct_del', { p_token: token(), p_world: world, p_name: rp });
+    delete S.acctMine[world]; LS.set('luckAcctMine', S.acctMine);
+    toast('계정 랭킹에서 내렸어요'); boardLoad();
   } catch (e) { toast(e.message || '못 내렸어요'); }
 }
 const confirmBox = (msg) => window.confirm(msg);
@@ -662,6 +728,8 @@ document.addEventListener('click', async (e) => {
   else if (t.id === 'hsStop') { S.stop = true; t.disabled = true; t.textContent = '멈추는 중…'; }
   else if (t.id === 'hsUp') upload();
   else if (t.id === 'hsDown') unload();
+  else if (t.id === 'hsUpA') uploadAcct();
+  else if (t.id === 'hsDownA') unloadAcct();
   else if (t.id === 'hsWipe') {
     if (!S.acct || !window.confirm('이 브라우저에 받아 둔 강화 기록을 지울까요? 다시 보려면 넥슨에서 새로 받아야 해요.')) return;
     await DB.clear(S.acct + '|'); await loadCached(); toast('받은 기록을 지웠어요'); paint();
@@ -671,6 +739,9 @@ document.addEventListener('click', async (e) => {
     await loadCached(); paint();
     if (S.got < S.want && !S.busy) toast("이 기간에 아직 안 받은 날이 있어요 — '넥슨에서 불러오기'를 눌러 주세요");
   } else if (t.closest('#hsCh')) { S.ch = t.dataset.c || ''; LS.set('histChar', S.ch); paint(); }
+  else if (t.closest('#hsW')) { S.world = t.dataset.w || ''; S.ch = ''; LS.set('histWorld', S.world); LS.set('histChar', ''); paint(); }
+  else if (t.closest('#hsBv')) { S.bView = t.dataset.v === 'acct' ? 'acct' : 'char'; LS.set('luckView', S.bView); paint(); }
+  else if (t.closest('#hsBw')) { S.bWorld = t.dataset.w || ''; LS.set('luckWorld', S.bWorld); paint(); }
 });
 document.addEventListener('change', (e) => {
   const el = root(); if (!el || !el.contains(e.target)) return;
