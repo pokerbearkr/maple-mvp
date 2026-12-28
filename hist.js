@@ -36,7 +36,7 @@ const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = KIND_UP.
 
 // ---------- 상태 ----------
 const S = {
-  key: LS.get('nxKey', ''), acct: '', period: LS.get('histPeriod', 30), ch: LS.get('histChar', ''),
+  key: LS.get('nxKey', ''), acct: '', period: 'all', ch: LS.get('histChar', ''),   // 12-28 사용자 "항상 전체를 기본으로" — 열 때마다 전체 (칩은 그때만 좁혀 보기)
   opt: Object.assign({ cat: true, mvp: 0, pc: false }, LS.get('histOpt', {})),
   chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
   recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
@@ -201,7 +201,7 @@ async function fetchAll() {
   try {
     S.acct = (await sha(S.key)).slice(0, 12);
     const todo = [];
-    const lists = KINDS.map((k) => daysFor(k));
+    const lists = KINDS.map((k) => daysFor(k, 'all'));   // 받기는 늘 전체(받은 날은 건너뜀) — 기간 칩은 보는 범위만
     const have = await Promise.all(KINDS.map((k, i) => DB.range(pkey(k, lists[i][lists[i].length - 1]), pkey(k, lists[i][0]))));
     const n = Math.max(...lists.map((l) => l.length));
     for (let i = 0; i < n; i++) for (let k = 0; k < KINDS.length; k++) {   // 최근 날부터, 두 기록을 번갈아
@@ -491,7 +491,7 @@ function keyCard() {
       <div><button class="btn" id="hsKeyEdit">키 바꾸기</button> <button class="btn" id="hsKeyDel">키 지우기</button></div></div>
     <div class="hs-bar"><span class="small muted">기간</span><div class="hs-chips" id="hsPer">${PERIODS.map(([v, l]) => `<button data-v="${v}" class="${String(S.period) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="spacer"></span>
-      ${S.busy ? '<button class="btn" id="hsStop">멈추기</button>' : `<button class="btn primary" id="hsGo">${S.got && S.got >= S.want ? '오늘 것 다시 받기' : '넥슨에서 불러오기'}</button>`}</div>
+      ${S.busy ? '<button class="btn" id="hsStop">멈추기</button>' : `<button class="btn primary" id="hsGo" title="늘 전체 기간을 받아요 (이미 받은 날은 건너뜀)">${S.got && S.got >= S.want && S.period === 'all' ? '오늘 것 다시 받기' : '넥슨에서 불러오기 (전체)'}</button>`}</div>
     ${S.busy ? `<div class="hs-prog"><i id="hsProgBar"></i></div><div class="small muted" id="hsProg" style="margin-top:6px">${esc(S.prog)}</div>` : ''}
     ${!S.busy && S.want && S.got ? `<div class="small muted" style="margin-top:8px">${S.got >= S.want ? '이 기간은 다 받아 뒀어요' : `이 기간의 ${Math.floor(Math.min(S.got, S.want) / S.want * 100)}%를 받아 뒀어요 — '넥슨에서 불러오기'를 누르면 나머지를 받아요`}</div>` : ''}
     ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
