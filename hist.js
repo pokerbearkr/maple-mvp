@@ -13,10 +13,10 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dayMs = (d) => Date.parse(d + 'T00:00:00+09:00');
-const MIN_DAY = { starforce: '2023-12-27', potential: '2024-01-25' };   // 넥슨이 주는 가장 오래된 날 (잠재 재설정은 최대 2년)
+const MIN_DAY = { starforce: '2023-12-27', potential: '2024-01-25', cube: '2022-11-25' };   // 넥슨이 주는 가장 오래된 날 (잠재 재설정·큐브는 최대 2년)
 const POT_KEEP = 729;
 const SF_NEW_FROM = '2025-03-20';   // 스타포스 개편(30성) 업데이트 날 — 이전 기록은 예전 확률표
-const KINDS = ['potential', 'starforce'];
+const KINDS = ['potential', 'starforce', 'cube'];   // cube = 큐브 아이템 사용 기록(카르마 블랙·화이트 에디셔널·메멘토 골드·실버 등, 12-28 추가)
 
 // ---------- 확률표 ----------
 // 예전 스타포스(2025-03-20 전) [성공%, 파괴%], 스타캐치 없이
@@ -28,11 +28,22 @@ const GN = ['-', '레어', '에픽', '유니크', '레전드리'];
 // 12-28 고침: 메소 '에디셔널 잠재능력 재설정'은 화이트 에디셔널 큐브의 절반(레어→에픽 2.3810%, 에픽→유니크 0.9804%, 천장 62/152/214) — 공식 확률 페이지 cube/addi.
 // 전엔 큐브 값(4.7619/1.9608, 31/76)을 써서 에디 기대 등업이 2배로 잡혀 운이 너무 나쁘게 나왔음
 const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [2.381, 0.9804, 0.7], ceil: [62, 152, 214] } };
-const CALC_V = 2;   // 운 계산 방식 (랭킹에 올린 요약에 같이 저장 — 예전 계산 표시용)
+const CALC_V = 3;   // 운 계산 방식 (랭킹에 올린 요약에 같이 저장 — 예전 계산 표시용)
 // 기록 종류 이름이 메소 재설정이 아니면(큐브 아이템이 섞일 때) 그 큐브의 공식 확률로 — 모르는 이름은 운 계산에서 뺌. 최고 등급 밖은 0
-const KIND_UP = [[/수상한 에디셔널|브론즈 에디셔널/, [0.4, 0, 0]], [/수상한/, [0.9901, 0, 0]], [/장인|실버/, [4.7619, 1.1858, 0]], [/명장|골드/, [7.9994, 1.6959, 0.1996]],
-  [/에디셔널 큐브/, [4.7619, 1.9608, 0.7]], [/블랙/, [15, 3.5, 1.4]]];
-const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = KIND_UP.find(([re]) => re.test(k)); return m ? m[1][g - 1] : null; };
+// 큐브 아이템: 공식 확률형 아이템 페이지(cube/black·addi·artisan·master·strange·strangeAddi). [이름, 등업 확률(레어→에픽, 에픽→유니크, 유니크→레전드리), 천장 또는 null]
+// 레드 큐브·펄스 인핸서 등 확인 못 한 건 운 계산에서 뺌(횟수는 셈)
+const KIND_UP = [
+  [/수상한 에디셔널|브론즈 에디셔널/, '브론즈 에디셔널', [0.4, 0, 0], null],
+  [/수상한 큐브|브론즈 큐브/, '브론즈', [0.9901, 0, 0], null],
+  [/장인|실버/, '실버', [4.7619, 1.1858, 0], null],
+  [/명장|골드/, '골드', [7.9994, 1.6959, 0.1996], null],
+  [/에디셔널 큐브/, '화이트 에디셔널', [4.7619, 1.9608, 0.7], [31, 76, 214]],
+  [/블랙/, '블랙', [15, 3.5, 1.4], [10, 42, 107]],
+];
+const kindOf = (k) => KIND_UP.find(([re]) => re.test(k)) || null;
+const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = kindOf(k); return m ? m[2][g - 1] : null; };
+const ceilOf = (t, k) => { if (!k) return UP[t].ceil; const m = kindOf(k); return m ? m[3] : null; };
+const kindName = (k) => !k ? '메소 재설정' : (kindOf(k) ? kindOf(k)[1] + ' 큐브' : k);
 
 // ---------- 상태 ----------
 const S = {
@@ -152,7 +163,12 @@ function packSf(x) {
     r: r === '성공' ? 's' : r === '파괴' ? 'd' : /하락/.test(r) ? 'k' : 'f', sc, dd: flag(x.destroy_defence), ct: flag(x.chance_time), sup: flag(x.superior_item_flag),
     ef: flag(x.event_field_flag), ps: /미적용/.test(x.protect_shield || '미적용') ? 0 : 1, ui: x.upgrade_item || '', ev: ev.length ? ev : undefined };
 }
-const PACK = { potential: packPot, starforce: packSf };
+function packCube(x) {   // 큐브 아이템 기록 — 모양은 잠재 재설정과 같고 potential_type 대신 cube_type
+  const r = packPot({ ...x, potential_type: /에디셔널/.test(x.cube_type || '') ? '에디셔널 잠재능력 재설정' : '잠재능력 재설정' });
+  r.k = String(x.cube_type || '큐브').slice(0, 30);
+  return r;
+}
+const PACK = { potential: packPot, starforce: packSf, cube: packCube };
 
 async function fetchDay(kind, day) {
   const out = [];
@@ -170,7 +186,7 @@ function daysFor(kind, period = S.period) {
   const to = kstDay();
   let from = period === 'all' ? MIN_DAY[kind] : addDay(to, -(Number(period) - 1));
   if (from < MIN_DAY[kind]) from = MIN_DAY[kind];
-  if (kind === 'potential' && from < addDay(to, -POT_KEEP)) from = addDay(to, -POT_KEEP);
+  if (kind !== 'starforce' && from < addDay(to, -POT_KEEP)) from = addDay(to, -POT_KEEP);
   const out = []; for (let d = to; d >= from; d = addDay(d, -1)) out.push(d);
   return out;   // 최근 날부터
 }
@@ -183,9 +199,10 @@ async function recsFor(period) {   // 저장해 둔 것만 읽음 (넥슨 호출
   for (const kind of KINDS) {
     const days = daysFor(kind, period); want += days.length;
     const m = await DB.range(pkey(kind, days[days.length - 1]), pkey(kind, days[0]));
-    for (const [, v] of m) { got++; for (const r of v.recs) recs[kind].push(r); }
+    const into = kind === 'starforce' ? recs.starforce : recs.potential;   // 큐브 기록은 잠재 기록과 같이 셈 (k = 큐브 이름)
+    for (const [, v] of m) { got++; for (const r of v.recs) into.push(r); }
   }
-  for (const k of KINDS) recs[k].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+  for (const k of ['potential', 'starforce']) recs[k].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return { recs, got, want };
 }
 async function loadCached() {
@@ -238,6 +255,7 @@ async function fetchAll() {
     if (S.stop && !S.err) S.err = '멈췄어요. 받은 날짜까지는 저장돼 있어요';
     await loadCached();
     if (!S.err) await charsFetch();
+    if (!S.err) setTimeout(() => autoRefreshMine(), 0);   // 다 받았으면 예전 계산으로 올린 내 기록 고침
     if (!S.err && todo.length) toast(`넥슨에서 ${n0(done)}일치를 새로 받았어요 (호출 ${S.calls}번)`);
     else if (!S.err) toast('이미 다 받아 둔 기간이에요');
   } catch (e) { S.err = e.message || String(e); }
@@ -362,15 +380,15 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
   const P = R.potential.filter(ok), F = R.starforce.filter(ok);
   const lvOf = new Map(Object.entries(S.lvs)); for (const r of R.potential) if (r.l) lvOf.set(r.i, r.l);
   // 잠재능력 재설정
-  const pot = { n: P.length, a: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, kinds: {}, items: new Map() };
+  const pot = { n: P.length, a: 0, cubes: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, kinds: {}, items: new Map() };
   for (const r of P) {
     const t = r.a ? 'addi' : 'pot';
     if (r.a) pot.a++;
-    if (r.k) pot.kinds[r.k] = (pot.kinds[r.k] || 0) + 1;
+    if (r.k) { pot.cubes++; pot.kinds[r.k] = (pot.kinds[r.k] || 0) + 1; }
     if (r.m) pot.mir++;
     const ms = potMeso(r); pot.meso += ms;
     const it = pot.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, p: r.p, l: r.l, pot: { n: 0, up: 0, ps: [], meso: 0 }, addi: { n: 0, up: 0, ps: [], meso: 0 } };
-    const x = it[t]; x.n++; x.meso += ms; x.g = r.g1; x.s = r.s; x.last = r.t; it.last = r.t;
+    const x = it[t]; x.n++; x.meso += ms; x.g = r.g1; x.s = r.s; x.k = r.k; x.last = r.t; it.last = r.t;
     pot.items.set(r.c + '|' + r.i, it);
     if (r.q) { pot.guar++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
     if (r.g0 >= 1 && r.g0 < 4) {
@@ -378,7 +396,8 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
       if (!rate) continue;   // 모르는 큐브·최고 등급이라 못 오르는 것
       const p = Math.min(1, rate / 100 * (r.m ? 2 : 1));
       pot.ps.push(p); x.ps.push(p); if (r.up) { pot.up++; x.up++; }
-      const bg = pot.byG[t + r.g0 + 'm' + r.m] || (pot.byG[t + r.g0 + 'm' + r.m] = { t, g: r.g0, m: r.m, n: 0, up: 0, exp: 0 });
+      const kn = kindName(r.k), gk = [kn, t, r.g0, r.m].join('|');
+      const bg = pot.byG[gk] || (pot.byG[gk] = { kn, t, g: r.g0, m: r.m, rate, n: 0, up: 0, exp: 0 });
       bg.n++; bg.exp += p; if (r.up) bg.up++;
     }
   }
@@ -485,7 +504,7 @@ function keyCard() {
     <ul class="hs-note">
       <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요(위에서 월드를 골라 봐요). 친구 것은 친구 키로 봐야 해요.</li>
       <li>키는 이 브라우저에만 저장하고 <b>넥슨으로만</b> 보내요. 우리 서버에는 안 가요. 받은 기록도 이 브라우저에만 둬요.</li>
-      <li>넥슨은 기록을 하루치씩만 줘서 전체(약 2년)를 받으려면 1,800번쯤 불러요. <b>서비스 단계 키</b>는 한도가 커서 한 번에 다 받고, 개발 단계 키는 1초 5번·하루 1,000번이라 느리고 이틀에 나눠 받아요. 한 번 받은 날은 다시 안 불러요.</li>
+      <li>넥슨은 기록을 하루치씩만 줘서(잠재 재설정·큐브·스타포스 따로) 전체(약 2~3년)를 받으려면 2,600번쯤 불러요. <b>서비스 단계 키</b>는 한도가 커서 한 번에 다 받고, 개발 단계 키는 1초 5번·하루 1,000번이라 느리고 사흘에 나눠 받아요. 한 번 받은 날은 다시 안 불러요.</li>
       <li>츄츄지지·메애기처럼 '넥슨 로그인으로 바로 연결'은 넥슨이 공식 Friends 크리에이터 서비스에만 열어 줘서 여기선 못 해요. 다른 사이트에서 넥슨 로그인 창이 뜨면 주소를 꼭 확인하세요.</li>
     </ul></details>`;
   if (!has) return `<div class="card"><h2>강화 기록 · 내 운 등급</h2>
@@ -518,7 +537,7 @@ function heroCard(A, chars, sel, world) {
     <div class="hs-grade ${g ? g.cls : ''}"><div><b>${g ? g.g : '-'}</b><span>${g ? `${g.label}<br>${topTxt(A.all.top)}` : '기록이 적어요'}</span></div></div>
     <div>${who}
       <div class="hs-kp">
-        <div><div class="k">잠재능력 재설정</div><div class="v">${n0(p.n)}회</div><div class="s">윗잠 ${n0(p.n - p.a)} · 에디 ${n0(p.a)}${p.mir ? ` · 미라클 ${n0(p.mir)}` : ''}</div></div>
+        <div><div class="k">잠재능력 재설정·큐브</div><div class="v">${n0(p.n)}회</div><div class="s">윗잠 ${n0(p.n - p.a)} · 에디 ${n0(p.a)}${p.cubes ? ` · 그중 큐브 ${n0(p.cubes)}개` : ''}${p.mir ? ` · 미라클 ${n0(p.mir)}` : ''}</div></div>
         <div><div class="k">등급 상승</div><div class="v">${n0(p.up)}번 ${gtag(p.luck)}</div><div class="s">${p.luck ? `기대 ${f1(p.luck.mu)}번 · ${topTxt(p.luck.top)}` : '레전드리 아래에서 돌린 기록 없음'}${p.guar ? ` · 천장 ${p.guar}번` : ''}</div></div>
         <div><div class="k">스타포스</div><div class="v">${n0(f.n)}회</div><div class="s">성공 ${n0(f.s)} · 실패 ${n0(f.f + f.k)} · 파괴 ${n0(f.d)}${f.tickets ? ` · 강화권 ${n0(f.tickets)}` : ''}</div></div>
         <div><div class="k">스타포스 성공 운</div><div class="v">${gtag(f.luckS)} ${f.luckS ? topTxt(f.luckS.top) : ''}</div><div class="s">${f.luckS ? `성공 ${n0(f.sk)} / 기대 ${f1(f.luckS.mu)}` : '-'}</div></div>
@@ -534,24 +553,27 @@ function heroCard(A, chars, sel, world) {
 
 function potCard(A, ch) {
   const p = A.pot;
-  if (!p.n) return `<div class="card"><h2>잠재능력 재설정</h2><div class="muted small">이 기간에 잠재능력 재설정 기록이 없어요.</div></div>`;
+  if (!p.n) return `<div class="card"><h2>잠재능력 재설정·큐브</h2><div class="muted small">이 기간에 잠재능력 재설정·큐브 기록이 없어요.</div></div>`;
   const items = [...p.items.values()].sort((a, b) => (b.pot.n + b.addi.n) - (a.pot.n + a.addi.n));
   const lim = S.more.pot ? items.length : 20;
   const cell = (it, t) => {
     const x = it[t]; if (!x.n) return '<td class="muted">-</td><td></td><td></td>';
-    const ceil = x.g >= 1 && x.g < 4 ? UP[t].ceil[x.g - 1] : 0;
+    const cl = ceilOf(t, x.k), ceil = cl && x.g >= 1 && x.g < 4 ? cl[x.g - 1] : 0;
     return `<td class="num">${n0(x.n)}</td><td class="num">${x.up}${x.luck ? ` <span class="s">/ ${f1(x.luck.mu)}</span> ${gtag(x.luck)}` : ''}</td><td class="l">${pgName(x.g)}${ceil ? ` <span class="s">천장 ${x.s}/${ceil}</span>` : ''}</td>`;
   };
-  const grows = Object.values(p.byG).sort((a, b) => (a.t !== b.t ? (a.t === 'pot' ? -1 : 1) : a.g !== b.g ? a.g - b.g : a.m - b.m));
-  return `<div class="card"><h2>잠재능력 재설정 <span class="muted small">아이템별</span></h2>
+  const korder = (kn) => kn === '메소 재설정' ? 0 : 1;
+  const grows = Object.values(p.byG).sort((a, b) => korder(a.kn) - korder(b.kn) || (a.kn < b.kn ? -1 : a.kn > b.kn ? 1 : 0) || (a.t !== b.t ? (a.t === 'pot' ? -1 : 1) : a.g !== b.g ? a.g - b.g : a.m - b.m));
+  const others = Object.entries(p.kinds).filter(([k]) => !kindOf(k));
+  return `<div class="card"><h2>잠재능력 재설정·큐브 <span class="muted small">아이템별${p.cubes ? ` · 큐브 ${n0(p.cubes)}개 포함 (큐브는 메소 0)` : ''}</span></h2>
     <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
     ${items.slice(0, lim).map((it) => `<tr><td class="l">${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`).join('')}
     </tbody></table></div>
     ${items.length > lim ? `<button class="btn hs-more" data-more="pot">${n0(items.length - lim)}개 더 보기</button>` : ''}
-    ${grows.length ? `<h2 style="margin-top:14px">등급별 등업 <span class="muted small">천장으로 확정 오른 건 빼고, 미라클 타임은 2배로 쳐요</span></h2>
-    <div class="tablewrap hs-tbl"><table style="min-width:480px"><thead><tr><th class="l">구간</th><th>돌린 횟수</th><th>등업</th><th>기대</th><th>확률</th></tr></thead><tbody>
-    ${grows.map((g) => `<tr><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}${g.m ? ' <span class="s">미라클</span>' : ''}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${(UP[g.t].up[g.g - 1] * (g.m ? 2 : 1)).toFixed(g.m ? 2 : 4).replace(/\.?0+$/, '')}%</td></tr>`).join('')}
-    </tbody></table></div>` : ''}</div>`;
+    ${grows.length ? `<h2 style="margin-top:14px">종류·등급별 등업 <span class="muted small">큐브마다 공식 확률, 천장으로 확정 오른 건 빼고, 미라클 타임은 2배</span></h2>
+    <div class="tablewrap hs-tbl"><table style="min-width:520px"><thead><tr><th class="l">종류</th><th class="l">구간</th><th>돌린 횟수</th><th>등업</th><th>기대</th><th>확률</th></tr></thead><tbody>
+    ${grows.map((g) => `<tr><td class="l">${esc(g.kn)}</td><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}${g.m ? ' <span class="s">미라클</span>' : ''}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${(g.rate * (g.m ? 2 : 1)).toFixed(4).replace(/\.?0+$/, '')}%</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    ${others.length ? `<div class="small muted" style="margin-top:6px">확률을 확인 못 한 종류는 운 계산에서 뺐어요: ${others.map(([k, n]) => `${esc(k)} ${n0(n)}개`).join(', ')}</div>` : ''}</div>`;
 }
 
 function sfCard(A, ch) {
@@ -613,7 +635,7 @@ function notes() {
     <li><b>스타포스 운</b>: 성급마다 성공·파괴 확률(2025-03-20 개편 전 기록은 예전 확률표)로 기대값을 세요. 파괴 방지·파괴 확률 감소 이벤트는 기록대로 넣고, 강화권·슈페리얼·찬스타임·100% 이벤트는 빼요.</li>
     <li><b>상위 몇 %</b>: 같은 횟수를 똑같이 돌린 사람 중에 나보다 운이 좋은 사람의 비율이에요. 종합은 세 가지(등업·스타포스 성공·파괴)를 시도 수만큼 무게를 줘서 합쳐요.</li>
     <li><b>메소</b>: 지금 가격 기준 대략이에요. 잠재는 레벨·등급별 재설정 비용, 스타포스는 장비 레벨이 필요해서 캐릭터가 지금 낀 장비(프리셋 포함)에서 레벨을 찾아요. 파괴 뒤 복구 비용은 빠져요.</li>
-    <li>넥슨은 잠재능력 재설정 기록을 2024-01-25부터(최대 2년), 스타포스 기록을 2023-12-27부터 줘요. 받은 기록은 이 브라우저에만 저장돼요. <button class="btn" id="hsWipe" style="font-size:12px;padding:2px 8px">이 브라우저의 받은 기록 지우기</button></li>
+    <li>넥슨은 잠재능력 재설정·큐브 기록을 최근 2년, 스타포스 기록을 2023-12-27부터 줘요. 큐브는 블랙·화이트 에디셔널·골드(명장)·실버(장인)·브론즈(수상한) 각각 공식 확률로 세고, 확인 못 한 종류(레드 큐브 등)는 운 계산에서 빼요. 받은 기록은 이 브라우저에만 저장돼요. <button class="btn" id="hsWipe" style="font-size:12px;padding:2px 8px">이 브라우저의 받은 기록 지우기</button></li>
   </ul></div>`;
 }
 
@@ -682,7 +704,8 @@ async function autoRefreshMine() {
   for (const [k, r] of todo) {
     const per = r.data && r.data.period != null ? (r.data.period === 'all' ? 'all' : Number(r.data.period) || S.period) : S.period;
     try {
-      const { recs } = await recsFor(per);
+      const { recs, got, want } = await recsFor(per);
+      if (got < want) { autoDone = false; continue; }   // 아직 다 안 받은 기간이면 다 받은 뒤에
       if (k === 'c') {
         const A = analyze(r.name, null, recs); if (!A.all) continue;
         const info = S.chars[r.name] || {};
@@ -711,10 +734,10 @@ function summary(A, period = S.period) {
   return {
     v: CALC_V, top: r4(A.all.top * 100), grade: gradeOf(A.all.top).g, meso: Math.round(A.meso),
     from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period,
-    pot: { n: p.n, a: p.a, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
+    pot: { n: p.n, a: p.a, cubes: p.cubes, up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     sf: { n: f.n, s: f.s, d: f.d, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
     // 계산 점검용: 등급·미라클별 돌린 횟수/등업/기대, 다른 종류 이름, 천장 횟수
-    diag: { seg: Object.values(p.byG).map((g) => [g.t, g.g, g.m, g.n, g.up, r4(g.exp)]), kinds: p.kinds, guar: p.guar, mir: p.mir, cat: S.opt.cat ? 1 : 0 },
+    diag: { seg: Object.values(p.byG).map((g) => [g.t, g.g, g.m, g.n, g.up, r4(g.exp), g.kn]), kinds: p.kinds, guar: p.guar, mir: p.mir, cat: S.opt.cat ? 1 : 0 },
   };
 }
 const notReady = (e, fn) => new RegExp(fn + '|function|404|schema cache').test((e && e.message) || '');
