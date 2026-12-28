@@ -44,6 +44,7 @@ const kindOf = (k) => KIND_UP.find(([re]) => re.test(k)) || null;
 const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = kindOf(k); return m ? m[2][g - 1] : null; };
 const ceilOf = (t, k) => { if (!k) return UP[t].ceil; const m = kindOf(k); return m ? m[3] : null; };
 const kindName = (k) => !k ? '메소 재설정' : (kindOf(k) ? kindOf(k)[1] + ' 큐브' : k);
+const shortKind = (y) => y.kn === '메소 재설정' ? (y.t === 'pot' ? '메소 윗잠' : '메소 에디') : y.kn.replace(' 큐브', '').replace('화이트 에디셔널', '화이트 에디').replace('브론즈 에디셔널', '브론즈 에디');
 
 // ---------- 상태 ----------
 const S = {
@@ -51,7 +52,7 @@ const S = {
   opt: Object.assign({ cat: true, mvp: 0, pc: false }, LS.get('histOpt', {})),
   chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
   recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
-  busy: false, stop: false, prog: '', err: '', calls: 0, editKey: false, more: {},
+  busy: false, stop: false, prog: '', err: '', calls: 0, editKey: false, more: {}, openIt: new Set(),
   board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])), world: LS.get('histWorld', ''),
   boardA: null, boardAErr: '', acctMine: LS.get('luckAcctMine', {}), bView: LS.get('luckView', 'char'), bWorld: LS.get('luckWorld', ''),
 };
@@ -387,15 +388,19 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
     if (r.k) { pot.cubes++; pot.kinds[r.k] = (pot.kinds[r.k] || 0) + 1; }
     if (r.m) pot.mir++;
     const ms = potMeso(r); pot.meso += ms;
-    const it = pot.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, p: r.p, l: r.l, pot: { n: 0, up: 0, ps: [], meso: 0 }, addi: { n: 0, up: 0, ps: [], meso: 0 } };
+    const it = pot.items.get(r.c + '|' + r.i) || { c: r.c, i: r.i, p: r.p, l: r.l, pot: { n: 0, up: 0, ps: [], meso: 0 }, addi: { n: 0, up: 0, ps: [], meso: 0 }, byK: {} };
     const x = it[t]; x.n++; x.meso += ms; x.g = r.g1; x.s = r.s; x.k = r.k; x.last = r.t; it.last = r.t;
     pot.items.set(r.c + '|' + r.i, it);
-    if (r.q) { pot.guar++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
+    const kn0 = kindName(r.k), yk = kn0 + '|' + t;   // 아이템마다 어떤 큐브(재설정)를 몇 번
+    const y = it.byK[yk] || (it.byK[yk] = { kn: kn0, raw: r.k || '', t, n: 0, upAll: 0, up: 0, gUp: 0, exp: 0, cnt: 0, meso: 0, from: r.g0, to: r.g1, first: r.t, last: r.t });
+    y.n++; y.meso += ms; y.to = r.g1; y.last = r.t; if (r.up) y.upAll++;
+    if (r.q) { pot.guar++; if (r.up) y.gUp++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
     if (r.g0 >= 1 && r.g0 < 4) {
       const rate = upRate(t, r.k, r.g0);
       if (!rate) continue;   // 모르는 큐브·최고 등급이라 못 오르는 것
       const p = Math.min(1, rate / 100 * (r.m ? 2 : 1));
       pot.ps.push(p); x.ps.push(p); if (r.up) { pot.up++; x.up++; }
+      y.cnt++; y.exp += p; if (r.up) y.up++;
       const kn = kindName(r.k), gk = [kn, t, r.g0, r.m].join('|');
       const bg = pot.byG[gk] || (pot.byG[gk] = { kn, t, g: r.g0, m: r.m, rate, n: 0, up: 0, exp: 0 });
       bg.n++; bg.exp += p; if (r.up) bg.up++;
@@ -462,6 +467,9 @@ css.textContent = `
   [data-theme="dark"] .pg1 { color: #6aa9f0; } [data-theme="dark"] .pg2 { color: #b48af0; } [data-theme="dark"] .pg3 { color: #f0c43a; } [data-theme="dark"] .pg4 { color: #62d07a; }
   .hs-tbl table { min-width: 640px; }
   .hs-tbl td .s { color: var(--sub); font-size: 11px; }
+  .hs-tbl tr.hs-det > td { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); padding: 6px 10px 10px; }
+  .hs-mini { min-width: 0 !important; width: 100%; font-size: 12px; }
+  .hs-mini th, .hs-mini td { padding: 4px 6px; }
   .hs-more { margin-top: 8px; }
   .hs-opt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; margin-bottom: 10px; }
   .hs-opt label { display: inline-flex; align-items: center; gap: 5px; }
@@ -565,8 +573,15 @@ function potCard(A, ch) {
   const grows = Object.values(p.byG).sort((a, b) => korder(a.kn) - korder(b.kn) || (a.kn < b.kn ? -1 : a.kn > b.kn ? 1 : 0) || (a.t !== b.t ? (a.t === 'pot' ? -1 : 1) : a.g !== b.g ? a.g - b.g : a.m - b.m));
   const others = Object.entries(p.kinds).filter(([k]) => !kindOf(k));
   return `<div class="card"><h2>잠재능력 재설정·큐브 <span class="muted small">아이템별${p.cubes ? ` · 큐브 ${n0(p.cubes)}개 포함 (큐브는 메소 0)` : ''}</span></h2>
-    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
-    ${items.slice(0, lim).map((it) => `<tr><td class="l">${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`).join('')}
+    <div class="small muted" style="margin-bottom:6px">줄을 누르면 그 아이템에 어떤 큐브·재설정을 몇 번 썼는지 자세히 나와요.</div>
+    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th class="l">쓴 것</th><th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
+    ${items.slice(0, lim).map((it) => { const key = it.c + '|' + it.i, open = S.openIt.has(key), ks = Object.values(it.byK).sort((a, b) => b.n - a.n);
+      return `<tr class="row" data-it="${esc(key)}"><td class="l">${open ? '▾' : '▸'} ${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}
+      <td class="l small">${ks.slice(0, 3).map((y) => `${esc(shortKind(y))} <b>${n0(y.n)}</b>`).join(' · ')}${ks.length > 3 ? ` <span class="s">외 ${ks.length - 3}</span>` : ''}</td>${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`
+      + (open ? `<tr class="hs-det"><td colspan="${ch ? 9 : 10}"><table class="hs-mini"><thead><tr><th class="l">종류</th><th class="l">윗잠/에디</th><th>쓴 횟수</th><th>등업</th><th>기대 등업</th><th class="l">등급</th><th class="l">기간</th><th>메소</th></tr></thead><tbody>
+        ${ks.map((y) => `<tr><td class="l">${esc(y.raw || y.kn)}</td><td class="l">${y.t === 'pot' ? '윗잠' : '에디'}</td><td class="num">${n0(y.n)}</td><td class="num">${n0(y.upAll)}${y.gUp ? ` <span class="s">(천장 ${y.gUp})</span>` : ''}</td>
+          <td class="num">${y.cnt ? f1(y.exp) : '<span class="s">-</span>'}</td><td class="l">${pgName(y.from)} → ${pgName(y.to)}</td><td class="l small">${esc(String(y.first).slice(0, 10))}${y.last.slice(0, 10) !== y.first.slice(0, 10) ? ' ~ ' + esc(y.last.slice(5, 10)) : ''}</td><td class="num">${y.meso ? mesoC(y.meso) : '<span class="s">큐브</span>'}</td></tr>`).join('')}
+        </tbody></table></td></tr>` : ''); }).join('')}
     </tbody></table></div>
     ${items.length > lim ? `<button class="btn hs-more" data-more="pot">${n0(items.length - lim)}개 더 보기</button>` : ''}
     ${grows.length ? `<h2 style="margin-top:14px">종류·등급별 등업 <span class="muted small">큐브마다 공식 확률, 천장으로 확정 오른 건 빼고, 미라클 타임은 2배</span></h2>
@@ -794,6 +809,8 @@ const confirmBox = (msg) => window.confirm(msg);
 // ---------- 이벤트 ----------
 document.addEventListener('click', async (e) => {
   const el = root(); if (!el || !el.contains(e.target)) return;
+  const row = e.target.closest('tr[data-it]');
+  if (row && !e.target.closest('button')) { const k = row.dataset.it; if (S.openIt.has(k)) S.openIt.delete(k); else S.openIt.add(k); paint(); return; }
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.copy) { e.preventDefault(); navigator.clipboard.writeText(t.dataset.copy).then(() => toast('복사했어요'), () => toast(t.dataset.copy)); return; }
   if (t.id === 'hsKeySave') {
