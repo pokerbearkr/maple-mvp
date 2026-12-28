@@ -469,21 +469,28 @@ const pgName = (g) => g ? `<b class="pg${g}">${GN[g]}</b>` : '-';
 function keyCard() {
   const has = !!S.key && !S.editKey;
   const tail = S.key ? '…' + esc(S.key.slice(-4)) : '';
-  const help = `<details ${S.key ? '' : 'open'}><summary class="small">API 키 받는 법 (1분)</summary>
+  const SITE_URL = 'https://pokerbearkr.github.io/maple-mvp/';
+  const help = `<details ${S.key ? '' : 'open'}><summary class="small">API 키 받는 법 (서비스 단계 키, 2분)</summary>
     <ol class="hs-steps small">
       <li><a href="https://openapi.nexon.com/" target="_blank" rel="noopener">openapi.nexon.com</a>에 넥슨 아이디로 로그인</li>
-      <li>위쪽 <b>애플리케이션</b> → <b>애플리케이션 등록</b> → 게임 <b>메이플스토리</b>, 단계 <b>개발 단계</b>, 이름은 아무거나 (예: 내 강화 기록)</li>
+      <li>위쪽 <b>애플리케이션</b> → <b>애플리케이션 등록</b> → 게임 <b>메이플스토리</b></li>
+      <li>단계는 <b>서비스</b>로 고르고 아래처럼 적기
+        <ul>
+          <li>서비스 URL: <code>${SITE_URL}</code> <button class="btn" data-copy="${SITE_URL}" style="font-size:11px;padding:1px 7px">복사</button></li>
+          <li>서비스 설명·사용 목적: 예) <code>내 잠재능력 재설정·스타포스 기록과 운 보기</code></li>
+          <li>이름은 아무거나 (예: 내 강화 기록)</li>
+        </ul></li>
       <li>만들어진 애플리케이션의 <b>API Key</b>를 복사해서 여기에 붙여 넣기</li>
     </ol>
     <ul class="hs-note">
-      <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요. 친구 것은 친구 키로 봐야 해요.</li>
+      <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요(위에서 월드를 골라 봐요). 친구 것은 친구 키로 봐야 해요.</li>
       <li>키는 이 브라우저에만 저장하고 <b>넥슨으로만</b> 보내요. 우리 서버에는 안 가요. 받은 기록도 이 브라우저에만 둬요.</li>
-      <li>넥슨은 하루치씩만 줘서 하루에 2번(잠재·스타포스) 불러요. 개발 단계 키는 1초 5번·하루 1,000번까지라 90일이 40초쯤 걸리고, '전체'(약 2년)는 하루에 다 못 받으면 다음 날 이어서 받아요. 한 번 받은 날은 다시 안 불러요.</li>
-      <li><b>빨리 받으려면 서비스 단계 키</b>: 애플리케이션을 등록할 때 단계를 <b>서비스</b>로 고르고 서비스 URL에 이 사이트 주소(<code>https://pokerbearkr.github.io/maple-mvp/</code>), 설명·사용 목적(예: 내 강화 기록 보기)을 적으면 돼요. 한도가 훨씬 커서 여러 날을 한꺼번에 받아요.</li>
+      <li>넥슨은 기록을 하루치씩만 줘서 전체(약 2년)를 받으려면 1,800번쯤 불러요. <b>서비스 단계 키</b>는 한도가 커서 한 번에 다 받고, 개발 단계 키는 1초 5번·하루 1,000번이라 느리고 이틀에 나눠 받아요. 한 번 받은 날은 다시 안 불러요.</li>
+      <li>츄츄지지·메애기처럼 '넥슨 로그인으로 바로 연결'은 넥슨이 공식 Friends 크리에이터 서비스에만 열어 줘서 여기선 못 해요. 다른 사이트에서 넥슨 로그인 창이 뜨면 주소를 꼭 확인하세요.</li>
     </ul></details>`;
   if (!has) return `<div class="card"><h2>강화 기록 · 내 운 등급</h2>
     <p class="small muted" style="margin:0 0 10px">잠재능력 재설정(큐브)·스타포스를 몇 번 했는지, 메소를 얼마나 썼는지, 확률보다 운이 좋았는지를 보여줘요. 넥슨 Open API 키가 필요해요.</p>
-    <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (test_… 또는 live_…)" value="">
+    <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (서비스 단계 키 추천)" value="">
       <button class="btn primary" id="hsKeySave">저장하고 불러오기</button>${S.key ? '<button class="btn" id="hsKeyCancel">취소</button>' : ''}</div>${help}</div>`;
   const calls = callsToday(), live = !isDev(S.key);
   return `<div class="card"><div class="hs-key" style="justify-content:space-between">
@@ -494,6 +501,7 @@ function keyCard() {
       ${S.busy ? '<button class="btn" id="hsStop">멈추기</button>' : `<button class="btn primary" id="hsGo" title="늘 전체 기간을 받아요 (이미 받은 날은 건너뜀)">${S.got && S.got >= S.want && S.period === 'all' ? '오늘 것 다시 받기' : '넥슨에서 불러오기 (전체)'}</button>`}</div>
     ${S.busy ? `<div class="hs-prog"><i id="hsProgBar"></i></div><div class="small muted" id="hsProg" style="margin-top:6px">${esc(S.prog)}</div>` : ''}
     ${!S.busy && S.want && S.got ? `<div class="small muted" style="margin-top:8px">${S.got >= S.want ? '이 기간은 다 받아 뒀어요' : `이 기간의 ${Math.floor(Math.min(S.got, S.want) / S.want * 100)}%를 받아 뒀어요 — '넥슨에서 불러오기'를 누르면 나머지를 받아요`}</div>` : ''}
+    ${live ? '' : '<div class="small" style="margin-top:8px">⚡ 지금은 <b>개발 단계 키</b>라 느려요(1초 5번·하루 1,000번). 아래 방법으로 <b>서비스 단계 키</b>를 만들어 \'키 바꾸기\'에 넣으면 전체를 한 번에 받아요.</div>'}
     ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
 }
 
@@ -764,6 +772,7 @@ const confirmBox = (msg) => window.confirm(msg);
 document.addEventListener('click', async (e) => {
   const el = root(); if (!el || !el.contains(e.target)) return;
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.copy) { e.preventDefault(); navigator.clipboard.writeText(t.dataset.copy).then(() => toast('복사했어요'), () => toast(t.dataset.copy)); return; }
   if (t.id === 'hsKeySave') {
     const v = ($('#hsKey').value || '').trim();
     if (v.length < 20) { toast('API 키가 너무 짧아요 — 다시 확인해 주세요'); return; }
