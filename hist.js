@@ -552,12 +552,7 @@ function keyCard() {
         </ul></li>
       <li>만들어진 애플리케이션의 <b>API Key</b>를 복사해서 여기에 붙여 넣기</li>
     </ol>
-    <ul class="hs-note">
-      <li>키는 <b>넥슨 계정</b>마다 따로라서, 그 계정의 모든 캐릭터 기록이 함께 나와요(위에서 월드를 골라 봐요). 친구 것은 친구 키로 봐야 해요.</li>
-      <li>키는 이 브라우저에만 저장하고 <b>넥슨으로만</b> 보내요. 우리 서버에는 안 가요. 받은 기록도 이 브라우저에만 둬요.</li>
-      <li>넥슨은 기록을 하루치씩만 줘서(잠재 재설정·큐브·스타포스 따로) 전체(약 2~3년)를 받으려면 2,600번쯤 불러요. <b>서비스 단계 키</b>는 한도가 커서 한 번에 다 받고, 개발 단계 키는 1초 5번·하루 1,000번이라 느리고 사흘에 나눠 받아요. 한 번 받은 날은 다시 안 불러요.</li>
-      <li>츄츄지지·메애기처럼 '넥슨 로그인으로 바로 연결'은 넥슨이 공식 Friends 크리에이터 서비스에만 열어 줘서 여기선 못 해요. 다른 사이트에서 넥슨 로그인 창이 뜨면 주소를 꼭 확인하세요.</li>
-    </ul></details>`;
+    </details>`;
   if (!has) return `<div class="card"><h2>강화 기록 · 내 운 등급</h2>
     <p class="small muted" style="margin:0 0 10px">잠재능력 재설정(큐브)·스타포스를 몇 번 했는지, 메소를 얼마나 썼는지, 확률보다 운이 좋았는지를 보여줘요. 넥슨 Open API 키가 필요해요.</p>
     <div class="hs-key"><input id="hsKey" type="password" autocomplete="off" spellcheck="false" placeholder="넥슨 Open API 키 붙여 넣기 (서비스 단계 키 추천)" value="">
