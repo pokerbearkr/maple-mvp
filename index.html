@@ -486,6 +486,14 @@
   .fg-busy { position: sticky; top: 62px; z-index: 5; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent, #e8772e); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .fg-busy .btn { background: #fff; color: #333; }
   .fg-goal { margin-top: 4px; }
+  .fg-mir { margin-top: 6px; }
+  .fg-upsim { display: block; font-size: 12px; }
+  .fg-upsim table { width: 100%; min-width: 0; border-collapse: collapse; margin-top: 4px; }
+  .fg-upsim th, .fg-upsim td { padding: 3px 4px; text-align: right; border-top: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fg-upsim th { font-weight: 500; color: var(--muted); border-top: 0; }
+  .fg-upsim th:first-child, .fg-upsim td:first-child { text-align: left; }
+  .fg-upsim td b { font-weight: 600; }
+  .fg-upsim th.mir { color: var(--accent); font-weight: 600; }
   .fg-note { margin-top: 10px; font-size: 13px; color: var(--sub); }
   .fg-note summary { cursor: pointer; user-select: none; padding: 4px 0; }
   .fg-note summary:hover { color: var(--text, inherit); }
@@ -795,6 +803,8 @@
             <div class="fg-row small">위 옵션 합쳐서 ≥ <input id="fgPotNT" type="number" min="1" max="3" value="3" class="fg-ln">줄 <span class="muted">(등급 상관없이 줄 수로 셈)</span></div>
           </div>
           <div class="small muted fg-goal" id="fgPotGoalOdds"></div>
+          <div class="fg-row small fg-mir"><label class="c"><input type="checkbox" id="fgPotMir"> 미라클 타임 <span class="muted">(등급 상승 2배)</span></label></div>
+          <div class="fg-row fg-upsim" id="fgPotUp"></div>
           <div class="small muted" id="fgPotNa" hidden>이 아이템은 잠재능력이 없어요</div>
         </div>
         <div class="card fg-box" id="fgAddiBox">
@@ -810,6 +820,8 @@
             <div class="fg-row small">위 옵션 합쳐서 ≥ <input id="fgAddiNT" type="number" min="1" max="3" value="3" class="fg-ln">줄 <span class="muted">(등급 상관없이 줄 수로 셈)</span></div>
           </div>
           <div class="small muted fg-goal" id="fgAddiGoalOdds"></div>
+          <div class="fg-row small fg-mir"><label class="c"><input type="checkbox" id="fgAddiMir"> 미라클 타임 <span class="muted">(등급 상승 2배)</span></label></div>
+          <div class="fg-row fg-upsim" id="fgAddiUp"></div>
           <div class="small muted" id="fgAddiNa" hidden></div>
         </div>
         <div class="card fg-box" id="fgSfBox">
@@ -2479,6 +2491,48 @@ function fgCube(D, c, item, isPot, prime) {   // 돌리기 전 등급 기준으�
   return cubeRoll(D, c, item.part, lvKey(item.lv), prime);
 }
 const famSum = (c, fam) => (c.lines || []).filter((l) => famOf(l.name) === fam).reduce((a, l) => a + numOf(l.name), 0);
+
+// 미라클 타임: 등급 상승 확률 2배(천장은 그대로) — 12-31 사용자 "미라클 or not 때 등업 시뮬레이션도"
+const MIR_D = new WeakMap();
+const mirD = (D) => { if (!D) return D; let m = MIR_D.get(D); if (!m) { m = { ...D, up: D.up.map((x) => Math.min(100, x * 2)) }; MIR_D.set(D, m); } return m; };
+const fgMir = (isPot) => !!$(isPot ? '#fgPotMir' : '#fgAddiMir').checked;
+// 등업 시뮬: 지금 등급(+ 지금 천장 스택)에서 목표 등급까지 큐브 개수·메소 — 평균은 정확히, 중앙값·10%·90%는 2만 번 뽑기
+const UP_SIM = new Map();
+function upSim(D, isPot, item, c, target, mir) {
+  const key = [isPot, item.lv, c.grade, c.fails.join(','), target, mir, D.up.join(','), D.ceil.join(',')].join('|');
+  if (UP_SIM.has(key)) return UP_SIM.get(key);
+  const steps = [];
+  for (let g = c.grade; g < target; g++) {
+    const p = Math.min(1, (D.up[g - 1] / 100) * (mir ? 2 : 1)), C = Math.max(1, D.ceil[g - 1] - (c.fails[g - 1] || 0));
+    steps.push({ p, C, cost: cubeMeso(isPot, item.lv, g), en: p >= 1 ? 1 : (1 - (1 - p) ** C) / p });
+  }
+  const N = 20000, ns = new Float64Array(N), ms = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    let n = 0, m = 0;
+    for (const st of steps) { const k = st.p >= 1 ? 1 : Math.min(st.C, 1 + Math.floor(Math.log(1 - rnd()) / Math.log(1 - st.p))); n += k; m += k * st.cost; }
+    ns[i] = n; ms[i] = m;
+  }
+  ns.sort(); ms.sort();
+  const q = (a, x) => a[Math.min(N - 1, Math.floor(N * x))];
+  const r = { n: steps.reduce((a, st) => a + st.en, 0), m: steps.reduce((a, st) => a + st.en * st.cost, 0), n50: q(ns, 0.5), m50: q(ms, 0.5), n10: q(ns, 0.1), m10: q(ms, 0.1), n90: q(ns, 0.9), m90: q(ms, 0.9),
+    nMax: steps.reduce((a, st) => a + st.C, 0), mMax: steps.reduce((a, st) => a + st.C * st.cost, 0) };
+  if (UP_SIM.size > 200) UP_SIM.clear();
+  UP_SIM.set(key, r);
+  return r;
+}
+function upSimHtml(D, isPot, item, c) {
+  if (!D || !D.up || !D.ceil) return '';
+  if (c.grade >= 4) return '<div class="small muted">레전드리라 등급 상승은 끝났어요</div>';
+  const P = isPot ? 'Pot' : 'Addi', sel = $(`#fg${P}UpT`), want = Math.max(c.grade + 1, Math.min(4, Number(sel ? sel.value : 4) || 4));
+  const opts = [2, 3, 4].filter((g) => g > c.grade).map((g) => `<option value="${g}"${g === want ? ' selected' : ''}>${CUBE_GRADE[g]}</option>`).join('');
+  const nz = (n) => `${Math.round(n).toLocaleString()}개`;
+  const R = [upSim(D, isPot, item, c, want, false), upSim(D, isPot, item, c, want, true)];
+  const rows = [['평균', 'n', 'm'], ['중앙값', 'n50', 'm50'], ['운 좋은 10%', 'n10', 'm10'], ['운 나쁜 10%', 'n90', 'm90'], ['천장', 'nMax', 'mMax']]
+    .map(([label, n, m]) => `<tr><td>${label}</td>${R.map((r) => `<td><b>${nz(r[n])}</b> · ${mesoC(r[m])}</td>`).join('')}</tr>`).join('');
+  const st = c.fails[c.grade - 1] || 0;
+  return `<div class="small"><b>등급 상승 시뮬</b> ${CUBE_GRADE[c.grade]} → <select id="fg${P}UpT" style="font-size:12px;padding:1px 4px">${opts}</select>${st ? ` <span class="muted">(지금 천장 ${st}/${D.ceil[c.grade - 1]})</span>` : ''}</div>
+    <table><thead><tr><th></th><th>보통</th><th class="mir">미라클</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 
 // 큐브 목표: { mode: 'sum', fam, sum } 또는 { mode: 'lines', f: [옵션들], n: [옵션별 최소 줄], t: 합친 최소 줄 } — 보보공·공공보 같은 섞인 조합용
 function cubeGoal(isPot) {
@@ -4595,6 +4649,8 @@ function fgRender(fx) {
     $('[data-act=addi1]').title = `에디셔널 잠재능력 재설정 1회 ${meso(cubeMeso(false, item.lv, s.addi.grade))} 메소 (지금 ${CUBE_GRADE[s.addi.grade]})`;
     $('#fgPotCost').textContent = `1회 ${meso(cubeMeso(true, item.lv, s.pot.grade))}`;
     $('#fgAddiCost').textContent = `1회 ${meso(cubeMeso(false, item.lv, s.addi.grade))}`;
+    if (hasB) $('#fgPotUp').innerHTML = upSimHtml(B, true, item, s.pot);
+    if (hasA) $('#fgAddiUp').innerHTML = upSimHtml(A, false, item, s.addi);
   }
   fgGoalHints();
   if (CH.data) charRender();
@@ -4651,7 +4707,7 @@ function fgAct(act) {
       return;
     }
     case 'pot1': case 'pot10': case 'potPrime': case 'addi1': case 'addi10': case 'addiPrime': {
-      const isPot = act.startsWith('pot'), D = isPot ? B : A, c = isPot ? s.pot : s.addi, prime = act.endsWith('Prime');
+      const isPot = act.startsWith('pot'), mir = fgMir(isPot), D = mir ? mirD(isPot ? B : A) : isPot ? B : A, c = isPot ? s.pot : s.addi, prime = act.endsWith('Prime');
       if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
       if (prime && c.grade < 4) return toast('프라임 큐브는 레전드리에서만 쓸 수 있어요');
@@ -4660,15 +4716,15 @@ function fgAct(act) {
         const up = fgCube(D, c, item, isPot, prime);
         if (up) { fx = 'up'; fgLog(`<b class="g${c.grade}">${esc(item.name)} ${isPot ? '잠재' : '에디'} ${CUBE_GRADE[c.grade]} 등급 상승!</b>`); }
       }
-      fgLog(`${esc(item.name)} · ${prime ? (isPot ? '프라임 큐브' : '프라임 에디') : isPot ? '블랙 큐브' : '에디셔널 큐브'}${n > 1 ? ' 10개' : ''} · ${cubeLabel(c)}`);
+      fgLog(`${esc(item.name)} · ${prime ? (isPot ? '프라임 큐브' : '프라임 에디') : isPot ? '블랙 큐브' : '에디셔널 큐브'}${n > 1 ? ' 10개' : ''}${mir && !prime ? ' (미라클)' : ''} · ${cubeLabel(c)}`);
       break;
     }
     case 'potAuto': case 'addiAuto': {
-      const isPot = act === 'potAuto', D = isPot ? B : A, c = isPot ? s.pot : s.addi;
+      const isPot = act === 'potAuto', mir = fgMir(isPot), D = mir ? mirD(isPot ? B : A) : isPot ? B : A, c = isPot ? s.pot : s.addi;
       if (!item.pot) return toast(`${PART_NAME[item.part]}은 잠재능력이 없어요`);
       if (!D) return toast('확률표를 아직 못 불러왔어요');
       const g = cubeGoal(isPot), u0 = c.used, m0 = c.meso || 0;
-      const cname = isPot ? '블랙 큐브' : '에디셔널 큐브';
+      const cname = (isPot ? '블랙 큐브' : '에디셔널 큐브') + (mir ? '(미라클)' : '');
       if (g.mode === 'lines' && !g.f.length) return toast('줄 조합에서 옵션을 하나 이상 골라주세요');
       if (cubeGoalChance(D, item.part, lv, g) === 0) return toast(`이 부위·레벨에서는 나올 수 없는 목표예요 (${goalText(g)})`);
       fgRun(`${cname} · ${goalText(g)}`, () => { fgCube(D, c, item, isPot, false); return goalOk(c, g); },
@@ -4779,6 +4835,8 @@ $('#cvFrag').addEventListener('change', (e) => { const v = Math.max(0, Number(e.
 $('#cvName').addEventListener('keydown', (e) => { if (e.key === 'Enter') cvLoad(false); });
 if (VS.a && VS.b) { $('#fgVsA').value = VS.a.name; $('#fgVsB').value = VS.b.name; try { vsRender(); } catch (e) { console.error(e); } } else if (CH.data) $('#fgVsA').value = CH.data.name;
 for (const id of ['#fgPotFam', '#fgAddiFam']) $(id).addEventListener('change', () => fgGoalHints());
+for (const id of ['#fgPotUp', '#fgAddiUp']) $(id).addEventListener('change', () => fgRender());
+for (const id of ['#fgPotMir', '#fgAddiMir']) { $(id).checked = !!LS.get(id.slice(1)); $(id).addEventListener('change', (e) => LS.set(id.slice(1), e.target.checked)); }
 for (const P of ['Pot', 'Addi']) {
   $(`#fg${P}Mode`).addEventListener('change', () => fgRender());
   for (const i of [1, 2, 3]) $(`#fg${P}F${i}`).addEventListener('change', () => fgGoalHints());
