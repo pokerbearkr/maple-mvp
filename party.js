@@ -460,7 +460,7 @@ async function copyText(t) {
 function kakaoText() {   // 파티원 묶음마다 한 줄: "a, b, c — 노멀 발드릭스, 하드 최초의 대적자 ✓"
   const d = P.data, lines = [`[${d.name}] ${md(P.week)}(목)~${md(addD(P.week, 6))}(수) 보스 파티`];
   for (const g of groupsOf(d.runs || [])) lines.push(`· ${g.members.join(', ') || '파티원 미정'} — ${g.runs.map((r) => `${r.diff} ${r.boss}${whenTxt(r) ? `(${whenTxt(r)})` : ''}${r.done ? ' ✓' : ''}`).join(', ')}`);
-  lines.push('', shareUrl());
+  if (P.board !== MAIN) lines.push('', shareUrl());   // 공용 파티표는 링크 빼기 (12-31 사용자 "복붙할 때 링크 빼 줘") — 다른 파티표는 링크가 있어야 열 수 있어서 둠
   return lines.join('\n');
 }
 async function addMembers(text) {
