@@ -1,20 +1,15 @@
-# 01-01 큐브 옵션운: 큐브 ID·getDetailList 확인
+# 01-01 큐브 옵션운: GetSearchProbList 응답 모양 확인
 B=https://maplestory.nexon.com
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-for p in strange strangeAddi artisan master red black addi; do
-  curl -sS -m 30 -A "$UA" "$B/Guide/OtherProbability/cube/$p" -o page.html
-  echo "CID $p $(grep -o 'var CubeItemID = "[0-9]*"' page.html) $(grep -o '<option value="[0-9]*"[^<]*' page.html | tr '\n' ' ' | head -c 1500)"
-done
-for s in /Scripts/Common/common.js https://lwres.nexon.com/js/maplestory/sub_renew.js; do
-  case $s in http*) u=$s;; *) u=$B$s;; esac
-  curl -sS -m 30 -A "$UA" "$u" -o s.js
-  python3 - "$s" <<'PY'
-import re,sys
-t=open('s.js',encoding='utf-8',errors='replace').read()
-i=t.find('CUBEPROBABILITY')
-print('JS', sys.argv[1], len(t), i)
-if i>=0:
-    j=t.find('getDetailList', i)
-    print('JSSNIP', re.sub(r'\s+',' ',t[j-200:j+2500]))
+for q in "2711004 4 6 200" "2711003 3 1 200" "2730002 2 11 160" "5062010 4 6 200"; do
+  set -- $q
+  curl -sS -m 30 -A "$UA" -X POST -H 'X-Requested-With: XMLHttpRequest' -H "Referer: $B/Guide/OtherProbability/cube/artisan" \
+    --data "nCubeItemID=$1&nGrade=$2&nPartsType=$3&nReqLev=$4" "$B/Guide/OtherProbability/cube/GetSearchProbList" -o r.html -w "RESP $q HTTP %{http_code} %{size_download}B\n"
+  python3 - <<'PY'
+import re
+h=open('r.html',encoding='utf-8',errors='replace').read()
+t=re.sub(r'<script.*?</script>','',h,flags=re.S)
+t=re.sub(r'\s+',' ',t)
+print('HTML', t[:3500])
 PY
 done
