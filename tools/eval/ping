@@ -1,15 +1,44 @@
-# 01-01 큐브 옵션운: GetSearchProbList 응답 모양 확인
-B=https://maplestory.nexon.com
-UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-for q in "2711004 4 6 200" "2711003 3 1 200" "2730002 2 11 160" "5062010 4 6 200"; do
-  set -- $q
-  curl -sS -m 30 -A "$UA" -X POST -H 'X-Requested-With: XMLHttpRequest' -H "Referer: $B/Guide/OtherProbability/cube/artisan" \
-    --data "nCubeItemID=$1&nGrade=$2&nPartsType=$3&nReqLev=$4" "$B/Guide/OtherProbability/cube/GetSearchProbList" -o r.html -w "RESP $q HTTP %{http_code} %{size_download}B\n"
-  python3 - <<'PY'
-import re
-h=open('r.html',encoding='utf-8',errors='replace').read()
-t=re.sub(r'<script.*?</script>','',h,flags=re.S)
-t=re.sub(r'\s+',' ',t)
-print('HTML', t[:3500])
+# 01-01 큐브 옵션운: ① 사이트 키 기록 모양(hist-probe v10) ② 공식 큐브 옵션표 7종 × 부위 20 × 레벨 4 × 등급 (줄 1·2·3) 모으기
+F=https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1
+curl -sS -m 170 "$F/hist-probe" -o p.json -w "hist-probe HTTP %{http_code} %{size_download}B %{time_total}s\n"
+python3 -c "import json;d=json.load(open('p.json'));print('PROBE_JSON', json.dumps(d, ensure_ascii=False))" || head -c 2000 p.json
+cat > optp.py <<'PY'
+import re, json, html, gzip, base64, time, urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+B = 'https://maplestory.nexon.com/Guide/OtherProbability/cube/GetSearchProbList'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
+CUBES = {'5062010': 4, '5062500': 4, '5062009': 4, '2711004': 4, '2711003': 3, '2711000': 2, '2730002': 2}
+LVS = [100, 110, 160, 250]
+jobs = [(c, g, p, lv) for c, gm in CUBES.items() for g in range(1, gm + 1) for p in range(1, 21) for lv in LVS]
+def get(j):
+    c, g, p, lv = j
+    data = urllib.parse.urlencode({'nCubeItemID': c, 'nGrade': g, 'nPartsType': p, 'nReqLev': lv}).encode()
+    for k in range(4):
+        try:
+            rq = urllib.request.Request(B, data=data, headers={'User-Agent': UA, 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://maplestory.nexon.com/Guide/OtherProbability/cube/black'})
+            h = urllib.request.urlopen(rq, timeout=30).read().decode('utf-8', 'replace')
+            lines = []
+            for n in (1, 2, 3):
+                m = re.search(r'<table class="cube_data _%d">(.*?)</table>' % n, h, re.S)
+                rows = re.findall(r'<td>(.*?)</td>\s*<td>([\d.]+)%</td>', m.group(1), re.S) if m else []
+                lines.append([[html.unescape(re.sub(r'<[^>]+>', '', a)).strip(), float(b)] for a, b in rows])
+            lab = re.search(r'id="searchReqLev">(.*?)<', h)
+            return j, lines, lab.group(1) if lab else ''
+        except Exception as e:
+            time.sleep(1 + k)
+    return j, None, 'fail'
+t0 = time.time()
+out, labs, fails = {}, {}, []
+with ThreadPoolExecutor(4) as ex:
+    for j, lines, lab in ex.map(get, jobs):
+        c, g, p, lv = j
+        if lines is None: fails.append(j); continue
+        if not any(lines): continue
+        out.setdefault(c, {})[f'{p}|{lv}|{g}'] = lines
+        labs[lab] = labs.get(lab, 0) + 1
+print('OPTP_META', json.dumps({'sec': round(time.time() - t0), 'jobs': len(jobs), 'fails': fails[:20], 'nfail': len(fails), 'labs': labs, 'sizes': {c: len(v) for c, v in out.items()}}, ensure_ascii=False))
+z = base64.b64encode(gzip.compress(json.dumps(out, ensure_ascii=False, separators=(',', ':')).encode())).decode()
+for i in range(0, len(z), 60000): print('OPTP', i // 60000, z[i:i + 60000])
+print('OPTP_END', len(z))
 PY
-done
+python3 optp.py
