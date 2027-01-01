@@ -28,7 +28,7 @@ const GN = ['-', '레어', '에픽', '유니크', '레전드리'];
 // 12-28 고침: 메소 '에디셔널 잠재능력 재설정'은 화이트 에디셔널 큐브의 절반(레어→에픽 2.3810%, 에픽→유니크 0.9804%, 천장 62/152/214) — 공식 확률 페이지 cube/addi.
 // 전엔 큐브 값(4.7619/1.9608, 31/76)을 써서 에디 기대 등업이 2배로 잡혀 운이 너무 나쁘게 나왔음
 const UP = { pot: { up: [15, 3.5, 1.4], ceil: [10, 42, 107] }, addi: { up: [2.381, 0.9804, 0.7], ceil: [62, 152, 214] } };
-const CALC_V = 4;   // 4: 요약에 운빨수치용 sk·dk, 큐브 메소 환산   // 운 계산 방식 (랭킹에 올린 요약에 같이 저장 — 예전 계산 표시용)
+const CALC_V = 5;   // 5: 옵션운(유효 2줄↑)을 종합에 합침 · 4: 요약에 운빨수치용 sk·dk, 큐브 메소 환산   // 운 계산 방식 (랭킹에 올린 요약에 같이 저장 — 예전 계산 표시용)
 // 기록 종류 이름이 메소 재설정이 아니면(큐브 아이템이 섞일 때) 그 큐브의 공식 확률로 — 모르는 이름은 운 계산에서 뺌. 최고 등급 밖은 0
 // 큐브 아이템: 공식 확률형 아이템 페이지(cube/black·addi·artisan·master·strange·strangeAddi). [이름, 등업 확률(레어→에픽, 에픽→유니크, 유니크→레전드리), 천장 또는 null]
 // 레드 큐브·펄스 인핸서 등 확인 못 한 건 운 계산에서 뺌(횟수는 셈)
@@ -45,6 +45,78 @@ const upRate = (t, k, g) => { if (!k) return UP[t].up[g - 1]; const m = kindOf(k
 const ceilOf = (t, k) => { if (!k) return UP[t].ceil; const m = kindOf(k); return m ? m[3] : null; };
 const kindName = (k) => !k ? '메소 재설정' : (kindOf(k) ? kindOf(k)[1] + ' 큐브' : k);
 const shortKind = (y) => y.kn === '메소 재설정' ? (y.t === 'pot' ? '메소 윗잠' : '메소 에디') : y.kn.replace(' 큐브', '').replace('화이트 에디셔널', '화이트 에디').replace('브론즈 에디셔널', '브론즈 에디');
+
+// ---------- 옵션운 (01-01 사용자 "큐브 옵션운도 — 한 번에 완성까지 하고 종합에 합치자") ----------
+// optp.json = 공식 큐브 확률 검색(maplestory.nexon.com 확률형 아이템 > 큐브) 옵션표: 큐브 7종 × 부위 20 × 레벨 구간 4 × 등급 × 줄 1·2·3 (2·3번째 줄은 이탈 포함).
+// 에픽 이상으로 돌린 한 번마다 '유효 줄 2줄 이상'이 나올 확률 = 기대 횟수 → 실제 횟수와 비교 (좋은 게 뜨면 멈춰도 기대값은 그대로 맞음)
+const OPTP_V = 1;
+const OPT_CUBE = [[/수상한 에디셔널|브론즈 에디셔널/, '2730002'], [/수상한|브론즈/, '2711000'], [/장인|실버/, '2711003'], [/명장|골드/, '2711004'], [/에디셔널/, '5062500'], [/블랙/, '5062010'], [/레드/, '5062009']];
+const optCube = (r) => !r.k ? (r.a ? '5062500' : '5062010') : ((OPT_CUBE.find(([re]) => re.test(r.k)) || [])[1] || null);   // 메소 재설정 = 블랙·에디셔널 큐브 표
+const PART_NO = { 무기: 1, 엠블렘: 2, 보조무기: 3, 포스실드: 4, 소울링: 4, 방패: 5, 모자: 6, 상의: 7, 한벌옷: 8, 하의: 9, 신발: 10, 장갑: 11, 망토: 12, 벨트: 13, 어깨장식: 14, 얼굴장식: 15, 눈장식: 16, 귀고리: 17, 귀걸이: 17, 반지: 18, 펜던트: 19, 기계심장: 20 };
+const NO_CUBE_PART = /뱃지|훈장|포켓|칭호|안드로이드|하트$|토템/;
+function partNo(r) {
+  const p = String(r.p || '').replace(/\s/g, '');
+  if (!p) return 0;
+  if (p === '보조무기' && /포스실드|소울링/.test(r.i || '')) return 4;
+  return PART_NO[p] || (NO_CUBE_PART.test(p) ? 0 : 1);   // 그 밖의 이름은 무기 종류(두손검 등)로 봄
+}
+let OPTP = null, optWait = null;
+function optLoad() {
+  if (OPTP) return Promise.resolve(OPTP);
+  if (!optWait) optWait = fetch('optp.json?v=' + OPTP_V).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((j) => { OPTP = j && j.cubes ? j : null; optWait = null; OPT_V.clear(); if (OPTP && started) paint(); return OPTP; });
+  return optWait;
+}
+const CS = new Map();
+function csOf(c) {   // 캐릭터 주스탯 (직업을 모르면 넉넉하게 전부)
+  const info = S.chars[c], cls = (info && info.cls) || '';
+  if (CS.has(cls)) return CS.get(cls);
+  let x = null;
+  if (cls && M.clsStats) {
+    const z = { STR: 0, DEX: 0, INT: 0, LUK: 0 }, a = M.clsStats(cls, { ...z, STR: 1 }), b = M.clsStats(cls, { ...z, LUK: 1 });
+    if (a.main === b.main) {
+      const st = a.kind === 'xenon' ? ['STR', 'DEX', 'LUK'] : a.main === 'HP' ? [] : [a.main];
+      x = { key: st.join('') + (a.main === 'HP' ? 'H' : '') + (a.mag ? 'm' : 'a'), stats: new Set(st), atk: new Set([a.mag ? '마력' : '공격력']), hp: a.main === 'HP' };
+    }
+  }
+  if (!x) x = { key: 'any', stats: new Set(['STR', 'DEX', 'INT', 'LUK']), atk: new Set(['공격력', '마력']), hp: false };
+  CS.set(cls, x); return x;
+}
+// 유효 줄: 주스탯%·올스탯%·9렙당 주스탯·공/마% · 무기·보조·엠블렘은 공/마%·보공·방무만 · 에디(무기류 빼고)는 공/마 +n · 장갑 크뎀 · 모자 쿨감 · 장신구 드롭·메획
+function optGood(raw, P, addi, cs) {
+  const s = String(raw || '').replace(/\s*:\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const wep = P >= 1 && P <= 5;
+  let m;
+  if (wep) return (!!(m = s.match(/^(공격력|마력) \+\d+%$/)) && cs.atk.has(m[1])) || /^(보스 몬스터 데미지|몬스터 방어율 무시) \+\d+%$/.test(s);   // 무기·보조·엠블렘은 공(마)%·보공·방무만
+  if ((m = s.match(/^(STR|DEX|INT|LUK) \+\d+%$/))) return cs.stats.has(m[1]);
+  if (/^최대 HP \+\d+%$/.test(s)) return cs.hp;
+  if (/^올스탯 \+\d+%$/.test(s)) return !cs.hp;
+  if ((m = s.match(/^캐릭터 기준 9레벨 당 (STR|DEX|INT|LUK) \+\d+/))) return cs.stats.has(m[1]);   // 뒤에 '(최대 300레벨)'이 붙음
+  if ((m = s.match(/^(공격력|마력) \+\d+%$/))) return cs.atk.has(m[1]);
+  if (addi && (m = s.match(/^(공격력|마력) \+\d+$/))) return cs.atk.has(m[1]);
+  if (P === 11) return /^크리티컬 데미지 \+\d+%$/.test(s);
+  if (P === 6) return /재사용 대기\s?시간 -\d+초/.test(s);
+  if (P >= 15 && P <= 19) return /^(아이템 드롭률|메소 획득량) \+\d+%$/.test(s);
+  return false;
+}
+const OPT_V = new Map();
+function optLines(C, P, L, g, addi, cs) {   // 줄 1·2·3이 유효할 확률
+  const key = [C, P, L, g, addi, cs.key].join('|');
+  if (OPT_V.has(key)) return OPT_V.get(key);
+  const T = OPTP && OPTP.cubes[C] && OPTP.cubes[C][`${P}|${M.cube.lvKey(L)}|${g}`];
+  const v = T ? T.map((ti) => OPTP.tables[ti].reduce((a, [ni, pct]) => a + (optGood(OPTP.names[ni], P, addi, cs) ? pct : 0), 0) / 100) : null;
+  OPT_V.set(key, v); return v;
+}
+function optRoll(r, lvOf) {   // → { q2: 유효 2줄↑ 확률, q3: 3줄 확률, k: 실제 유효 줄 수 } 또는 null(옵션운에서 뺌)
+  if (!OPTP || !r.o || r.o.length < 3 || !(r.g1 >= 2)) return null;
+  const C = optCube(r), P = partNo(r), L = r.l || lvOf.get(r.i) || 0;
+  if (!C || !P || !L) return null;
+  const cs = csOf(r.c), v = optLines(C, P, L, r.g1, r.a, cs);
+  if (!v || v.length < 3) return null;
+  const k = r.o.slice(0, 3).filter((x) => optGood(x, P, r.a, cs)).length, [a, b, c] = v;
+  return { q2: a * b + a * c + b * c - 2 * a * b * c, q3: a * b * c, k };
+}
+const optMarks = (r) => { if (!r.o) return null; const P = partNo(r); if (!P) return null; const cs = csOf(r.c); return r.o.map((x) => optGood(x, P, r.a, cs)); };
 
 // ---------- 상태 ----------
 const S = {
@@ -228,7 +300,7 @@ async function fetchAll(opt = {}) {
     for (let i = 0; i < n; i++) for (let k = 0; k < KINDS.length; k++) {   // 최근 날부터, 두 기록을 번갈아
       const day = lists[k][i]; if (!day) continue;
       const v = have[k].get(pkey(KINDS[k], day));
-      if (!v || !isFinal(day, v.at) || (opt.opts && KINDS[k] !== 'starforce' && !v.ov && v.recs.length)) todo.push([KINDS[k], day]);   // opts: 옵션 줄 없이 받은 날 다시
+      if (!v || !isFinal(day, v.at) || (opt.opts !== false && KINDS[k] !== 'starforce' && !v.ov && v.recs.length)) todo.push([KINDS[k], day]);   // 옵션 줄 없이 받은 날도 다시 (옵션운, 01-01부터 기본)
     }
     let done = 0, recsN = 0, next = 0, lastPaint = Date.now();
     Object.assign(LIM, limFor(S.key));
@@ -390,6 +462,7 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
   const lvOf = new Map(Object.entries(S.lvs)); for (const r of R.potential) if (r.l) lvOf.set(r.i, r.l);
   // 잠재능력 재설정
   const pot = { n: P.length, a: 0, cubes: 0, cubeVal: 0, meso: 0, up: 0, ps: [], mir: 0, guar: 0, byG: {}, kinds: {}, items: new Map() };
+  const opt = { n: 0, a2: 0, a3: 0, e2: 0, e3: 0, q2: [], q3: [], noO: 0, byG: {}, ready: !!OPTP };
   for (const r of P) {
     const t = r.a ? 'addi' : 'pot';
     if (r.a) pot.a++;
@@ -406,6 +479,13 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
     const kn0 = kindName(r.k), yk = kn0 + '|' + t;   // 아이템마다 어떤 큐브(재설정)를 몇 번
     const y = it.byK[yk] || (it.byK[yk] = { kn: kn0, raw: r.k || '', t, n: 0, upAll: 0, up: 0, gUp: 0, exp: 0, cnt: 0, meso: 0, from: r.g0, to: r.g1, first: r.t, last: r.t });
     y.n++; y.meso += ms; y.to = r.g1; y.last = r.t; if (r.up) y.upAll++;
+    const oq = optRoll(r, lvOf);   // 옵션운 (천장 확정 등업이어도 옵션은 운)
+    if (oq) {
+      const io = it.o || (it.o = { n: 0, a2: 0, a3: 0, e2: 0, e3: 0, q2: [] });
+      const ok = [kindName(r.k), t, r.g1].join('|'), bo = opt.byG[ok] || (opt.byG[ok] = { kn: kindName(r.k), t, g: r.g1, n: 0, a2: 0, a3: 0, e2: 0, e3: 0 });
+      for (const z of [opt, io, bo]) { z.n++; z.e2 += oq.q2; z.e3 += oq.q3; if (oq.k >= 2) z.a2++; if (oq.k === 3) z.a3++; }
+      opt.q2.push(oq.q2); opt.q3.push(oq.q3); io.q2.push(oq.q2);
+    } else if (r.g1 >= 2 && !r.o) opt.noO++;
     if (r.q) { pot.guar++; if (r.up) y.gUp++; continue; }   // 천장 확정 등업은 운 계산에서 뺌
     if (r.g0 >= 1 && r.g0 < 4) {
       const rate = upRate(t, r.k, r.g0);
@@ -419,7 +499,8 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
     }
   }
   pot.luck = luck(pot.ps, pot.up, true);
-  for (const it of pot.items.values()) for (const t of ['pot', 'addi']) it[t].luck = luck(it[t].ps, it[t].up, true);
+  for (const it of pot.items.values()) { for (const t of ['pot', 'addi']) it[t].luck = luck(it[t].ps, it[t].up, true); if (it.o) it.o.luck = luck(it.o.q2, it.o.a2, true); }
+  opt.luck = luck(opt.q2, opt.a2, true); opt.luck3 = luck(opt.q3, opt.a3, true);
   // 스타포스
   const sf = { n: F.length, s: 0, f: 0, d: 0, k: 0, meso: 0, noLv: 0, tickets: 0, ps: [], pd: [], sk: 0, dk: 0, byS: {}, items: new Map(), best: 0 };
   for (const r of F) {
@@ -440,8 +521,8 @@ function analyze(ch, names, R = S.recs) {   // ch: 한 캐릭터, 아니면 name
   }
   sf.luckS = luck(sf.ps, sf.sk, true); sf.luckD = luck(sf.pd, sf.dk, false);
   for (const it of sf.items.values()) { it.luckS = luck(it.ps, it.sk, true); it.luckD = luck(it.pd, it.dk, false); it.luck = combine([it.luckS, it.luckD]); }
-  const all = combine([pot.luck, sf.luckS, sf.luckD]);
-  return { pot, sf, all, meso: pot.meso + sf.meso, P, F };
+  const all = combine([pot.luck, opt.luck, sf.luckS, sf.luckD]);
+  return { pot, opt, sf, all, meso: pot.meso + sf.meso, P, F };
 }
 
 // ---------- 그리기 ----------
@@ -571,6 +652,11 @@ function keyCard() {
     ${S.err ? `<div class="small err" style="margin-top:8px"><b class="bad">${esc(S.err)}</b></div>` : ''}${help}</div>`;
 }
 
+function optKpi(o) {
+  const sub = !o.ready ? '옵션표 불러오는 중…' : o.luck ? `기대 ${f1(o.luck.mu)}번 · 3줄 ${n0(o.a3)} / ${f1(o.e3)} · ${topTxt(o.luck.top)}`
+    : o.noO ? `옵션 줄이 없는 기록 ${n0(o.noO)}회 — 넥슨에서 다시 불러오면 생겨요` : '에픽 이상으로 돌린 기록 없음';
+  return `<div><div class="k">옵션운 (유효 2줄↑) · 운빨수치</div><div class="v">${o.luck ? `${n0(o.a2)}번 ${gtag(o.luck)} ${pctTxt(ratePct(o.a2, o.luck.mu))}` : '-'}</div><div class="s">${sub}</div></div>`;
+}
 function heroCard(A, chars, sel, world) {
   const info = sel ? S.chars[sel] : null, rp = repOf(chars);
   const g = A.all && A.all.info > 0.8 ? gradeOf(A.all.top) : null;
@@ -586,6 +672,7 @@ function heroCard(A, chars, sel, world) {
       <div class="hs-kp">
         <div><div class="k">잠재능력 재설정·큐브</div><div class="v">${n0(p.n)}회</div><div class="s">윗잠 ${n0(p.n - p.a)} · 에디 ${n0(p.a)}${p.cubes ? ` · 그중 큐브 ${n0(p.cubes)}개` : ''}${p.mir ? ` · 미라클 ${n0(p.mir)}` : ''}</div></div>
         <div><div class="k">등급 상승 · 운빨수치</div><div class="v">${n0(p.up)}번 ${gtag(p.luck)} ${p.luck ? pctTxt(ratePct(p.up, p.luck.mu)) : ''}</div><div class="s">${p.luck ? `기대 ${f1(p.luck.mu)}번 · ${topTxt(p.luck.top)}` : '레전드리 아래에서 돌린 기록 없음'}${p.guar ? ` · 천장 ${p.guar}번` : ''}</div></div>
+        ${optKpi(A.opt)}
         <div><div class="k">스타포스</div><div class="v">${n0(f.n)}회</div><div class="s">성공 ${n0(f.s)} · 실패 ${n0(f.f + f.k)} · 파괴 ${n0(f.d)}${f.tickets ? ` · 강화권 ${n0(f.tickets)}` : ''}</div></div>
         <div><div class="k">스타포스 성공 운 · 운빨수치</div><div class="v">${gtag(f.luckS)} ${f.luckS ? pctTxt(ratePct(f.sk, f.luckS.mu)) : ''}</div><div class="s">${f.luckS ? `성공 ${n0(f.sk)} / 기대 ${f1(f.luckS.mu)} · ${topTxt(f.luckS.top)}` : '-'}</div></div>
         <div><div class="k">파괴 운 · 운빨수치</div><div class="v">${gtag(f.luckD)} ${f.luckD ? pctTxt(ratePct(f.dk, f.luckD.mu, true)) : ''}</div><div class="s">${f.luckD ? `파괴 ${n0(f.dk)} / 기대 ${f1(f.luckD.mu)} · ${topTxt(f.luckD.top)}` : '파괴될 수 있는 강화 없음'}</div></div>
@@ -599,6 +686,15 @@ function heroCard(A, chars, sel, world) {
     </div></div>`;
 }
 
+function optTable(o) {
+  const rows = Object.values(o.byG).sort((a, b) => b.n - a.n);
+  if (!rows.length) return '';
+  return `<h2 style="margin-top:14px">옵션운 <span class="muted small">에픽 이상으로 돌린 한 번마다 공식 옵션표로 '유효 줄 2줄 이상'이 나올 확률을 더한 게 기대 횟수</span></h2>
+    <div class="tablewrap hs-tbl"><table style="min-width:560px"><thead><tr><th class="l">종류</th><th class="l">윗잠/에디</th><th class="l">등급</th><th>돌린 횟수</th><th>유효 2줄↑ (실제 / 기대)</th><th>운빨수치</th><th>유효 3줄 (실제 / 기대)</th></tr></thead><tbody>
+    ${rows.map((g) => `<tr><td class="l">${esc(g.kn)}</td><td class="l">${g.t === 'pot' ? '윗잠' : '에디'}</td><td class="l">${pgName(g.g)}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.a2)} <span class="s">/ ${f1(g.e2)}</span></td><td class="num">${pctTxt(ratePct(g.a2, g.e2))}</td><td class="num">${n0(g.a3)} <span class="s">/ ${g.e3 < 0.1 ? g.e3.toFixed(3) : f1(g.e3)}</span></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="small muted" style="margin-top:4px">유효 줄 = 주스탯%·올스탯%·9렙당 주스탯·공(마)% (무기·보조·엠블렘은 공(마)%·보공·방무만), 에디(무기류 빼고)는 공(마) +n도, 장갑 크뎀·모자 쿨감·장신구 드롭·메획. 기록 목록에서 굵은 줄이 유효 줄이에요.${o.noO ? ` 옵션 줄 없이 받은 ${n0(o.noO)}회는 빠졌어요.` : ''}</div>`;
+}
 function potCard(A, ch) {
   const p = A.pot;
   if (!p.n) return `<div class="card"><h2>잠재능력 재설정·큐브</h2><div class="muted small">이 기간에 잠재능력 재설정·큐브 기록이 없어요.</div></div>`;
@@ -614,11 +710,11 @@ function potCard(A, ch) {
   const others = Object.entries(p.kinds).filter(([k]) => !kindOf(k));
   return `<div class="card"><h2>잠재능력 재설정·큐브 <span class="muted small">아이템별${p.cubes ? ` · 큐브 ${n0(p.cubes)}개 포함 (큐브는 메소 0)` : ''}</span></h2>
     <div class="small muted" style="margin-bottom:6px">줄을 누르면 그 아이템에 어떤 큐브·재설정을 몇 번 썼는지 자세히 나와요.</div>
-    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th class="l">쓴 것</th><th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th>메소</th></tr></thead><tbody>
+    <div class="tablewrap hs-tbl"><table><thead><tr><th class="l">아이템</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th class="l">쓴 것</th><th>윗잠</th><th>등업 (실제 / 기대)</th><th class="l">지금 윗잠</th><th>에디</th><th>등업 (실제 / 기대)</th><th class="l">지금 에디</th><th title="에픽 이상으로 돌린 것 중 유효 줄 2줄 이상 (실제 / 기대)">좋은 옵션</th><th>메소</th></tr></thead><tbody>
     ${items.slice(0, lim).map((it) => { const key = it.c + '|' + it.i, open = S.openIt.has(key), ks = Object.values(it.byK).sort((a, b) => b.n - a.n);
       return `<tr class="row" data-it="${esc(key)}"><td class="l">${open ? '▾' : '▸'} ${esc(it.i)} <span class="s">${esc(it.p || '')}${it.l ? ' · ' + it.l + '제' : ''}</span></td>${ch ? '' : `<td class="l">${esc(it.c)}</td>`}
-      <td class="l small">${ks.slice(0, 3).map((y) => `${esc(shortKind(y))} <b>${n0(y.n)}</b>`).join(' · ')}${ks.length > 3 ? ` <span class="s">외 ${ks.length - 3}</span>` : ''}</td>${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`
-      + (open ? `<tr class="hs-det"><td colspan="${ch ? 9 : 10}"><table class="hs-mini"><thead><tr><th class="l">종류</th><th class="l">윗잠/에디</th><th>쓴 횟수</th><th>등업</th><th>기대 등업</th><th class="l">등급</th><th class="l">기간</th><th>메소</th></tr></thead><tbody>
+      <td class="l small">${ks.slice(0, 3).map((y) => `${esc(shortKind(y))} <b>${n0(y.n)}</b>`).join(' · ')}${ks.length > 3 ? ` <span class="s">외 ${ks.length - 3}</span>` : ''}</td>${cell(it, 'pot')}${cell(it, 'addi')}<td class="num">${it.o ? `${n0(it.o.a2)} <span class="s">/ ${f1(it.o.e2)}</span> ${gtag(it.o.luck)}` : '<span class="s">-</span>'}</td><td class="num">${mesoC(it.pot.meso + it.addi.meso)}</td></tr>`
+      + (open ? `<tr class="hs-det"><td colspan="${ch ? 10 : 11}"><table class="hs-mini"><thead><tr><th class="l">종류</th><th class="l">윗잠/에디</th><th>쓴 횟수</th><th>등업</th><th>기대 등업</th><th class="l">등급</th><th class="l">기간</th><th>메소</th></tr></thead><tbody>
         ${ks.map((y) => `<tr><td class="l">${esc(y.raw || y.kn)}</td><td class="l">${y.t === 'pot' ? '윗잠' : '에디'}</td><td class="num">${n0(y.n)}</td><td class="num">${n0(y.upAll)}${y.gUp ? ` <span class="s">(천장 ${y.gUp})</span>` : ''}</td>
           <td class="num">${y.cnt ? f1(y.exp) : '<span class="s">-</span>'}</td><td class="l">${pgName(y.from)} → ${pgName(y.to)}</td><td class="l small">${esc(String(y.first).slice(0, 10))}${y.last.slice(0, 10) !== y.first.slice(0, 10) ? ' ~ ' + esc(y.last.slice(5, 10)) : ''}</td><td class="num">${y.meso ? mesoC(y.meso) : '<span class="s">큐브</span>'}</td></tr>`).join('')}
         </tbody></table></td></tr>` : ''); }).join('')}
@@ -628,6 +724,7 @@ function potCard(A, ch) {
     <div class="tablewrap hs-tbl"><table style="min-width:520px"><thead><tr><th class="l">종류</th><th class="l">구간</th><th>돌린 횟수</th><th>등업</th><th>기대</th><th>확률</th></tr></thead><tbody>
     ${grows.map((g) => `<tr><td class="l">${esc(g.kn)}</td><td class="l">${g.t === 'pot' ? '윗잠' : '에디'} ${pgName(g.g)} → ${pgName(g.g + 1)}${g.m ? ' <span class="s">미라클</span>' : ''}</td><td class="num">${n0(g.n)}</td><td class="num">${n0(g.up)}</td><td class="num">${f1(g.exp)}</td><td class="num">${(g.rate * (g.m ? 2 : 1)).toFixed(4).replace(/\.?0+$/, '')}%</td></tr>`).join('')}
     </tbody></table></div>` : ''}
+    ${optTable(A.opt)}
     ${others.length ? `<div class="small muted" style="margin-top:6px">확률을 확인 못 한 종류는 운 계산에서 뺐어요: ${others.map(([k, n]) => `${esc(k)} ${n0(n)}개`).join(', ')}</div>` : ''}</div>`;
 }
 
@@ -659,10 +756,10 @@ function sfCard(A, ch) {
 }
 
 // 랭킹 정렬: 운 / 쓴 메소 / 잠재·큐브 횟수 / 스타포스 횟수 / 운빨수치(츄츄식)
-const B_SORT = [['luck', '종합 운'], ['meso', '쓴 메소'], ['pot', '잠재·큐브 횟수'], ['sf', '스타포스 횟수'], ['pct', '스타포스 운빨수치']];
+const B_SORT = [['luck', '종합 운'], ['meso', '쓴 메소'], ['pot', '잠재·큐브 횟수'], ['sf', '스타포스 횟수'], ['opt', '옵션 운빨수치'], ['pct', '스타포스 운빨수치']];
 function rowPct(d) {   // 올린 요약에서 운빨수치 (예전 줄은 sk 대신 s)
-  const p = d.pot || {}, f = d.sf || {};
-  return { pot: p.exp ? ratePct(p.up || 0, p.exp) : null, sf: f.sexp ? ratePct(f.sk != null ? f.sk : (f.s || 0), f.sexp) : null, d: f.dexp ? ratePct(f.dk != null ? f.dk : (f.d || 0), f.dexp, true) : null };
+  const p = d.pot || {}, f = d.sf || {}, o = d.opt || {};
+  return { opt: o.e2 ? ratePct(o.a2 || 0, o.e2) : null, pot: p.exp ? ratePct(p.up || 0, p.exp) : null, sf: f.sexp ? ratePct(f.sk != null ? f.sk : (f.s || 0), f.sexp) : null, d: f.dexp ? ratePct(f.dk != null ? f.dk : (f.d || 0), f.dexp, true) : null };
 }
 function boardCard() {
   const acct = S.bView === 'acct', rows = acct ? S.boardA : S.board, err = acct ? S.boardAErr : S.boardErr;
@@ -670,14 +767,14 @@ function boardCard() {
   const bw = worlds.includes(S.bWorld) ? S.bWorld : '';
   const sk = B_SORT.some(([k]) => k === S.bSort) ? S.bSort : 'luck';
   const key = { luck: (r) => -(Number(r.top) || 0), meso: (r) => Number(r.meso) || 0, pot: (r) => Number(r.pot_n) || 0, sf: (r) => Number(r.sf_n) || 0,
-    pct: (r) => { const v = rowPct(r.data || {}).sf; return v == null ? -1e9 : v; } }[sk];
+    pct: (r) => { const v = rowPct(r.data || {}).sf; return v == null ? -1e9 : v; }, opt: (r) => { const v = rowPct(r.data || {}).opt; return v == null ? -1e9 : v; } }[sk];
   const list = (rows || []).filter((r) => !bw || r.world === bw).slice().sort((x, y) => key(y) - key(x));
   const isMine = (r) => acct ? S.acctMine[r.world] === r.name : S.mine.has(r.world + '|' + r.name);
   let body;
   if (err) body = `<div class="small muted">${esc(err)}</div>`;
   else if (!rows) body = '<div class="small muted">불러오는 중…</div>';
   else if (!list.length) body = `<div class="small muted">아직 아무도 안 올렸어요. ${acct ? "위에서 월드 전체를 보고 '계정 랭킹에 올리기'" : "캐릭터를 고르고 '랭킹에 올리기'"}를 눌러 보세요.</div>`;
-  else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">${acct ? '계정 (대표 캐릭터)' : '캐릭터'}</th><th class="l">등급</th><th>종합</th><th>쓴 메소</th><th>잠재·큐브</th><th>등업 운빨수치</th><th>스타포스</th><th>강화 / 파괴</th><th>스타포스 운빨수치</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
+  else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">${acct ? '계정 (대표 캐릭터)' : '캐릭터'}</th><th class="l">등급</th><th>종합</th><th>쓴 메소</th><th>잠재·큐브</th><th>등업 운빨수치</th><th>옵션 운빨수치</th><th>스타포스</th><th>강화 / 파괴</th><th>스타포스 운빨수치</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
     ${list.map((r, i) => { const d = r.data || {}, p = d.pot || {}, f = d.sf || {}, g = gradeOf(Number(r.top) / 100), rp = rowPct(d);
       const cs = acct && Array.isArray(d.chars) ? d.chars : [];
       const who = acct ? `${esc(r.name)}${r.n_chars > 1 ? ` <span class="s">외 ${r.n_chars - 1}명</span>` : ''} <span class="s">${esc(r.world)}</span>` : `${esc(r.name)} <span class="s">${esc(r.world)}${r.level ? ' · Lv.' + r.level : ''} ${esc(r.cls || '')}</span>`;
@@ -686,7 +783,7 @@ function boardCard() {
       <td class="l num">${i + 1}</td><td class="l">${who}</td>
       <td class="l"><span class="hs-gt ${g.cls}">${g.g}</span> <span class="s">${g.label}</span>${(d.v || 1) < CALC_V ? ' <span class="s" title="예전 계산 — 올린 사람이 탭을 열면 자동으로 새 계산으로 바뀌어요">예전 계산</span>' : ''}</td><td class="num">${topTxt(Number(r.top) / 100)}</td>
       <td class="num">${mesoC(Number(r.meso))}${w ? `<br><span class="s">${n0(Math.round(w / 1e4))}만원</span>` : ''}</td>
-      <td class="num">${n0(p.n)}${p.cubes ? `<br><span class="s">큐브 ${n0(p.cubes)}</span>` : ''}</td><td class="num">${pctTxt(rp.pot)}${p.top != null ? `<br><span class="s">${topTxt(p.top)}</span>` : ''}</td>
+      <td class="num">${n0(p.n)}${p.cubes ? `<br><span class="s">큐브 ${n0(p.cubes)}</span>` : ''}</td><td class="num">${pctTxt(rp.pot)}${p.top != null ? `<br><span class="s">${topTxt(p.top)}</span>` : ''}</td><td class="num">${pctTxt(rp.opt)}${d.opt && d.opt.top != null ? `<br><span class="s">${topTxt(d.opt.top)}</span>` : ''}</td>
       <td class="num">${n0(f.n)}</td><td class="num">${n0(f.s)} / ${f.d ? `<b class="bad">${n0(f.d)}</b>` : 0}</td><td class="num">${pctTxt(rp.sf)}${f.top != null ? `<br><span class="s">${topTxt(f.top)}</span>` : ''}</td>
       <td class="l small">${esc(d.from || '')}${d.to ? ' ~ ' + esc(d.to) : ''}</td><td class="l small">${M.ago(r.updated_at)}</td></tr>`; }).join('')}
     </tbody></table></div>`;
@@ -718,7 +815,7 @@ function histCard(A, ch) {
     ? `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">시간</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th class="l">아이템</th><th class="l">종류</th><th class="l">윗잠/에디</th><th class="l">등급</th><th class="l">결과</th><th class="l">바뀐 옵션</th><th>메소</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td class="l small">${tm(r.t)}</td>${ch ? '' : `<td class="l">${esc(r.c)}</td>`}<td class="l">${esc(r.i)}</td><td class="l small">${esc(r.k || '메소 재설정')}</td><td class="l">${r.a ? '에디' : '윗잠'}</td>
         <td class="l">${r.up ? `${pgName(r.g0)} → ${pgName(r.g1)}` : pgName(r.g1)}</td><td class="l">${r.up ? `<b class="good">등업</b>${r.q ? ' <span class="s">천장</span>' : ''}` : '<span class="s">그대로</span>'}${r.m ? ' <span class="s">미라클</span>' : ''}</td>
-        <td class="l small">${r.o ? r.o.map(esc).join('<br>') : '<span class="s">-</span>'}</td><td class="num">${r.k ? '<span class="s">큐브</span>' : mesoC(potMeso(r))}</td></tr>`).join('')}
+        <td class="l small">${r.o ? (() => { const gd = optMarks(r); return r.o.map((x, j) => gd && gd[j] ? `<b>${esc(x)}</b>` : esc(x)).join('<br>'); })() : '<span class="s">-</span>'}</td><td class="num">${r.k ? '<span class="s">큐브</span>' : mesoC(potMeso(r))}</td></tr>`).join('')}
       </tbody></table></div>`
     : `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">시간</th>${ch ? '' : '<th class="l">캐릭터</th>'}<th class="l">아이템</th><th class="l">성급</th><th class="l">결과</th><th>성공·파괴 확률</th><th class="l">적용</th><th>메소</th></tr></thead><tbody>
       ${rows.map((r) => { const o = sfOdds(r), L = lvOf(r), fl = [r.ui && '강화권 ' + r.ui, r.dd && '파괴 방지', r.sup && '슈페리얼', r.ct && '찬스타임', ...(r.ev || []).filter((e) => inRange(e.rg, r.b)).map((e) => e.sr ? `성공 ${e.sr}%` : e.dr ? `파괴 -${e.dr}%` : e.cr ? `할인 ${e.cr}%` : e.pv ? `+${e.pv}` : '').filter(Boolean)].filter(Boolean);
@@ -739,11 +836,12 @@ function histCard(A, ch) {
 function notes() {
   return `<div class="card"><h2>이렇게 계산해요</h2><ul class="hs-note" style="margin:0">
     <li><b>등업 운</b>: 레전드리 아래 등급에서 돌릴 때마다 공식 등급 상승 확률(메소 재설정 기준 윗잠 ${UP.pot.up.join(' / ')}%, 에디 ${UP.addi.up.join(' / ')}% — 레어→에픽 / 에픽→유니크 / 유니크→레전드리)로 기대 횟수를 세고, 실제로 오른 횟수와 비교해요. 미라클 타임은 2배, 천장으로 확정 오른 건 빼요.</li>
+    <li><b>옵션운</b>: 에픽 이상으로 돌린 한 번마다 공식 큐브 확률표(큐브 종류·부위·레벨 구간·등급별, 2·3번째 줄 이탈 포함)로 '유효 줄 2줄 이상'이 나올 확률을 더해 기대 횟수를 세고 실제와 비교해요. 좋은 옵션이 뜨면 멈추더라도 기대 횟수는 그대로 맞아요. 유효 줄은 캐릭터 주스탯 기준이에요.</li>
     <li><b>스타포스 운</b>: 성급마다 성공·파괴 확률(2025-03-20 개편 전 기록은 예전 확률표)로 기대값을 세요. 파괴 방지·파괴 확률 감소 이벤트는 기록대로 넣고, 강화권·슈페리얼·찬스타임·100% 이벤트는 빼요.</li>
     <li><b>운빨수치</b>: 기대보다 몇 % 더 성공(등업)했는지예요. +10%면 기대보다 10% 더, 파괴는 기대보다 덜 터질수록 +. 횟수가 적으면 크게 흔들려서, 등급(상위 %)이 더 믿을 만해요.</li>
-    <li><b>상위 몇 %</b>: 같은 횟수를 똑같이 돌린 사람 중에 나보다 운이 좋은 사람의 비율이에요. 종합은 세 가지(등업·스타포스 성공·파괴)를 시도 수만큼 무게를 줘서 합쳐요.</li>
+    <li><b>상위 몇 %</b>: 같은 횟수를 똑같이 돌린 사람 중에 나보다 운이 좋은 사람의 비율이에요. 종합은 네 가지(등업·옵션·스타포스 성공·파괴)를 시도 수만큼 무게를 줘서 합쳐요.</li>
     <li><b>메소</b>: 지금 가격 기준 대략이에요. 잠재는 레벨·등급별 재설정 비용, 스타포스는 장비 레벨이 필요해서 캐릭터가 지금 낀 장비(프리셋 포함)에서 레벨을 찾아요. 파괴 뒤 복구 비용은 빠져요.</li>
-    <li>넥슨은 잠재능력 재설정·큐브 기록을 최근 2년, 스타포스 기록을 2023-12-27부터 줘요. 큐브는 블랙·화이트 에디셔널·골드(명장)·실버(장인)·브론즈(수상한) 각각 공식 확률로 세고, 확인 못 한 종류(레드 큐브 등)는 운 계산에서 빼요. 받은 기록은 이 브라우저에만 저장돼요. <button class="btn" id="hsWipe" style="font-size:12px;padding:2px 8px">이 브라우저의 받은 기록 지우기</button></li>
+    <li>넥슨은 잠재능력 재설정·큐브 기록을 최근 2년, 스타포스 기록을 2023-12-27부터 줘요. 큐브는 블랙·화이트 에디셔널·골드(명장)·실버(장인)·브론즈(수상한) 각각 공식 확률로 세고(옵션운은 레드 큐브도), 확인 못 한 종류(펄스 인핸서 등)는 운 계산에서 빼요. 받은 기록은 이 브라우저에만 저장돼요. <button class="btn" id="hsWipe" style="font-size:12px;padding:2px 8px">이 브라우저의 받은 기록 지우기</button></li>
   </ul></div>`;
 }
 
@@ -810,6 +908,7 @@ async function autoRefreshMine() {
 }
 // 이 브라우저가 올린 내 랭킹 줄을 다시 계산해 올림. force면 계산 방식이 같아도 (서버 자동 갱신용)
 async function refreshOwned(force) {
+  if (!(await optLoad())) return { ok: 0, wait: 1, fail: 0, total: 0 };   // 옵션표 없이 올리면 옵션운이 빠져서
   const old = (r) => force || ((r.data && r.data.v) || 1) < CALC_V;
   const todo = [...(S.board || []).filter((r) => S.mine.has(r.world + '|' + r.name) && old(r)).map((r) => ['c', r]),
     ...(S.boardA || []).filter((r) => S.acctMine[r.world] === r.name && old(r)).map((r) => ['a', r])];
@@ -850,6 +949,7 @@ function summary(A, period = S.period) {
     from: [pd[pd.length - 1], fd[fd.length - 1]].sort()[0], to: kstDay(), period,
     pot: { n: p.n, a: p.a, cubes: p.cubes, cubeVal: Math.round(p.cubeVal), up: p.up, exp: r4(p.luck && p.luck.mu), top: r4(p.luck && p.luck.top), meso: Math.round(p.meso) },
     won: Math.round(wonOf(A.meso) || 0),
+    opt: A.opt && A.opt.n ? { n: A.opt.n, a2: A.opt.a2, e2: r4(A.opt.e2), a3: A.opt.a3, e3: r4(A.opt.e3), top: r4(A.opt.luck && A.opt.luck.top) } : undefined,
     sf: { n: f.n, s: f.s, d: f.d, sk: f.sk, dk: f.dk, sexp: r4(f.luckS && f.luckS.mu), dexp: r4(f.luckD && f.luckD.mu), top: r4(f.luckS && f.luckS.top), dtop: r4(f.luckD && f.luckD.top), meso: Math.round(f.meso), best: f.best },
     // 계산 점검용: 등급·미라클별 돌린 횟수/등업/기대, 다른 종류 이름, 천장 횟수
     diag: { seg: Object.values(p.byG).map((g) => [g.t, g.g, g.m, g.n, g.up, r4(g.exp), g.kn]), kinds: p.kinds, guar: p.guar, mir: p.mir, cat: S.opt.cat ? 1 : 0 },
@@ -857,6 +957,7 @@ function summary(A, period = S.period) {
 }
 const notReady = (e, fn) => new RegExp(fn + '|function|404|schema cache').test((e && e.message) || '');
 async function upload() {
+  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
   const name = S.ch, info = S.chars[name] || {};
   const world = info.world || (S.recs.starforce.find((r) => r.c === name) || {}).w || '';
   if (!world) { toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return; }
@@ -880,6 +981,7 @@ async function unload() {
   } catch (e) { toast(e.message || '못 내렸어요'); }
 }
 async function uploadAcct() {   // 고른 월드의 내 캐릭터 전부 합쳐서
+  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
   const { byW } = groups(), world = S.wsel, W = byW.get(world);
   if (!world || !W) { toast('월드를 먼저 골라 주세요'); return; }
   const rp = repOf(W.chars), A = analyze('', new Set(W.chars.map(([n]) => n)));
@@ -975,7 +1077,7 @@ let started = false;
 window.MVPHist = {
   async render() {
     paint();
-    if (!started) { started = true; boardLoad(); if (S.key) { keepLoad().then(paint); await loadCached(); S.recsReady = true; paint(); autoRefreshMine(); } }
+    if (!started) { started = true; optLoad(); boardLoad(); if (S.key) { keepLoad().then(paint); await loadCached(); S.recsReady = true; paint(); autoRefreshMine(); } }
   },
   _S: S, _analyze: analyze, _luck: luck,
   // 서버 자동 갱신(GitHub Actions가 맡긴 키로 사이트를 열어 부름): 새 날 받기 → 내 랭킹 줄 다시 올리기
