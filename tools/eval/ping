@@ -1,19 +1,20 @@
-# 01-01 큐브 옵션운: 공식 확률 페이지 스크립트 확인
+# 01-01 큐브 옵션운: 큐브 ID·getDetailList 확인
 B=https://maplestory.nexon.com
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-curl -sS -m 30 -A "$UA" "$B/Guide/OtherProbability/cube/artisan" -o page.html
-python3 - <<'PY'
-import re
-h=open('page.html',encoding='utf-8',errors='replace').read()
-for m in re.finditer(r'(?i)(ajax|GetSearch|Prob|CubeItem|nReqLev|nParts|nGrade|data-cube|hdn|hidden)', h):
-    pass
-idx=[m.start() for m in re.finditer(r'(?i)(\$\.ajax|GetSearch|nReqLev|nPartsType|nGrade|CubeItemID|cubeitem)', h)]
-seen=set()
-for i in idx:
-    k=i//400
-    if k in seen: continue
-    seen.add(k)
-    s=h[max(0,i-300):i+500].replace('\n',' ')
-    print('SNIP', re.sub(r'\s+',' ',s))
-print('FORMS', re.findall(r'<(?:select|input)[^>]*>', h)[:40])
+for p in strange strangeAddi artisan master red black addi; do
+  curl -sS -m 30 -A "$UA" "$B/Guide/OtherProbability/cube/$p" -o page.html
+  echo "CID $p $(grep -o 'var CubeItemID = "[0-9]*"' page.html) $(grep -o '<option value="[0-9]*"[^<]*' page.html | tr '\n' ' ' | head -c 1500)"
+done
+for s in /Scripts/Common/common.js https://lwres.nexon.com/js/maplestory/sub_renew.js; do
+  case $s in http*) u=$s;; *) u=$B$s;; esac
+  curl -sS -m 30 -A "$UA" "$u" -o s.js
+  python3 - "$s" <<'PY'
+import re,sys
+t=open('s.js',encoding='utf-8',errors='replace').read()
+i=t.find('CUBEPROBABILITY')
+print('JS', sys.argv[1], len(t), i)
+if i>=0:
+    j=t.find('getDetailList', i)
+    print('JSSNIP', re.sub(r'\s+',' ',t[j-200:j+2500]))
 PY
+done
