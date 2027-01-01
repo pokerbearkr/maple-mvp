@@ -1,11 +1,19 @@
-# 01-01 큐브 옵션운: 공식 확률 페이지 구조 확인 (큐브 종류별 nCubeItemID)
+# 01-01 큐브 옵션운: 공식 확률 페이지 스크립트 확인
 B=https://maplestory.nexon.com
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-for p in cube cube/artisan cube/black cube/addi; do
-  curl -sS -m 30 -A "$UA" "$B/Guide/OtherProbability/$p" -o page.html -w "PAGE $p HTTP %{http_code} %{size_download}B\n"
-  echo "LINKS $p: $(grep -o 'OtherProbability/cube/[a-zA-Z_]*' page.html | sort -u | tr '\n' ' ')"
-  grep -o -i 'nCubeItemID[^;]\{0,160\}' page.html | head -5 | sed "s/^/ID $p: /"
-  grep -o '<option[^>]*value="[0-9]\{6,8\}"[^<]*' page.html | head -20 | sed "s/^/OPT $p: /"
-  grep -o 'GetSearchProbList[^;]\{0,300\}' page.html | head -3 | sed "s/^/API $p: /"
-done
-grep -o '<script[^>]*src="[^"]*"' page.html | head -20 | sed 's/^/SCRIPT: /'
+curl -sS -m 30 -A "$UA" "$B/Guide/OtherProbability/cube/artisan" -o page.html
+python3 - <<'PY'
+import re
+h=open('page.html',encoding='utf-8',errors='replace').read()
+for m in re.finditer(r'(?i)(ajax|GetSearch|Prob|CubeItem|nReqLev|nParts|nGrade|data-cube|hdn|hidden)', h):
+    pass
+idx=[m.start() for m in re.finditer(r'(?i)(\$\.ajax|GetSearch|nReqLev|nPartsType|nGrade|CubeItemID|cubeitem)', h)]
+seen=set()
+for i in idx:
+    k=i//400
+    if k in seen: continue
+    seen.add(k)
+    s=h[max(0,i-300):i+500].replace('\n',' ')
+    print('SNIP', re.sub(r'\s+',' ',s))
+print('FORMS', re.findall(r'<(?:select|input)[^>]*>', h)[:40])
+PY
