@@ -1,6 +1,4 @@
-# 01-01 옵션운 점검: 사이트 키 계정 무기류 기록 (hist-probe, 120일씩 6번 = 약 2년)
+# 01-01 오늘 기록 확인 (hist-probe: 오늘·어제 무기류 기록)
 F=https://mwqkspnsvxiagmngfwqa.supabase.co/functions/v1
-for f in 0 120 240 360 480 600; do
-  curl -sS -m 170 "$F/hist-probe?from=$f&days=120" -o p.json -w "hist-probe from=$f HTTP %{http_code} %{size_download}B %{time_total}s\n"
-  python3 -c "import json,gzip,base64;d=open('p.json','rb').read();print('PROBE_B64 $f', base64.b64encode(gzip.compress(d)).decode())" || head -c 500 p.json
-done
+curl -sS -m 170 "$F/hist-probe" -o p.json -w "hist-probe HTTP %{http_code} %{size_download}B %{time_total}s\n"
+python3 -c "import json;d=json.load(open('p.json'));print('PROBE_JSON', json.dumps(d, ensure_ascii=False))" || head -c 1000 p.json
