@@ -1,6 +1,7 @@
 // 강화 기록 탭 — 각자 넥슨 Open API 키로 잠재능력 재설정·스타포스 기록을 받아 횟수·메소·운 등급을 보여줌 (12-28, 츄츄지지 같은 화면)
 // 키는 이 브라우저(localStorage)에만 두고 넥슨(open.api.nexon.com)으로만 보냄. 받은 기록도 이 브라우저(IndexedDB)에만 둠
-// '랭킹에 올리기'를 누를 때만 그 캐릭터의 요약(횟수·메소·운)을 우리 서버(luck_board)로 보냄 — 키·원본 기록은 안 보냄
+// 랭킹에는 그 캐릭터·계정의 요약(횟수·메소·운)만 우리 서버(luck_board·luck_acct)로 보냄 — 키·원본 기록은 안 보냄
+// 01-03 사용자 "키 불러와서 자기 운 조회하면 자동으로 랭킹에 등록" → 넥슨에서 다 받으면 기록이 충분한 캐릭터·월드 계정을 자동으로 올림(내린 건 다시 안 올림)
 (() => {
 'use strict';
 const M = window.MVP;
@@ -162,7 +163,7 @@ const S = {
   chars: LS.get('histChars', {}), lvs: LS.get('histLv', {}),
   recs: { potential: [], starforce: [] }, range: null, got: 0, want: 0,
   busy: false, stop: false, prog: '', err: '', calls: 0, editKey: false, more: {}, openIt: new Set(),
-  board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])), world: LS.get('histWorld', ''),
+  board: null, boardErr: '', mine: new Set(LS.get('luckMine', [])), off: new Set(LS.get('luckOff', [])), world: LS.get('histWorld', ''),
   boardA: null, boardAErr: '', acctMine: LS.get('luckAcctMine', {}), bView: LS.get('luckView', 'char'), bWorld: LS.get('luckWorld', ''), bSort: LS.get('luckSort', 'luck'),
   hv: 'pot', hItem: '', hKind: '', hRes: '', hPage: 0, noOpt: 0,
 };
@@ -368,7 +369,8 @@ async function fetchAll(opt = {}) {
     if (S.stop && !S.err) S.err = '멈췄어요. 받은 날짜까지는 저장돼 있어요';
     await loadCached();
     if (!S.err) await charsFetch();
-    if (!S.err) setTimeout(() => autoRefreshMine(), 0);   // 다 받았으면 예전 계산으로 올린 내 기록 고침
+    if (!S.err && !S.server) { autoDone = true; setTimeout(() => autoRegister(), 0); }   // 다 받았으면 자동으로 랭킹에 (이미 올린 건 새 기록으로 갱신)
+    else if (!S.err) setTimeout(() => autoRefreshMine(), 0);
     if (!S.err && todo.length) toast(`넥슨에서 ${n0(done)}일치를 새로 받았어요 (호출 ${S.calls}번)`);
     else if (!S.err) toast('이미 다 받아 둔 기간이에요');
   } catch (e) { S.err = e.message || String(e); }
@@ -813,7 +815,7 @@ function boardCard() {
   let body;
   if (err) body = `<div class="small muted">${esc(err)}</div>`;
   else if (!rows) body = '<div class="small muted">불러오는 중…</div>';
-  else if (!list.length) body = `<div class="small muted">아직 아무도 안 올렸어요. ${acct ? "위에서 월드 전체를 보고 '계정 랭킹에 올리기'" : "캐릭터를 고르고 '랭킹에 올리기'"}를 눌러 보세요.</div>`;
+  else if (!list.length) body = `<div class="small muted">아직 아무도 안 올렸어요. 넥슨에서 기록을 다 불러오면 자동으로 올라가요.</div>`;
   else body = `<div class="tablewrap hs-tbl"><table><thead><tr><th class="l">#</th><th class="l">${acct ? '계정 (대표 캐릭터)' : '캐릭터'}</th><th class="l">등급</th><th>종합</th><th>쓴 메소</th><th>잠재·큐브</th><th>등업 운빨수치</th><th>옵션운</th><th>스타포스</th><th>강화 / 파괴</th><th>스타포스 운빨수치</th><th class="l">기간</th><th class="l">올린 날</th></tr></thead><tbody>
     ${list.map((r, i) => { const d = r.data || {}, p = d.pot || {}, f = d.sf || {}, g = gradeOf(Number(r.top) / 100), rp = rowPct(d);
       const cs = acct && Array.isArray(d.chars) ? d.chars : [];
@@ -996,20 +998,23 @@ function summary(A, period = S.period) {
   };
 }
 const notReady = (e, fn) => new RegExp(fn + '|function|404|schema cache').test((e && e.message) || '');
-async function upload() {
-  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
-  const name = S.ch, info = S.chars[name] || {};
+async function putChar(name, quiet) {   // 그 캐릭터 운 요약을 랭킹에 올림 → true/false
+  const info = S.chars[name] || {};
   const world = info.world || (S.recs.starforce.find((r) => r.c === name) || {}).w || '';
-  if (!world) { toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return; }
+  if (!world) { if (!quiet) toast('캐릭터 월드를 몰라서 못 올려요 — 넥슨에서 다시 불러와 주세요'); return false; }
   const A = analyze(name);
-  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
+  if (!A.all) { if (!quiet) toast('기록이 너무 적어서 운을 못 매겨요'); return false; }
   try {
     await api.rpc('luck_put', { p_token: token(), p_world: world, p_name: name, p_cls: info.cls || null, p_level: info.lv || null, p_data: summary(A) });
     S.mine.add(world + '|' + name); LS.set('luckMine', [...S.mine]);
-    S.bView = 'char'; LS.set('luckView', 'char');
-    toast(`${name} 운 기록을 랭킹에 올렸어요`);
-    boardLoad();
-  } catch (e) { toast(notReady(e, 'luck_put') ? '운 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
+    if (S.off.delete(world + '|' + name)) LS.set('luckOff', [...S.off]);
+    return true;
+  } catch (e) { if (!quiet) toast(notReady(e, 'luck_put') ? '운 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); return false; }
+}
+async function upload() {
+  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
+  const name = S.ch;
+  if (await putChar(name, false)) { S.bView = 'char'; LS.set('luckView', 'char'); toast(`${name} 운 기록을 랭킹에 올렸어요`); boardLoad(); }
 }
 async function unload() {
   const name = S.ch, info = S.chars[name] || {};
@@ -1017,25 +1022,50 @@ async function unload() {
   try {
     await api.rpc('luck_del', { p_token: token(), p_world: info.world, p_name: name });
     S.mine.delete(info.world + '|' + name); LS.set('luckMine', [...S.mine]);
+    S.off.add(info.world + '|' + name); LS.set('luckOff', [...S.off]);   // 내린 건 자동으로 다시 안 올림 (버튼으로는 다시 올릴 수 있음)
     toast('랭킹에서 내렸어요'); boardLoad();
   } catch (e) { toast(e.message || '못 내렸어요'); }
 }
-async function uploadAcct() {   // 고른 월드의 내 캐릭터 전부 합쳐서
-  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
-  const { byW } = groups(), world = S.wsel, W = byW.get(world);
-  if (!world || !W) { toast('월드를 먼저 골라 주세요'); return; }
+async function putAcct(world, quiet) {   // 그 월드의 내 캐릭터 전부 합쳐서 계정 랭킹에 → true/false
+  const W = groups().byW.get(world);
+  if (!world || !W) { if (!quiet) toast('월드를 먼저 골라 주세요'); return false; }
   const rp = repOf(W.chars), A = analyze('', new Set(W.chars.map(([n]) => n)));
-  if (!A.all) { toast('기록이 너무 적어서 운을 못 매겨요'); return; }
+  if (!A.all) { if (!quiet) toast('기록이 너무 적어서 운을 못 매겨요'); return false; }
   const data = { ...summary(A), chars: W.chars.slice(0, 40).map(([n]) => ({ n, lv: (S.chars[n] && S.chars[n].lv) || 0, cls: (S.chars[n] && S.chars[n].cls) || '' })) };
   try {
     const prev = S.acctMine[world];
     if (prev && prev !== rp) await api.rpc('luck_acct_del', { p_token: token(), p_world: world, p_name: prev }).catch(() => {});   // 대표 캐릭터가 바뀌면 예전 줄 내림
     await api.rpc('luck_acct_put', { p_token: token(), p_world: world, p_name: rp, p_data: data });
     S.acctMine[world] = rp; LS.set('luckAcctMine', S.acctMine);
-    S.bView = 'acct'; LS.set('luckView', 'acct');
-    toast(`${world} 계정 전체(대표 ${rp})를 랭킹에 올렸어요`);
-    boardLoad();
-  } catch (e) { toast(notReady(e, 'luck_acct') ? '계정 전체 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); }
+    if (S.off.delete('acct|' + world)) LS.set('luckOff', [...S.off]);
+    return rp;
+  } catch (e) { if (!quiet) toast(notReady(e, 'luck_acct') ? '계정 전체 랭킹은 아직 준비 중이에요' : (e.message || '못 올렸어요')); return false; }
+}
+async function uploadAcct() {   // 고른 월드의 내 캐릭터 전부 합쳐서
+  if (!(await optLoad())) { toast('옵션 확률표를 못 불러왔어요 — 잠시 뒤 다시 눌러 주세요'); return; }
+  const world = S.wsel, rp = await putAcct(world, false);
+  if (rp) { S.bView = 'acct'; LS.set('luckView', 'acct'); toast(`${world} 계정 전체(대표 ${rp})를 랭킹에 올렸어요`); boardLoad(); }
+}
+// 넥슨에서 다 받은 뒤: 기록이 충분한 캐릭터·월드 계정을 자동으로 랭킹에 (새로 올리기 + 이미 올린 건 새 기록으로 갱신). 내린 건 빼고, 남이 먼저 올린 캐릭터는 건너뜀
+const AUTO_MIN = 20;   // 잠재·큐브 + 스타포스 기록이 이만큼은 있어야 자동으로 올림
+async function autoRegister() {
+  if (S.server || !S.key || !(await optLoad())) return;
+  const taken = new Set((S.board || []).map((r) => r.world + '|' + r.name).filter((k) => !S.mine.has(k)));
+  const takenA = new Set((S.boardA || []).filter((r) => S.acctMine[r.world] !== r.name).map((r) => r.world + '|' + r.name));
+  let nc = 0, up = 0, na = 0, fail = 0;
+  for (const W of groups().worlds) {
+    if (!W.w) continue;
+    for (const [n, c] of W.chars) {
+      const k = W.w + '|' + n;
+      if (!S.mine.has(k) && (c < AUTO_MIN || S.off.has(k) || taken.has(k))) continue;
+      const had = S.mine.has(k);
+      if (await putChar(n, true)) { if (had) up++; else nc++; } else fail++;
+      await sleep(350);
+    }
+    if (S.acctMine[W.w] || (W.n >= AUTO_MIN && !S.off.has('acct|' + W.w) && !takenA.has(W.w + '|' + repOf(W.chars)))) { if (await putAcct(W.w, true)) na++; else fail++; await sleep(350); }
+  }
+  if (nc || up || na) { toast(`운 랭킹에 자동으로 반영했어요 — ${nc ? `새 캐릭터 ${nc}명 · ` : ''}${up ? `갱신 ${up}명 · ` : ''}계정 ${na}개`); boardLoad(); }
+  return { nc, up, na, fail };
 }
 async function unloadAcct() {
   const world = S.wsel, rp = S.acctMine[world]; if (!rp) return;
@@ -1043,6 +1073,7 @@ async function unloadAcct() {
   try {
     await api.rpc('luck_acct_del', { p_token: token(), p_world: world, p_name: rp });
     delete S.acctMine[world]; LS.set('luckAcctMine', S.acctMine);
+    S.off.add('acct|' + world); LS.set('luckOff', [...S.off]);
     toast('계정 랭킹에서 내렸어요'); boardLoad();
   } catch (e) { toast(e.message || '못 내렸어요'); }
 }
@@ -1122,7 +1153,7 @@ window.MVPHist = {
   _S: S, _analyze: analyze, _luck: luck,
   // 서버 자동 갱신(GitHub Actions가 맡긴 키로 사이트를 열어 부름): 새 날 받기 → 내 랭킹 줄 다시 올리기
   async serverRefresh() {
-    autoDone = true;   // 아래에서 직접 다시 올림 (겹치지 않게)
+    autoDone = true; S.server = true;   // 아래에서 직접 다시 올림 (겹치지 않게) · 서버 자동 갱신에선 새 캐릭터를 자동 등록하지 않음
     if (!started) await this.render();
     await loadCached(); S.recsReady = true;
     const c0 = callsToday();
